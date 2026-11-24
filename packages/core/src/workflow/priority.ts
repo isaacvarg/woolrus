@@ -1,8 +1,9 @@
 import type { PriorityRuleCondition } from "@woolrus/contracts";
+import { type ConditionItem, matchesLineItem, matchesShippingMethod } from "./conditions";
 
 /** The order fields priority rules look at. */
 export type PriorityOrder = { shippingMethod: string | null; orderedAt: Date };
-export type PriorityItem = { sku: string | null; name: string };
+export type PriorityItem = ConditionItem;
 export type PriorityRuleInput = {
   condition: PriorityRuleCondition;
   priority: number;
@@ -18,15 +19,10 @@ function matches(
   now: Date,
 ): boolean {
   switch (condition.type) {
-    case "lineItem": {
-      if (condition.match === "sku") return items.some((item) => item.sku === condition.value);
-      const name = condition.value.toLowerCase();
-      return items.some((item) => item.name.toLowerCase() === name);
-    }
+    case "lineItem":
+      return matchesLineItem(condition, items);
     case "shippingMethod":
-      return (
-        order.shippingMethod?.toLowerCase().includes(condition.contains.toLowerCase()) ?? false
-      );
+      return matchesShippingMethod(condition, order.shippingMethod);
     case "orderAge":
       return now.getTime() - order.orderedAt.getTime() >= condition.minHours * hourMs;
   }
