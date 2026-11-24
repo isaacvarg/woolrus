@@ -2,6 +2,11 @@ import { createDb, type WorkflowStatus } from "@woolrus/db";
 
 const db = createDb();
 
+/** The default zone (Standard), which the zones migration creates. */
+async function defaultZoneWhere() {
+  return db.zone.findFirstOrThrow({ where: { isDefault: true }, select: { id: true } });
+}
+
 const address = {
   name: "E2E Customer",
   address1: "1 Main St",
@@ -40,9 +45,12 @@ export async function createOrder({
   ownProduct = false,
   productSize,
   street = address.address1,
+  zoneId,
 }: {
   customerName?: string;
   status?: WorkflowStatus;
+  /** Defaults to the default zone (Standard). */
+  zoneId?: string;
   priority?: number;
   quantity?: number;
   statusChangedAt?: Date;
@@ -80,6 +88,7 @@ export async function createOrder({
   if (product) createdProducts.push(product.id);
   const order = await db.order.create({
     data: {
+      zone: { connect: zoneId ? { id: zoneId } : await defaultZoneWhere() },
       wooOrderId,
       number: String(wooOrderId),
       wooStatus: "processing",

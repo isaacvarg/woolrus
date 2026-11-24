@@ -7,6 +7,7 @@ import {
   archiveLabAddress,
   archiveLabGroup,
   archiveLabParcel,
+  archiveZone,
   cancelLabRun,
   cancelStationSetupCode,
   clearPin,
@@ -29,6 +30,7 @@ import {
   createPriorityRule,
   createShippingProviders,
   createStationUser,
+  createZone,
   customsProducts,
   cycleTime,
   dailyOrderActivity,
@@ -91,6 +93,7 @@ import {
   listSyncRuns,
   listUsers,
   listVoids,
+  listZones,
   lockStation,
   lookupLot,
   lumexiaProducts,
@@ -127,6 +130,7 @@ import {
   renameStation,
   reopenIssue,
   reorderPriorityRules,
+  reorderZones,
   repackOrders,
   reportIssue,
   reportsToday,
@@ -197,6 +201,7 @@ import {
   updateProviderConfig,
   updateSettings,
   updateUserRoles,
+  updateZone,
   voidCounts,
   voidItem,
   voidLabel,
@@ -545,6 +550,17 @@ export const router = implementer.router({
     ),
     lookupLot: api.lumexia.lookupLot.handler(({ input, context }) =>
       lookupLot(db, context.actor, input),
+    ),
+  },
+  zones: {
+    list: api.zones.list.handler(({ input, context }) => listZones(db, context.actor, input)),
+    create: api.zones.create.handler(({ input, context }) => createZone(db, context.actor, input)),
+    update: api.zones.update.handler(({ input, context }) => updateZone(db, context.actor, input)),
+    archive: api.zones.archive.handler(({ input, context }) =>
+      archiveZone(db, context.actor, input),
+    ),
+    reorder: api.zones.reorder.handler(({ input, context }) =>
+      reorderZones(db, context.actor, input),
     ),
   },
   priorityRules: {

@@ -228,25 +228,27 @@ export function OrdersTable({ canExport }: { canExport: boolean }) {
                     </th>
                   );
                 })}
+                {/* Not a sort key: All Orders filters by zone later (SPEC-zones), it doesn't sort. */}
+                <th>{t("orders.zone")}</th>
               </tr>
             ))}
           </thead>
           <tbody>
             {list.isPending && (
               <tr>
-                <td colSpan={columns.length}>{t("common.loading")}</td>
+                <td colSpan={columns.length + 1}>{t("common.loading")}</td>
               </tr>
             )}
             {list.error && (
               <tr>
-                <td colSpan={columns.length} className="text-error">
+                <td colSpan={columns.length + 1} className="text-error">
                   {errorMessage(list.error)}
                 </td>
               </tr>
             )}
             {list.isSuccess && rows.length === 0 && (
               <tr>
-                <td colSpan={columns.length}>{t("orders.noOrders")}</td>
+                <td colSpan={columns.length + 1}>{t("orders.noOrders")}</td>
               </tr>
             )}
             {rows.map(({ original: row }) => {
@@ -294,6 +296,7 @@ export function OrdersTable({ canExport }: { canExport: boolean }) {
                   <td className="whitespace-nowrap">
                     {format.dateTime(row.orderedAt, { dateStyle: "short", timeStyle: "short" })}
                   </td>
+                  <td>{row.zone.name}</td>
                 </tr>
               );
             })}

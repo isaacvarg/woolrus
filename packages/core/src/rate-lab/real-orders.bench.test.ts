@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import type { UserActor } from "../permissions";
+import { defaultZone } from "../zones/service";
 import { realOrders } from "./real-orders";
 
 /**
@@ -56,6 +57,7 @@ beforeAll(async () => {
     data: { name: "Bench box", lengthIn: 10, widthIn: 8, heightIn: 4 },
   });
 
+  const zoneId = (await defaultZone(db)).id;
   const orders = Array.from({ length: ORDERS }, (_, i) => ({
     id: crypto.randomUUID(),
     wooOrderId: 900_000 + i,
@@ -75,6 +77,7 @@ beforeAll(async () => {
     rawPayload: {},
     status: "COMPLETED" as const,
     statusChangedAt: now,
+    zoneId,
   }));
   await db.order.createMany({ data: orders });
 

@@ -104,6 +104,8 @@ export const permissions = [
   "ratelab.manage",
   /** Lumexia: test the connection, link products to items, set lot rules (SPEC-lumexia). */
   "lumexia.manage",
+  /** Fulfillment zones and zone rules (SPEC-zones). */
+  "zone.manage",
 ] as const;
 export type Permission = (typeof permissions)[number];
 

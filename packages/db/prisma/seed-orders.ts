@@ -557,6 +557,19 @@ async function upsertDemoService(db: Db): Promise<DemoService> {
   return { carrierId: carrier.id, serviceId: service.id };
 }
 
+/**
+ * The default zone's id. The zones migration creates Standard; a database emptied since (core's
+ * tests truncate every table) gets it back here, as core's `defaultZone` does.
+ */
+export async function defaultZoneId(db: Db | DbTx): Promise<string> {
+  const zone = await db.zone.findFirst({ where: { isDefault: true }, select: { id: true } });
+  if (zone) return zone.id;
+  await db.$executeRaw`INSERT INTO zones (id, name, position, stage_order, shipping_mode, is_default, updated_at)
+    VALUES (gen_random_uuid(), 'Standard', 0, 'PICK_PACK_QA', 'CARRIER_LABELS', true, now())
+    ON CONFLICT DO NOTHING`;
+  return (await db.zone.findFirstOrThrow({ where: { isDefault: true }, select: { id: true } })).id;
+}
+
 async function createDemoOrder(
   tx: DbTx,
   index: number,
@@ -575,6 +588,7 @@ async function createDemoOrder(
 
   const order = await tx.order.create({
     data: {
+      zoneId: await defaultZoneId(tx),
       wooOrderId: ID_BASE + index + 1,
       number: String(9001 + index),
       wooStatus:

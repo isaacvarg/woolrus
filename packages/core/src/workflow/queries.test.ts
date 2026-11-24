@@ -335,6 +335,25 @@ describe("getOrder", () => {
     ).rejects.toMatchObject({ kind: "NOT_FOUND" });
   });
 
+  it("shows the order's zone and how it got there (SPEC-zones)", async () => {
+    const freight = await db.zone.create({
+      data: { name: "Freight", position: 1, stageOrder: "PICK_QA_PACK", shippingMode: "FREIGHT" },
+    });
+    const { order } = await createOrder(db);
+    const moved = await createOrder(db, { zoneId: freight.id });
+    await db.order.update({ where: { id: moved.order.id }, data: { zoneSource: "MANUAL" } });
+
+    expect((await getOrder(db, picker, { id: order.id })).zone).toMatchObject({
+      name: "Standard",
+      source: "DEFAULT",
+    });
+    expect((await getOrder(db, picker, { id: moved.order.id })).zone).toEqual({
+      id: freight.id,
+      name: "Freight",
+      source: "MANUAL",
+    });
+  });
+
   it("shows who picked each line and when (FR-WF-04)", async () => {
     const pickedAt = minutesAgo(5);
     const { order, items } = await createOrder(db, {
@@ -519,6 +538,21 @@ describe("listOrders", () => {
     expect(numbers(page)).toEqual(["102", "101", "100"]);
     expect(page).toMatchObject({ total: 3, page: 1, pageSize: 50 });
     expect(page.rows[1]).toMatchObject({ status: "CANCELLED", externalChange: false });
+  });
+
+  it("shows each order's zone, in every zone (SPEC-zones)", async () => {
+    const freight = await db.zone.create({
+      data: { name: "Freight", position: 1, stageOrder: "PICK_QA_PACK", shippingMode: "FREIGHT" },
+    });
+    await createOrder(db, { number: "200", orderedAt: minutesAgo(20) });
+    await createOrder(db, { number: "201", orderedAt: minutesAgo(10), zoneId: freight.id });
+
+    const page = await list();
+    expect(page.rows.map((r) => [r.number, r.zone.name])).toEqual([
+      ["201", "Freight"],
+      ["200", "Standard"],
+    ]);
+    expect(page.rows[0]?.zone.id).toBe(freight.id);
   });
 
   it("filters by status and searches like the queues", async () => {

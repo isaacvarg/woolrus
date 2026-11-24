@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import type { Actor } from "../permissions";
+import { defaultZone } from "../zones/service";
 import { type ListQueueInput, listQueue } from "./queries";
 
 /**
@@ -31,7 +32,7 @@ beforeAll(async () => {
     INSERT INTO orders (id, woo_order_id, number, woo_status, currency, customer_name, customer_email,
       shipping_address, billing_address, total_cents, shipping_method, ordered_at, woo_modified_at,
       synced_at, raw_payload, status, status_changed_at, priority, hold_reason, held_from_status,
-      claimed_by_id, claimed_at, updated_at)
+      claimed_by_id, claimed_at, updated_at, zone_id)
     SELECT gen_random_uuid(), n, (10000 + n)::text, 'processing', 'USD',
       (ARRAY['Ana','Luis','Maria','John','Grace','Chen','Priya','Omar'])[1 + n % 8] || ' Customer ' || n,
       'c' || n || '@example.test', '{}', '{}', 2500,
@@ -42,7 +43,7 @@ beforeAll(async () => {
       CASE WHEN s.status = 'ON_HOLD' THEN 'PACKING'::workflow_status END,
       CASE WHEN n % 50 = 0 THEN ${picker.userId}::uuid END,
       CASE WHEN n % 50 = 0 THEN now() END,
-      now()
+      now(), ${(await defaultZone(db)).id}::uuid
     FROM generate_series(1, ${OPEN_ORDERS}) n,
       LATERAL (SELECT CASE
         WHEN n % 10 < 8 THEN 'PENDING'
