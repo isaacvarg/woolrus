@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { base } from "./base";
+import { FreightNoteMode } from "./freight";
 import { ActivityVisibility } from "./order-activity";
 import { PackCheckMode, QaBoxConfirm } from "./pack-checks";
 
@@ -191,6 +192,10 @@ export const AdminSettings = z.object({
   packCheckCustomDimensions: PackCheckMode,
   packCheckWeightOffPercent: z.number(),
   qaBoxConfirm: QaBoxConfirm,
+  /** Settings → Freight (SPEC-freight "Freight settings"). */
+  freightNoteMode: FreightNoteMode,
+  freightRequirePlacards: z.boolean(),
+  freightPrintTogether: z.boolean(),
   /** Which activity parts each role sees (SPEC-order-activity "Visibility"). */
   activityVisibility: ActivityVisibility,
   secrets: z.record(SecretName, SecretStatus),
@@ -246,6 +251,9 @@ export const UpdateSettingsInput = z.object({
   packCheckCustomDimensions: SettablePackCheckMode.optional(),
   packCheckWeightOffPercent: PackCheckWeightOffPercent.optional(),
   qaBoxConfirm: QaBoxConfirm.optional(),
+  freightNoteMode: FreightNoteMode.optional(),
+  freightRequirePlacards: z.boolean().optional(),
+  freightPrintTogether: z.boolean().optional(),
   activityVisibility: ActivityVisibility.optional(),
 });
 export type UpdateSettingsInput = z.infer<typeof UpdateSettingsInput>;

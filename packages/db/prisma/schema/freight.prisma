@@ -1,0 +1,29 @@
+// Freight (SPEC-freight): pallet orders booked by phone or carrier portal, outside Woolrus.
+
+/// Who approves the customer note when an order is picked up.
+enum FreightNoteMode {
+  /// An Admin reviews and edits it in the Picked up dialog.
+  ASK
+  /// The carrier's template is sent without asking.
+  AUTO
+
+  @@map("freight_note_mode")
+}
+
+/// Admin-managed. Never deleted: archived carriers stay on old bookings and can't be chosen for new
+/// ones. Hand-written in the migration: names unique among unarchived carriers ignoring case.
+model FreightCarrier {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  name         String
+  /// Optional; `{bol}` is replaced with the booking's BOL number.
+  trackingUrl  String?   @map("tracking_url")
+  /// The AST tracking-provider name, when the carrier has one.
+  astProvider  String?   @map("ast_provider")
+  /// The customer note template, with `{placeholder}`s filled by `renderFreightNote`.
+  noteTemplate String?   @map("note_template")
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("freight_carriers")
+}

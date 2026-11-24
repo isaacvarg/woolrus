@@ -53,6 +53,9 @@ describe("settings service", () => {
       packCheckCustomDimensions: "WARN",
       packCheckWeightOffPercent: 25,
       qaBoxConfirm: "WHEN_TRIPPED",
+      freightNoteMode: "ASK",
+      freightRequirePlacards: false,
+      freightPrintTogether: true,
       activityVisibility: {},
       secrets: {
         wooConsumerKey: { configured: false },
@@ -211,6 +214,30 @@ describe("settings service", () => {
     const audit = await db.auditEvent.findFirstOrThrow({ where: { entityType: "Settings" } });
     expect(audit.before).toEqual({ activityVisibility: {} });
     expect(audit.after).toEqual({ activityVisibility: { PACKER: { people: false } } });
+  });
+
+  it("lets only an admin change the freight switches, audited (SPEC-freight)", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const patch = {
+      freightNoteMode: "AUTO",
+      freightRequirePlacards: true,
+      freightPrintTogether: false,
+    } as const;
+    for (const roles of [["SCHEDULER"], ["QA"]] as const) {
+      const other = await createActor(db, roles);
+      await expect(updateSettings(db, other, patch)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+      await expect(getSettings(db, other)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    }
+
+    expect(await updateSettings(db, admin, patch)).toMatchObject(patch);
+    expect(await getSettings(db, admin)).toMatchObject(patch);
+    const audit = await db.auditEvent.findFirstOrThrow({ where: { entityType: "Settings" } });
+    expect(audit.before).toEqual({
+      freightNoteMode: "ASK",
+      freightRequirePlacards: false,
+      freightPrintTogether: true,
+    });
+    expect(audit.after).toEqual(patch);
   });
 
   it("reads stored activity visibility that no longer fits as unset", async () => {

@@ -46,7 +46,8 @@
     "tools": "Tools",
     "configs": "Configs",
     "reports": "Reports",
-    "zones": "Zones"
+    "zones": "Zones",
+    "freightSettings": "Freight"
   },
   "navFooter": {
     "preferences": "Preferences",
@@ -1686,6 +1687,12 @@
       "defaultFixed": "The default zone can't be archived, and its stage order and shipping mode can't change.",
       "nameTaken": "Another zone already has this name.",
       "archived": "This zone is archived."
+    },
+    "freight": {
+      "unknownPlaceholder": "{placeholder} isn't a placeholder. Use one from the list.",
+      "carrierNameTaken": "Another carrier already has this name.",
+      "carrierArchived": "This carrier is archived.",
+      "trackingUrlInvalid": "Enter an http or https web address."
     }
   },
   "emails": {
@@ -1748,7 +1755,8 @@
       "QA": "QA",
       "SHIPPER": "Shipper",
       "RATE_LAB": "Rate Lab",
-      "REPORTS": "Reports"
+      "REPORTS": "Reports",
+      "SCHEDULER": "Scheduler"
     },
     "setPin": "Set PIN",
     "clearPin": "Clear PIN",
@@ -2756,5 +2764,52 @@
     "archiveZone": "Archive {name}",
     "archiveBody": "An archived zone keeps its orders' history but can't receive new orders. Zones are never deleted.",
     "archivedToast": "Zone {name} archived."
+  },
+  "freightSettings": {
+    "title": "Freight",
+    "intro": "Freight carriers with their customer note templates, and how pickup notes and pallet paperwork work.",
+    "switches": "Freight settings",
+    "noteMode": "Customer note at pickup",
+    "noteModeASK": "Ask an Admin to review it",
+    "noteModeAUTO": "Send automatically",
+    "noteModeHint": "When an order is picked up, the carrier's message goes to the customer. Ask shows it to the Admin to edit first.",
+    "requirePlacards": "Require placards before packing is finished",
+    "requirePlacardsHint": "The packer must mark every pallet placard printed and applied.",
+    "printTogether": "Print placards and invoice together",
+    "printTogetherHint": "One Print paperwork button, or separate buttons for placards and the invoice.",
+    "save": "Save freight settings",
+    "saved": "Freight settings saved.",
+    "carriers": "Carriers",
+    "carriersHint": "Schedulers pick one of these when they book freight. Archived carriers stay on old bookings.",
+    "empty": "No carriers yet.",
+    "carrier": "Carrier",
+    "tracking": "Tracking",
+    "template": "Customer note",
+    "hasTemplate": "Template set",
+    "noTemplate": "No template",
+    "actions": "Actions",
+    "showArchived": "Show archived carriers",
+    "archived": "Archived",
+    "add": "Add carrier",
+    "edit": "Edit",
+    "editCarrier": "Edit {name}",
+    "created": "{name} added.",
+    "updated": "{name} saved.",
+    "archive": "Archive",
+    "archiveCarrier": "Archive {name}",
+    "archiveBody": "An archived carrier stays on the bookings that use it but can't be chosen for new ones. Carriers are never deleted.",
+    "archivedToast": "{name} archived.",
+    "name": "Name",
+    "trackingUrl": "Tracking URL",
+    "trackingUrlHint": "Optional. {token} is replaced with the BOL number.",
+    "astProvider": "AST tracking provider",
+    "astProviderHint": "Optional. The provider's name in the AST plugin; with tracking on, the BOL is sent as an AST tracking item.",
+    "noteTemplate": "Customer note template",
+    "noteTemplateHint": "Optional. Without one, no customer note is drafted.",
+    "placeholders": "Placeholders",
+    "placeholdersHint": "Type one in the template to fill it in from the order. Empty values are left out.",
+    "preview": "Preview",
+    "previewHint": "With a sample order.",
+    "previewEmpty": "No template, so no customer note is drafted."
   }
 }
