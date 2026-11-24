@@ -4,6 +4,7 @@ import { LotDto } from "./lumexia";
 import { orderActivityRoute } from "./order-activity";
 import { PackApprovalInput } from "./pack-checks";
 import { PrintState } from "./shipping";
+import { OrderZone } from "./zones";
 
 // Order workflow (SPEC-workflow "API"). Status moves and claims are server-owned: every mutation
 // carries the version the client saw, so a replay or a race fails with errors.workflow.stale.
@@ -460,6 +461,7 @@ export const OrderView = OrderDetail.extend({
   issues: z.array(QualityIssueView),
   allowedActions: z.array(OrderAction),
   wooPush: WooPushView,
+  zone: OrderZone,
 });
 export type OrderView = z.infer<typeof OrderView>;
 
@@ -495,6 +497,7 @@ export const OrderListRow = z.object({
   externalChange: z.boolean(),
   /** Notes on the order, any target (FR-NOTE-05). */
   noteCount: z.number().int(),
+  zone: z.object({ id: Id, name: z.string() }),
 });
 export type OrderListRow = z.infer<typeof OrderListRow>;
 

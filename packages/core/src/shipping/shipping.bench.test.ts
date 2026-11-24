@@ -5,6 +5,7 @@ import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import { listQueue } from "../workflow/queries";
+import { defaultZone } from "../zones/service";
 import { createLabelPrint, labelPrintPdf } from "./print";
 import { shipOrders } from "./ship";
 
@@ -100,11 +101,11 @@ describe("shipping performance", () => {
     await db.$executeRaw`
       INSERT INTO orders (id, woo_order_id, number, woo_status, currency, customer_name, customer_email,
         shipping_address, billing_address, total_cents, shipping_method, ordered_at, woo_modified_at,
-        synced_at, raw_payload, status, status_changed_at, priority, updated_at)
+        synced_at, raw_payload, status, status_changed_at, priority, updated_at, zone_id)
       SELECT gen_random_uuid(), n, (10000 + n)::text, 'processing', 'USD', 'Customer ' || n,
         'c' || n || '@example.test', '{}', '{}', 2500, 'Flat rate',
         now() - make_interval(mins => n), now(), now(), '{}', 'READY', now() - make_interval(mins => n % 600),
-        n % 3, now()
+        n % 3, now(), ${(await defaultZone(db)).id}::uuid
       FROM generate_series(1, 2000) n`;
     await db.$executeRaw`
       INSERT INTO packages (id, order_id, number, updated_at)

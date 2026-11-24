@@ -45,7 +45,8 @@
     "lumexiaItems": "Artículos de Lumexia",
     "tools": "Herramientas",
     "configs": "Configuración",
-    "reports": "Informes"
+    "reports": "Informes",
+    "zones": "Zonas"
   },
   "navFooter": {
     "preferences": "Preferencias",
@@ -558,7 +559,8 @@
     },
     "pickedBy": "{name}, {time}",
     "openPickScreen": "Abrir pantalla de surtido",
-    "openPackScreen": "Abrir pantalla de empaque"
+    "openPackScreen": "Abrir pantalla de empaque",
+    "zone": "Zona"
   },
   "pushErrors": {
     "title": "Errores de envío a Woo",
@@ -994,7 +996,8 @@
     "previousPage": "Página anterior",
     "nextPage": "Página siguiente",
     "pageOf": "Página {page} de {pages}",
-    "total": "{count, plural, one {# pedido} other {# pedidos}}"
+    "total": "{count, plural, one {# pedido} other {# pedidos}}",
+    "zone": "Zona"
   },
   "voids": {
     "allVoided": {
@@ -1676,6 +1679,13 @@
       "lotNotOnPackage": "Nada en este paquete necesita lote.",
       "lotWrongItem": "El lote {lotNumber} pertenece a otro artículo ({itemRef}). No se guardó.",
       "allUnitsHaveLots": "Las {count} unidades ya tienen lote; toca un lote para cambiarlo."
+    },
+    "zones": {
+      "labelsNeedPackBeforeQa": "Las etiquetas de transportista necesitan control de calidad después del empaque. Elige recolección → empaque → control de calidad, o envío de carga.",
+      "hasOpenOrders": "Esta zona tiene {count, plural, one {# pedido abierto} other {# pedidos abiertos}}. Termínalos, cancélalos o muévelos primero.",
+      "defaultFixed": "La zona predeterminada no se puede archivar, y su orden de etapas y modo de envío no pueden cambiar.",
+      "nameTaken": "Ya existe otra zona con este nombre.",
+      "archived": "Esta zona está archivada."
     }
   },
   "emails": {
@@ -2711,5 +2721,40 @@
       "Product": "un producto",
       "other": "algo"
     }
+  },
+  "zones": {
+    "title": "Zonas",
+    "intro": "Cada pedido pertenece a una zona. Una zona tiene su propio orden de etapas y modo de envío. Los pedidos que ninguna regla ubica van a la zona predeterminada.",
+    "zone": "Zona",
+    "flow": "Flujo",
+    "openOrders": "Pedidos abiertos",
+    "actions": "Acciones",
+    "default": "Predeterminada",
+    "archived": "Archivada",
+    "showArchived": "Mostrar zonas archivadas",
+    "add": "Agregar zona",
+    "edit": "Editar",
+    "editZone": "Editar {name}",
+    "name": "Nombre",
+    "stageOrderLabel": "Orden de etapas",
+    "shippingModeLabel": "Modo de envío",
+    "stageOrder": {
+      "PICK_PACK_QA": "Recolección → empaque → control de calidad",
+      "PICK_QA_PACK": "Recolección → control de calidad → empaque"
+    },
+    "shippingMode": {
+      "CARRIER_LABELS": "Etiquetas de transportista",
+      "FREIGHT": "Carga"
+    },
+    "defaultFlowLocked": "El orden de etapas y el modo de envío de la zona predeterminada son fijos.",
+    "flowLocked": "El flujo no puede cambiar mientras la zona tenga {count, plural, one {# pedido abierto} other {# pedidos abiertos}}.",
+    "created": "Zona {name} agregada.",
+    "updated": "Zona {name} guardada.",
+    "moveUp": "Subir {name}",
+    "moveDown": "Bajar {name}",
+    "archive": "Archivar",
+    "archiveZone": "Archivar {name}",
+    "archiveBody": "Una zona archivada conserva el historial de sus pedidos pero no puede recibir pedidos nuevos. Las zonas nunca se eliminan.",
+    "archivedToast": "Zona {name} archivada."
   }
 }

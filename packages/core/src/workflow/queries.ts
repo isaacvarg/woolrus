@@ -394,6 +394,7 @@ export async function getOrder(
   const order = await db.order.findUnique({
     where: { id },
     include: {
+      zone: { select: { id: true, name: true } },
       items: {
         orderBy: { createdAt: "asc" },
         include: {
@@ -502,6 +503,7 @@ export async function getOrder(
       error: order.wooPushError,
       pushedAt: order.wooPushedAt,
     },
+    zone: { id: order.zone.id, name: order.zone.name, source: order.zoneSource },
     allowedActions: allowedActions(actor, {
       status: order.status,
       heldFromStatus: order.heldFromStatus,
@@ -558,6 +560,8 @@ type OrderListSqlRow = {
   orderedAt: Date;
   statusChangedAt: Date;
   externalChange: boolean;
+  zoneId: string;
+  zoneName: string;
 };
 
 /** All Orders: every status, filtered, sorted and offset-paged with a total. */
@@ -576,8 +580,10 @@ export async function listOrders(
     db.$queryRaw<OrderListSqlRow[]>`
       SELECT o.id, o.number, o.customer_name AS "customerName", o.pii_redacted_at IS NOT NULL AS "piiRedacted", o.status::text AS status,
         o.priority, o.ordered_at AS "orderedAt", o.status_changed_at AS "statusChangedAt",
-        o.external_change_detected_at IS NOT NULL AS "externalChange"
+        o.external_change_detected_at IS NOT NULL AS "externalChange",
+        z.id AS "zoneId", z.name AS "zoneName"
       FROM orders o
+      JOIN zones z ON z.id = o.zone_id
       ${where}
       ORDER BY ${orderListOrderBy(sort, dir)}, o.id ASC
       LIMIT ${size} OFFSET ${(pageNumber - 1) * size}`,
@@ -589,7 +595,11 @@ export async function listOrders(
     rows.map((r) => r.id),
   );
   return {
-    rows: rows.map((r) => ({ ...r, noteCount: notes.get(r.id) ?? 0 })),
+    rows: rows.map(({ zoneId, zoneName, ...r }) => ({
+      ...r,
+      noteCount: notes.get(r.id) ?? 0,
+      zone: { id: zoneId, name: zoneName },
+    })),
     total: count?.total ?? 0,
     page: pageNumber,
     pageSize: size,

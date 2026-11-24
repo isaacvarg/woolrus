@@ -1,0 +1,46 @@
+// Fulfillment zones (SPEC-zones): each order belongs to exactly one zone, whose stage order and
+// shipping mode decide how it flows. The built-in Standard zone is the default.
+
+/// The order a zone's stages run in. Every zone picks first and QAs.
+enum StageOrder {
+  PICK_PACK_QA
+  PICK_QA_PACK
+
+  @@map("stage_order")
+}
+
+/// How a zone's orders leave: today's rates and labels, or freight booked outside Woolrus.
+enum ShippingMode {
+  CARRIER_LABELS
+  FREIGHT
+
+  @@map("shipping_mode")
+}
+
+/// How an order got its zone.
+enum ZoneSource {
+  DEFAULT
+  RULE
+  MANUAL
+
+  @@map("zone_source")
+}
+
+/// Never deleted: archived zones keep their history. Hand-written in the migration: one default zone
+/// (partial unique), names unique among unarchived zones ignoring case, the default can't be
+/// archived, and `PICK_QA_PACK + CARRIER_LABELS` is refused.
+model Zone {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  name         String
+  position     Int
+  stageOrder   StageOrder   @map("stage_order")
+  shippingMode ShippingMode @map("shipping_mode")
+  isDefault    Boolean      @default(false) @map("is_default")
+  archivedAt   DateTime?    @map("archived_at") @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  orders Order[]
+
+  @@map("zones")
+}

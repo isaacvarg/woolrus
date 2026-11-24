@@ -328,6 +328,14 @@ function OrderHeader({ order }: { order: Order }) {
           </dd>
         </div>
         <div>
+          <dt className="text-sm opacity-70">{t("order.zone")}</dt>
+          <dd>
+            <span className="badge badge-lg badge-outline" data-testid="order-zone">
+              {order.zone.name}
+            </span>
+          </dd>
+        </div>
+        <div>
           <dt className="text-sm opacity-70">{t("order.customer")}</dt>
           <dd className="font-semibold" data-testid="order-customer">
             {order.piiRedacted ? t("order.customerRemoved") : order.customerName}

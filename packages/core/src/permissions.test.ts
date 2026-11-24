@@ -129,6 +129,13 @@ describe("permissions", () => {
     }
   });
 
+  it("gives zone.manage to Admin only", () => {
+    expect(can(actor(["ADMIN"]), "zone.manage")).toBe(true);
+    for (const role of ["PICKER", "PACKER", "QA", "SHIPPER", "RATE_LAB", "REPORTS"] as const) {
+      expect(can(actor([role]), "zone.manage")).toBe(false);
+    }
+  });
+
   it("gives the shipping actor no user and no station", () => {
     expect(shippingActor).toMatchObject({ userId: null, stationId: null, system: "shipping" });
   });

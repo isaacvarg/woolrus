@@ -45,7 +45,8 @@
     "lumexiaItems": "Lumexia items",
     "tools": "Tools",
     "configs": "Configs",
-    "reports": "Reports"
+    "reports": "Reports",
+    "zones": "Zones"
   },
   "navFooter": {
     "preferences": "Preferences",
@@ -558,7 +559,8 @@
     },
     "pickedBy": "{name}, {time}",
     "openPickScreen": "Open pick screen",
-    "openPackScreen": "Open pack screen"
+    "openPackScreen": "Open pack screen",
+    "zone": "Zone"
   },
   "pushErrors": {
     "title": "Push errors",
@@ -994,7 +996,8 @@
     "previousPage": "Previous page",
     "nextPage": "Next page",
     "pageOf": "Page {page} of {pages}",
-    "total": "{count, plural, one {# order} other {# orders}}"
+    "total": "{count, plural, one {# order} other {# orders}}",
+    "zone": "Zone"
   },
   "voids": {
     "allVoided": {
@@ -1676,6 +1679,13 @@
       "lotNotOnPackage": "Nothing in this package needs a lot.",
       "lotWrongItem": "Lot {lotNumber} belongs to another item ({itemRef}). It wasn't saved.",
       "allUnitsHaveLots": "All {count} units already have a lot; tap a lot to change it."
+    },
+    "zones": {
+      "labelsNeedPackBeforeQa": "Carrier labels need QA after packing. Choose pick → pack → QA, or freight shipping.",
+      "hasOpenOrders": "This zone has {count, plural, one {# open order} other {# open orders}}. Finish, cancel or move them first.",
+      "defaultFixed": "The default zone can't be archived, and its stage order and shipping mode can't change.",
+      "nameTaken": "Another zone already has this name.",
+      "archived": "This zone is archived."
     }
   },
   "emails": {
@@ -2711,5 +2721,40 @@
       "Product": "a product",
       "other": "something"
     }
+  },
+  "zones": {
+    "title": "Zones",
+    "intro": "Each order belongs to one zone. A zone has its own stage order and shipping mode. Orders no rule places go to the default zone.",
+    "zone": "Zone",
+    "flow": "Flow",
+    "openOrders": "Open orders",
+    "actions": "Actions",
+    "default": "Default",
+    "archived": "Archived",
+    "showArchived": "Show archived zones",
+    "add": "Add zone",
+    "edit": "Edit",
+    "editZone": "Edit {name}",
+    "name": "Name",
+    "stageOrderLabel": "Stage order",
+    "shippingModeLabel": "Shipping mode",
+    "stageOrder": {
+      "PICK_PACK_QA": "Pick → pack → QA",
+      "PICK_QA_PACK": "Pick → QA → pack"
+    },
+    "shippingMode": {
+      "CARRIER_LABELS": "Carrier labels",
+      "FREIGHT": "Freight"
+    },
+    "defaultFlowLocked": "The default zone's stage order and shipping mode are fixed.",
+    "flowLocked": "The flow can't change while the zone has {count, plural, one {# open order} other {# open orders}}.",
+    "created": "Zone {name} added.",
+    "updated": "Zone {name} saved.",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "archive": "Archive",
+    "archiveZone": "Archive {name}",
+    "archiveBody": "An archived zone keeps its orders' history but can't receive new orders. Zones are never deleted.",
+    "archivedToast": "Zone {name} archived."
   }
 }

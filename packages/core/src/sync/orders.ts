@@ -6,6 +6,7 @@ import { systemActor } from "../permissions";
 import { integrationEnvFallback } from "../settings/env";
 import { notifyOrderChanged } from "../workflow/notify";
 import { recomputePriorities } from "../workflow/priority-rules";
+import { defaultZone } from "../zones/service";
 import { reconcileKnownOrder } from "./apply";
 import { createLines } from "./lines";
 import { withSyncLock } from "./lock";
@@ -283,8 +284,18 @@ async function createOrder(
   fetchedAt: Date,
 ): Promise<void> {
   await upsertCatalog(tx, catalog, now);
+  // SPEC-zones: an order lands in the default zone (rules come with #234). Set once, here only:
+  // re-syncs never move it.
+  const zone = await defaultZone(tx);
   const order = await tx.order.create({
-    data: { ...fields, status: "PENDING", statusChangedAt: now, syncedAt: fetchedAt },
+    data: {
+      ...fields,
+      status: "PENDING",
+      statusChangedAt: now,
+      syncedAt: fetchedAt,
+      zoneId: zone.id,
+      zoneSource: "DEFAULT",
+    },
   });
   await createLines(tx, order.id, items);
 

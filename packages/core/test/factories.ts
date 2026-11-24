@@ -12,6 +12,7 @@ import type {
   ShippingRate,
   WorkflowStatus,
 } from "@woolrus/db";
+import { defaultZone } from "../src/zones/service";
 
 /**
  * Builders for orders in any state, shared by workflow tests (and later picking/packing/qa).
@@ -79,6 +80,8 @@ export type OrderSpec = Partial<
     | "heldFromStatus"
   >
 > & {
+  /** Defaults to the default zone (Standard). */
+  zoneId?: string;
   lines?: LineSpec[];
   packages?: PackageSpec[];
 };
@@ -105,9 +108,12 @@ export async function createOrder(db: Db, spec: OrderSpec = {}): Promise<BuiltOr
   const id = next();
   const status: WorkflowStatus = fields.status ?? "PENDING";
 
+  const zoneId = fields.zoneId ?? (await defaultZone(db)).id;
+
   const order = await db.order.create({
     data: {
       wooOrderId: id,
+      zoneId,
       number: fields.number ?? String(id),
       wooStatus: "processing",
       currency: "USD",

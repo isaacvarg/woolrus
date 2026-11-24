@@ -232,6 +232,19 @@ describe("syncOrders: first import (SC 1)", () => {
     );
   });
 
+  it("puts a new order in the default zone, recorded as placed by default (SPEC-zones)", async () => {
+    const woo = store.addOrder();
+
+    await poll();
+
+    const order = await db.order.findUniqueOrThrow({
+      where: { wooOrderId: woo.id },
+      include: { zone: true },
+    });
+    expect(order.zone).toMatchObject({ name: "Standard", isDefault: true });
+    expect(order).toMatchObject({ zoneSource: "DEFAULT", zoneRuleId: null });
+  });
+
   it("reuses a product fetched within 24 hours instead of asking the store again", async () => {
     const product = store.addProduct();
     store.addOrder({ lines: [{ product: product.id }] });
