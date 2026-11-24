@@ -1685,7 +1685,8 @@
       "hasOpenOrders": "Esta zona tiene {count, plural, one {# pedido abierto} other {# pedidos abiertos}}. Termínalos, cancélalos o muévelos primero.",
       "defaultFixed": "La zona predeterminada no se puede archivar, y su orden de etapas y modo de envío no pueden cambiar.",
       "nameTaken": "Ya existe otra zona con este nombre.",
-      "archived": "Esta zona está archivada."
+      "archived": "Esta zona está archivada.",
+      "hasRules": "{count, plural, one {# regla de zona apunta} other {# reglas de zona apuntan}} a esta zona. {count, plural, one {Elimínala o cámbiala} other {Elimínalas o cámbialas}} primero."
     }
   },
   "emails": {
@@ -2756,5 +2757,70 @@
     "archiveZone": "Archivar {name}",
     "archiveBody": "Una zona archivada conserva el historial de sus pedidos pero no puede recibir pedidos nuevos. Las zonas nunca se eliminan.",
     "archivedToast": "Zona {name} archivada."
+  },
+  "zoneRules": {
+    "title": "Reglas de zona",
+    "intro": "Las reglas colocan los pedidos nuevos al importarlos. Las reglas activas se prueban desde arriba, gana la primera cuyas condiciones se cumplen todas y los pedidos que no cumplen ninguna van a la zona predeterminada. Cambiar las reglas nunca mueve un pedido que ya existe.",
+    "add": "Añadir regla",
+    "edit": "Editar",
+    "editRule": "Editar la regla «{name}»",
+    "delete": "Eliminar",
+    "deleteRule": "Eliminar la regla «{name}»",
+    "deleteBody": "Los pedidos que colocó esta regla se quedan en su zona.",
+    "position": "Orden",
+    "rule": "Regla",
+    "zone": "Envía a",
+    "name": "Nombre",
+    "enabled": "Activa",
+    "actions": "Acciones",
+    "enableRule": "Activar «{name}»",
+    "moveUp": "Subir «{name}»",
+    "moveDown": "Bajar «{name}»",
+    "empty": "Aún no hay reglas: cada pedido nuevo va a la zona predeterminada.",
+    "conditions": "Condiciones (deben cumplirse todas)",
+    "conditionN": "Condición {n}",
+    "addCondition": "Añadir condición",
+    "removeCondition": "Quitar la condición {n}",
+    "maxConditions": "Una regla puede tener hasta 5 condiciones.",
+    "type": "Se basa en",
+    "types": {
+      "lineItem": "Artículo",
+      "shippingMethod": "Método de envío",
+      "itemQuantity": "Cantidad de artículos",
+      "orderWeight": "Peso del pedido"
+    },
+    "match": "Buscar por",
+    "matchBy": {
+      "sku": "SKU",
+      "name": "Nombre del artículo"
+    },
+    "contains": "El método de envío contiene",
+    "containsHint": "No distingue mayúsculas de minúsculas, p. ej. Freight.",
+    "minItems": "Al menos (unidades)",
+    "minItemsHint": "Unidades que siguen en el pedido, en líneas que se manejan en el almacén.",
+    "minLb": "Al menos (lb)",
+    "minLbHint": "Según los pesos de los productos del catálogo. Los artículos sin peso cuentan como 0.",
+    "summary": {
+      "lineItem": "Tiene una línea con {match, select, sku {SKU} other {nombre}} {value}",
+      "shippingMethod": "El método de envío contiene «{contains}»",
+      "itemQuantity": "{min, plural, one {# unidad} other {# unidades}} o más",
+      "orderWeight": "Pesa {minLb} lb o más"
+    },
+    "and": "y",
+    "created": "Regla «{name}» añadida. Coloca los pedidos nuevos a partir de ahora.",
+    "updated": "Regla «{name}» guardada. Coloca los pedidos nuevos a partir de ahora.",
+    "deleted": "Regla «{name}» eliminada.",
+    "enabledToast": "Regla «{name}» activada.",
+    "disabledToast": "Regla «{name}» desactivada.",
+    "test": "Probar reglas",
+    "testTitle": "Probar las reglas con los últimos pedidos",
+    "testIntro": "A dónde iría cada uno de los 20 últimos pedidos con las reglas activas, según sus artículos actuales. No se mueve nada.",
+    "testOrder": "Pedido",
+    "testCurrent": "Ahora en",
+    "testWouldGo": "Iría a",
+    "testRule": "Por la regla",
+    "testNoMatch": "Ninguna coincide (zona predeterminada)",
+    "testEmpty": "Aún no hay pedidos.",
+    "close": "Cerrar"
   }
 }

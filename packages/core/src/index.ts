@@ -143,4 +143,5 @@ export * from "./workflow/priority";
 export * from "./workflow/priority-rules";
 export * from "./workflow/queries";
 export * from "./workflow/service";
+export * from "./zones/rule-service";
 export * from "./zones/service";

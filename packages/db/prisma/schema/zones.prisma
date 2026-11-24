@@ -41,6 +41,28 @@ model Zone {
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   orders Order[]
+  rules  ZoneRule[]
 
   @@map("zones")
+}
+
+/// Places new orders at import (SPEC-zones "Placing orders"): enabled rules are tried in `position`
+/// order and the first whose conditions all match sets the order's zone. Rules never move an order
+/// that already exists.
+model ZoneRule {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  name       String
+  enabled    Boolean  @default(true)
+  position   Int
+  zoneId     String   @map("zone_id") @db.Uuid
+  /// 1–5 conditions (contracts' `ZoneRuleCondition`), all of which must match.
+  conditions Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  zone   Zone    @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  orders Order[]
+
+  @@index([zoneId])
+  @@map("zone_rules")
 }

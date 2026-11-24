@@ -90,7 +90,7 @@ model Order {
   // Zone (SPEC-zones): set at import (default or rule) or by a manual move, never by a re-sync.
   zoneId     String     @map("zone_id") @db.Uuid
   zoneSource ZoneSource @default(DEFAULT) @map("zone_source")
-  /// The rule that placed the order (zoneSource RULE); its foreign key comes with zone rules.
+  /// The rule that placed the order (zoneSource RULE); cleared if the rule is deleted.
   zoneRuleId String?    @map("zone_rule_id") @db.Uuid
 
   // Store changed the order after import (FR-SYNC-10): flagged for a person, not silently applied.
@@ -125,6 +125,7 @@ model Order {
 
   claimedBy     User?             @relation("OrderClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
   zone          Zone              @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  zoneRule      ZoneRule?         @relation(fields: [zoneRuleId], references: [id], onDelete: SetNull)
   items         OrderItem[]
   packages      Package[]
   stageEvents   OrderStageEvent[]

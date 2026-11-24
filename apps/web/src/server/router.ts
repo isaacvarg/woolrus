@@ -31,6 +31,7 @@ import {
   createShippingProviders,
   createStationUser,
   createZone,
+  createZoneRule,
   customsProducts,
   cycleTime,
   dailyOrderActivity,
@@ -40,6 +41,7 @@ import {
   deleteNote,
   deletePackage,
   deletePriorityRule,
+  deleteZoneRule,
   dismissFailedJob,
   duplicateLabAddress,
   duplicateLabParcel,
@@ -93,6 +95,7 @@ import {
   listSyncRuns,
   listUsers,
   listVoids,
+  listZoneRules,
   listZones,
   lockStation,
   lookupLot,
@@ -130,6 +133,7 @@ import {
   renameStation,
   reopenIssue,
   reorderPriorityRules,
+  reorderZoneRules,
   reorderZones,
   repackOrders,
   reportIssue,
@@ -180,6 +184,7 @@ import {
   testLumexiaConnection,
   testProvider,
   testStoreConnection,
+  testZoneRules,
   throughput,
   touchStation,
   unarchiveLabAddress,
@@ -202,6 +207,7 @@ import {
   updateSettings,
   updateUserRoles,
   updateZone,
+  updateZoneRule,
   voidCounts,
   voidItem,
   voidLabel,
@@ -562,6 +568,22 @@ export const router = implementer.router({
     reorder: api.zones.reorder.handler(({ input, context }) =>
       reorderZones(db, context.actor, input),
     ),
+  },
+  zoneRules: {
+    list: api.zoneRules.list.handler(({ context }) => listZoneRules(db, context.actor)),
+    create: api.zoneRules.create.handler(({ input, context }) =>
+      createZoneRule(db, context.actor, input),
+    ),
+    update: api.zoneRules.update.handler(({ input, context }) =>
+      updateZoneRule(db, context.actor, input),
+    ),
+    delete: api.zoneRules.delete.handler(({ input, context }) =>
+      deleteZoneRule(db, context.actor, input),
+    ),
+    reorder: api.zoneRules.reorder.handler(({ input, context }) =>
+      reorderZoneRules(db, context.actor, input),
+    ),
+    test: api.zoneRules.test.handler(({ context }) => testZoneRules(db, context.actor)),
   },
   priorityRules: {
     list: api.priorityRules.list.handler(({ context }) => listPriorityRules(db, context.actor)),
