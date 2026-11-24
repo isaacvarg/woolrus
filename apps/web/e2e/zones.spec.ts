@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
+import en from "@woolrus/i18n/messages/en.json" with { type: "json" };
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 
@@ -22,6 +23,9 @@ test.afterAll(async () => {
   });
 });
 
+// The first visit to a page compiles it in dev, which can take longer than the default 5 s.
+const slowRender = { timeout: 30_000 };
+
 const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" });
 const zoneRow = (page: Page, name: string) =>
   page.getByRole("table", { name: "Zones" }).getByRole("row", { name: new RegExp(name) });
@@ -30,7 +34,7 @@ test("an admin adds, edits and archives a zone in Settings → Zones", async ({ 
   const tag = tagged();
   await signInAs(page, ["ADMIN"]);
   await page.goto("/settings/zones");
-  await expect(zoneRow(page, "Standard")).toContainText("Default");
+  await expect(zoneRow(page, "Standard")).toContainText("Default", slowRender);
 
   await page.getByRole("button", { name: "Add zone" }).click();
   const add = page.getByRole("dialog", { name: "Add zone" });
@@ -66,12 +70,17 @@ test("an admin adds, edits and archives a zone in Settings → Zones", async ({ 
 test("a zone with an open order can't be archived", async ({ page }) => {
   const tag = tagged();
   const zone = await db.zone.create({
-    data: { name: `${tag} Busy`, position: 1000, stageOrder: "PICK_PACK_QA", shippingMode: "FREIGHT" },
+    data: {
+      name: `${tag} Busy`,
+      position: 1000,
+      stageOrder: "PICK_PACK_QA",
+      shippingMode: "FREIGHT",
+    },
   });
   await createOrder({ customerName: `${tag} customer`, zoneId: zone.id });
   await signInAs(page, ["ADMIN"]);
   await page.goto("/settings/zones");
-  await expect(zoneRow(page, tag)).toContainText("1");
+  await expect(zoneRow(page, tag)).toContainText("1", slowRender);
 
   await page.getByRole("button", { name: `Archive ${tag} Busy` }).click();
   const dialog = page.getByRole("dialog", { name: `Archive ${tag} Busy` });
@@ -82,17 +91,22 @@ test("a zone with an open order can't be archived", async ({ page }) => {
 test("the order page and All Orders show each order's zone", async ({ page }) => {
   const tag = tagged();
   const zone = await db.zone.create({
-    data: { name: `${tag} Freight`, position: 1000, stageOrder: "PICK_QA_PACK", shippingMode: "FREIGHT" },
+    data: {
+      name: `${tag} Freight`,
+      position: 1000,
+      stageOrder: "PICK_QA_PACK",
+      shippingMode: "FREIGHT",
+    },
   });
   const standard = await createOrder({ customerName: `${tag} parcel` });
   await createOrder({ customerName: `${tag} pallet`, zoneId: zone.id });
   await signInAs(page, ["PICKER"]);
 
   await page.goto(`/orders/${standard.id}`);
-  await expect(page.getByTestId("order-zone")).toHaveText("Standard");
+  await expect(page.getByTestId("order-zone")).toHaveText("Standard", slowRender);
 
   await page.goto(`/orders?search=${encodeURIComponent(tag)}`);
-  await expect(page.getByRole("columnheader", { name: "Zone" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Zone" })).toBeVisible(slowRender);
   await expect(page.getByRole("row", { name: new RegExp(`${tag} parcel`) })).toContainText(
     "Standard",
   );
@@ -104,6 +118,9 @@ test("the order page and All Orders show each order's zone", async ({ page }) =>
 test("Settings → Zones is for admins only", async ({ page }) => {
   await signInAs(page, ["PICKER"]);
   await page.goto("/settings/zones");
-  await expect(page.getByRole("alert")).toBeVisible();
+  // Next's route announcer is an alert too: match ours by its text.
+  await expect(page.getByRole("alert").filter({ hasText: en.errors.forbidden })).toBeVisible(
+    slowRender,
+  );
   await expect(page.getByRole("table", { name: "Zones" })).toHaveCount(0);
 });
