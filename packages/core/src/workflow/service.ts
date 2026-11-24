@@ -12,6 +12,7 @@ import {
 import { clearTrips, saveTrips } from "../packing/trips";
 import { type Actor, assertCan } from "../permissions";
 import { claimExpiryMinutes, holdsClaim, isClaimLive } from "./claims";
+import { isFreight, orderFlow } from "./flow";
 import { evaluateGate, type GateSnapshot, loadGateSnapshot } from "./gates";
 import { lockOrder } from "./lock";
 import { ruleFor, type TransitionKind, transitionFor } from "./machine";
@@ -63,7 +64,8 @@ export async function transition(
   const order = await lockOrder(tx, orderId);
   if (order.version !== expectedVersion) throw new AppError("CONFLICT", "errors.workflow.stale");
 
-  const move = transitionFor(order.status, to, kind);
+  const flow = await orderFlow(tx, orderId);
+  const move = transitionFor(order.status, to, kind, flow);
   if (kind === "resume" && to !== order.heldFromStatus) {
     throw new AppError("CONFLICT", "errors.workflow.illegalTransition");
   }
@@ -151,7 +153,8 @@ export async function transition(
   await notifyOrderChanged(tx, { id: orderId, status: to });
 
   // FR-PACK-07: rates for every package, on this transaction so a rolled-back move asks for none.
-  if (kind === "completePacking") {
+  // Freight zones quote nothing: their orders are booked outside Woolrus (SPEC-zones).
+  if (kind === "completePacking" && !isFreight(flow)) {
     return { ...updated, rateGeneration: await requestRateFetch(tx, orderId) };
   }
   return updated;

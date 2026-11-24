@@ -1,5 +1,13 @@
 import type { PackCheckMode, Trip } from "@woolrus/contracts";
-import type { DbTx, LabelStatus, PickStatus, QaBoxConfirm, WorkflowStatus } from "@woolrus/db";
+import type {
+  DbTx,
+  LabelStatus,
+  PackageKind,
+  PickStatus,
+  QaBoxConfirm,
+  ShippingMode,
+  WorkflowStatus,
+} from "@woolrus/db";
 import type { ErrorCode } from "@woolrus/i18n";
 import { notFound, type UnmetCondition } from "../errors";
 import { type LotRuleSettings, needsLot } from "../lumexia/needs-lot";
@@ -35,6 +43,8 @@ export type GateLine = {
 export type GatePackage = {
   id: string;
   number: number;
+  /** Absent reads as `BOX`, the only kind before zones (SPEC-zones "Pallets"). */
+  kind?: PackageKind;
   hasBox: boolean;
   /** All three override dimensions are set. */
   hasDimensions: boolean;
@@ -77,6 +87,13 @@ export type GateSnapshot = {
   openCriticalIssues: number;
   /** The over max check's mode: `packageOverweight` applies only while it's on warn. */
   overMaxMode: PackCheckMode;
+  /** The order's zone's shipping mode; absent reads as carrier labels. */
+  shippingMode?: ShippingMode;
+  /**
+   * What the pallets packed hook still needs (`freight`'s placards). Asked only while a freight
+   * order is in Packing, the one place the gate is asked; empty otherwise and by default.
+   */
+  palletHookUnmet?: UnmetCondition[];
 };
 
 // Clamped: a store-sync quantity cut below the voided total mustn't read as a negative.
@@ -166,6 +183,24 @@ function packed(snap: GateSnapshot, { approved }: GateOptions): UnmetCondition[]
   return [...allVoidedCondition(snap), ...lines, ...packages, ...lots];
 }
 
+/**
+ * Freight packing (SPEC-zones "Gates"): packed, and every live package a pallet with all three
+ * dimensions and a weight, plus whatever the pallets packed hook asks (`freight`'s placards).
+ */
+function palletsPacked(snap: GateSnapshot, options: GateOptions): UnmetCondition[] {
+  const pallets = snap.packages.flatMap((p) => {
+    if (p.kind !== "PALLET") return [unmet("packageNotPallet", { package: p.number })];
+    return p.hasDimensions ? [] : [unmet("palletNoDimensions", { package: p.number })];
+  });
+  return [...packed(snap, options), ...pallets, ...(snap.palletHookUnmet ?? [])];
+}
+
+/** Freight QA (SPEC-zones "Gates"): verified, items checked per package, with no rates or labels. */
+function verifiedNoLabels(snap: GateSnapshot): UnmetCondition[] {
+  const labelKeys = ["packageNoRate", "packageNoLabel"].map((k) => `errors.workflow.gate.${k}`);
+  return verified(snap).filter((u) => !labelKeys.includes(u.messageKey));
+}
+
 function verified(snap: GateSnapshot): UnmetCondition[] {
   if (snap.packages.length === 0) return [...allVoidedCondition(snap), unmet("noPackages")];
   const conditions = snap.packages.flatMap((p) => {
@@ -235,7 +270,23 @@ const gates: Record<GateKind, (snap: GateSnapshot, options: GateOptions) => Unme
   verified,
   shippable,
   noLiveLabels,
+  palletsPacked,
+  verifiedNoLabels,
 };
+
+/**
+ * Extra conditions for the pallets packed gate, read in the gate's own transaction. `freight`
+ * registers one for its "require placards" setting, so `workflow` doesn't depend on `freight`.
+ * With none registered the gate asks nothing more.
+ */
+export type PalletsPackedHook = (tx: DbTx, orderId: string) => Promise<UnmetCondition[]>;
+
+let palletsPackedHook: PalletsPackedHook | null = null;
+
+/** Registers (or, with null, removes) the pallets packed hook. */
+export function setPalletsPackedHook(hook: PalletsPackedHook | null): void {
+  palletsPackedHook = hook;
+}
 
 /** The conditions `kind` still needs; empty when the gate is met. */
 export function evaluateGate(
@@ -278,6 +329,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
     where: { id: orderId },
     select: {
       status: true,
+      zone: { select: { shippingMode: true } },
       items: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -305,6 +357,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
         select: {
           id: true,
           number: true,
+          kind: true,
           boxId: true,
           lengthIn: true,
           widthIn: true,
@@ -333,12 +386,15 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
     },
   });
   if (!order) throw notFound();
-  const [openCriticalIssues, settings, checkSettings, trips] = await Promise.all([
+  const shippingMode = order.zone.shippingMode;
+  const hook = order.status === "PACKING" && shippingMode === "FREIGHT" ? palletsPackedHook : null;
+  const [openCriticalIssues, settings, checkSettings, trips, palletHookUnmet] = await Promise.all([
     tx.qualityIssue.count({ where: { orderId, status: "OPEN", severity: "CRITICAL" } }),
     gateSettings(tx),
     loadCheckSettings(tx),
     // Only Packing asks the packed gate, so other stages skip the extra reads.
     order.status === "PACKING" ? evaluateOrderTrips(tx, orderId) : [],
+    hook ? hook(tx, orderId) : [],
   ]);
   const tripsOf = new Map(trips.map((p) => [p.packageId, p.trips]));
 
@@ -346,6 +402,8 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
     status: order.status,
     openCriticalIssues,
     overMaxMode: checkSettings.packCheckOverMax,
+    shippingMode,
+    palletHookUnmet,
     lines: order.items.map((it) => ({
       id: it.id,
       name: it.name,
@@ -361,6 +419,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
     packages: order.packages.map((p) => ({
       id: p.id,
       number: p.number,
+      kind: p.kind,
       hasBox: p.boxId !== null,
       hasDimensions: p.lengthIn !== null && p.widthIn !== null && p.heightIn !== null,
       weightOz: p.weightOz === null ? null : p.weightOz.toNumber(),

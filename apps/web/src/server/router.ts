@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 import {
   acknowledgeCheck,
   addPackage,
+  addPallet,
   addUserEmail,
   archiveBox,
   archiveLabAddress,
@@ -459,6 +460,9 @@ export const router = implementer.router({
     ),
     addPackage: api.packing.addPackage.handler(({ input, context }) =>
       addPackage(db, context.actor, input),
+    ),
+    addPallet: api.packing.addPallet.handler(({ input, context }) =>
+      addPallet(db, context.actor, input),
     ),
     setBox: api.packing.setBox.handler(({ input, context }) =>
       setPackageBox(db, context.actor, input),

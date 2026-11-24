@@ -10,6 +10,7 @@ import { type Actor, assertCan } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { missingCustomsByPackage } from "../shipping/customs";
 import { toOrderDetails } from "../workflow/detail";
+import { isFreight, orderFlow } from "../workflow/flow";
 import {
   evaluateGate,
   type GateSnapshot,
@@ -133,9 +134,11 @@ export type CompleteQaInput = {
 };
 
 /**
- * Complete QA. With every package's label bought and stored, it only moves the order to Ready.
- * Otherwise it records a `PURCHASING` label for each package without one, queues `labels.purchase`
- * and returns at once: the job buys the labels and makes the move.
+ * Complete QA. In a freight zone it only moves the order to Ready, through the verified-no-labels
+ * gate: no purchase and no cost guard (SPEC-zones). With every package's label bought and stored,
+ * it only moves the order to Ready. Otherwise it records a `PURCHASING` label for each package
+ * without one, queues `labels.purchase` and returns at once: the job buys the labels and makes the
+ * move.
  */
 export async function completeQaWithLabels(
   db: Db,
@@ -148,6 +151,14 @@ export async function completeQaWithLabels(
   return db.$transaction(async (tx) => {
     const order = await lockForQa(tx, actor, orderId, now);
     if (order.version !== expectedVersion) throw new AppError("CONFLICT", "errors.workflow.stale");
+    if (isFreight(await orderFlow(tx, orderId))) {
+      return transition(
+        tx,
+        actor,
+        { orderId, expectedVersion, to: "READY", kind: "completeQa" },
+        { now },
+      );
+    }
 
     const unmet = await purchaseConditions(tx, orderId, now);
     if (unmet.length > 0) {

@@ -17,7 +17,7 @@ import { lineAndPackageNoteCounts } from "../notes/targets";
 import { type Actor, assertCan } from "../permissions";
 import { toNumber } from "../units";
 import { toOrderDetails } from "../workflow/detail";
-import { loadGateSnapshot } from "../workflow/gates";
+import { evaluateGate, loadGateSnapshot } from "../workflow/gates";
 import { displayName, nameFields } from "../workflow/people";
 import { toAttributes } from "../workflow/queries";
 import { purchaseConditions } from "./complete";
@@ -175,6 +175,7 @@ export async function qaResult(
     return {
       id: pkg.id,
       number: pkg.number,
+      kind: pkg.kind,
       boxName: pkg.box?.name ?? null,
       weightOz: toNumber(pkg.weightOz),
       dimensions: sizeOf(pkg.box ?? pkg),
@@ -233,7 +234,11 @@ export async function qaResult(
     orderIssueIds: issues.filter((i) => !i.orderItemId && !i.packageId).map((i) => i.id),
     purchase: purchaseState(packages),
     // Buying the labels is Complete QA's own job, so a missing label isn't something to fix first.
-    unmet: await purchaseConditions(tx, orderId, now, gate),
+    // Freight buys none: its gate asks for verified items only (SPEC-zones).
+    unmet:
+      gate.shippingMode === "FREIGHT"
+        ? evaluateGate("verifiedNoLabels", gate)
+        : await purchaseConditions(tx, orderId, now, gate),
   };
 }
 
@@ -245,12 +250,20 @@ export async function getQaScreen(
   { now = new Date() }: QaOptions = {},
 ): Promise<QaView> {
   assertCan(actor, "order.read");
-  const order = await db.order.findUnique({ where: { id: orderId } });
+  const order = await db.order.findUnique({
+    where: { id: orderId },
+    include: { zone: { select: { shippingMode: true } } },
+  });
   if (!order) throw notFound();
   const [[detail], result] = await Promise.all([
     toOrderDetails(db, [order], { now }),
     qaResult(db, orderId, { now }),
   ]);
   if (!detail) throw notFound();
-  return { order: detail, customerNote: order.customerNote, ...result };
+  return {
+    order: detail,
+    customerNote: order.customerNote,
+    shippingMode: order.zone.shippingMode,
+    ...result,
+  };
 }
