@@ -23,6 +23,7 @@ import { lineAndPackageNoteCounts, noteCounts } from "../notes/targets";
 import { type Actor, assertCan } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { externalChangeOf } from "../sync/review";
+import { assertZoneAccess } from "../zones/access";
 import { allowedActions } from "./actions";
 import { toOrderDetails } from "./detail";
 import { liveLabelStatuses } from "./gates";
@@ -34,6 +35,8 @@ import { displayName, nameFields } from "./people";
 
 export type ListQueueInput = {
   stage: QueueStage;
+  /** Queues are per zone (SPEC-zones "Queues and UI"): the actor must work in it. */
+  zoneId: string;
   search?: string;
   /** Only orders past the stage's SLA. */
   late?: boolean;
@@ -158,10 +161,11 @@ function printStateOf(r: QueueSqlRow): PrintState {
 export async function listQueue(
   db: DbTx,
   actor: Actor,
-  { stage, search, late, cursor, limit = 50 }: ListQueueInput,
+  { stage, zoneId, search, late, cursor, limit = 50 }: ListQueueInput,
   { now = new Date() }: QueryOptions = {},
 ): Promise<QueuePage> {
   assertCan(actor, "order.read");
+  await assertZoneAccess(db, actor, zoneId);
   const after = cursor ? decodeCursor(cursor) : null;
   const pageSize = Math.min(Math.max(Math.trunc(limit), 1), 100);
 
@@ -203,14 +207,14 @@ export async function listQueue(
           WHEN 'CRITICAL' THEN 1 WHEN 'MAJOR' THEN 2 ELSE 3 END)] AS top_severity
       FROM quality_issues q
       WHERE q.status = 'OPEN'
-        AND q.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status)
+        AND q.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
       GROUP BY q.order_id
     ) qi ON qi.order_id = o.id
     LEFT JOIN (
       SELECT v.order_id, COUNT(*) AS unresolved_count
       FROM item_voids v
       WHERE v.undone_at IS NULL AND v.resolved_at IS NULL
-        AND v.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status)
+        AND v.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
       GROUP BY v.order_id
     ) uv ON uv.order_id = o.id
     -- Unacknowledged packing check trips: the QA queue's badge only (SPEC-packing A1).
@@ -218,7 +222,7 @@ export async function listQueue(
       SELECT p.order_id, COUNT(*) AS open_trips
       FROM package_check_trips t JOIN packages p ON p.id = t.package_id
       WHERE t.acknowledged_at IS NULL AND p.discarded_at IS NULL AND ${stage}::text = 'QA'
-        AND p.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status)
+        AND p.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
       GROUP BY p.order_id
     ) pt ON pt.order_id = o.id
     LEFT JOIN (
@@ -232,7 +236,7 @@ export async function listQueue(
             AND l2.status::text IN ('PURCHASING', 'ACTIVE', 'VOID_REQUESTED', 'VOID_REJECTED')
         )) AS has_failed
       FROM shipping_labels l JOIN packages p ON p.id = l.package_id
-      WHERE p.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status)
+      WHERE p.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
       GROUP BY p.order_id
     ) lb ON lb.order_id = o.id
     -- Packages, services and print counts matter to the Ready queue only.
@@ -240,7 +244,7 @@ export async function listQueue(
       SELECT p.order_id, COUNT(*) AS package_count
       FROM packages p
       WHERE p.discarded_at IS NULL AND ${stage}::text = 'READY'
-        AND p.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status)
+        AND p.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
       GROUP BY p.order_id
     ) pk ON pk.order_id = o.id
     LEFT JOIN (
@@ -252,10 +256,10 @@ export async function listQueue(
       JOIN packages p ON p.id = l.package_id
       LEFT JOIN carrier_services cs ON cs.id = l.service_id
       WHERE l.status::text = 'ACTIVE' AND p.discarded_at IS NULL AND ${stage}::text = 'READY'
-        AND p.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status)
+        AND p.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
       GROUP BY p.order_id
     ) pl ON pl.order_id = o.id
-    WHERE o.status = ${stage}::workflow_status
+    WHERE o.status = ${stage}::workflow_status AND o.zone_id = ${zoneId}::uuid
       ${searchFilter(search)}
       ${late ? lateFilter(lateBefore) : Prisma.empty}
       ${afterCursor(after)}
@@ -312,9 +316,11 @@ export async function listQueue(
 export async function queueCounts(
   db: DbTx,
   actor: Actor,
+  { zoneId }: { zoneId: string },
   { now = new Date() }: QueryOptions = {},
 ): Promise<QueueCounts> {
   assertCan(actor, "order.read");
+  await assertZoneAccess(db, actor, zoneId);
   const slas = stageSlas(await loadSettings(db));
   const cutoffs = SlaStage.options.flatMap((stage) => {
     const cutoff = slaCutoff(slas[stage], now);
@@ -328,7 +334,7 @@ export async function queueCounts(
     SELECT o.status::text AS status, COUNT(*)::int AS total,
       COUNT(*) FILTER (WHERE ${late})::int AS late
     FROM orders o
-    WHERE o.status = ANY(${QueueStage.options}::workflow_status[])
+    WHERE o.status = ANY(${QueueStage.options}::workflow_status[]) AND o.zone_id = ${zoneId}::uuid
     GROUP BY o.status`;
 
   const zeros = <S extends string>(stages: readonly S[]) =>

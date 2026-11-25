@@ -19,7 +19,10 @@ export function SuggestedBatches({
   onBeginPicking,
   beginningId,
   onSelect,
+  zoneId,
 }: {
+  /** Suggestions come from this zone's Pending queue. */
+  zoneId: string;
   /** While the queue is searched: search finds one order, it doesn't plan a walk. */
   hidden: boolean;
   /** A one-order card begins picking that order the way its queue row does. */
@@ -30,7 +33,10 @@ export function SuggestedBatches({
   onSelect: (orders: BatchOrder[]) => void;
 }) {
   const t = useTranslations();
-  const query = useQuery({ ...orpc.pickBatches.suggestions.queryOptions(), enabled: !hidden });
+  const query = useQuery({
+    ...orpc.pickBatches.suggestions.queryOptions({ input: { zoneId } }),
+    enabled: !hidden,
+  });
   const { create, refused } = useCreateBatch();
   const settings = useQuery(orpc.settings.public.queryOptions());
   const weightDisplay = settings.data?.weightDisplay ?? "LB_OZ";

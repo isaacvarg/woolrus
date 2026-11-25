@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { inZone } from "./support/zones";
 
 const db = createDb();
 const boxIds: string[] = [];
@@ -92,7 +93,7 @@ test("pick, pack into two boxes, weigh, confirm a re-weigh and finish to the nex
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Begin Picking" })
     .click();
-  await expect(page).toHaveURL(`/pick/${order.id}`, { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone(`/pick/${order.id}`), { timeout: 20_000 });
   progress("picking");
   await page
     .getByTestId("pick-card")
@@ -100,7 +101,7 @@ test("pick, pack into two boxes, weigh, confirm a re-weigh and finish to the nex
     .click();
   await expect(page.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked");
   await page.getByRole("button", { name: "Done, open in Packing" }).click();
-  await expect(page).toHaveURL(`/pack/${order.id}`, { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone(`/pack/${order.id}`), { timeout: 20_000 });
   progress("pack screen");
 
   // The suggested box first; add it, scan two units into it.
@@ -178,7 +179,7 @@ test("pick, pack into two boxes, weigh, confirm a re-weigh and finish to the nex
   await clearToasts(page);
   await page.getByRole("button", { name: "Done, next order" }).click();
   await expect(page).toHaveURL(/\/pack\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-  await expect(page).not.toHaveURL(`/pack/${order.id}`);
+  await expect(page).not.toHaveURL(inZone(`/pack/${order.id}`));
   await expect(page.getByRole("heading", { name: /^Pack #/ })).toBeVisible();
   progress("next order opened");
   // Claimed for this packer: the screen is live, no banner.
@@ -217,7 +218,7 @@ test("Done goes back to the Packing queue", async ({ page }) => {
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Start packing" })
     .click();
-  await expect(page).toHaveURL(`/pack/${order.id}`, { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone(`/pack/${order.id}`), { timeout: 20_000 });
 
   await page.getByRole("button", { name: "Add package" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose a box" });
@@ -231,7 +232,7 @@ test("Done goes back to the Packing queue", async ({ page }) => {
   await pkg.getByRole("button", { name: "Save weight" }).click();
 
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page).toHaveURL("/queue/packing", { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone("/queue/packing"), { timeout: 20_000 });
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-status")).toHaveText("QA");
 });

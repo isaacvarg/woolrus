@@ -21,11 +21,26 @@ const testAuth = betterAuth({
   plugins: [testUtils()],
 });
 
+/**
+ * The `zones` field for a new user's row: the default zone, as every new user gets in the app
+ * (SPEC-zones "Zone access").
+ */
+export async function defaultZoneAccess() {
+  const zone = await db.zone.findFirstOrThrow({ where: { isDefault: true }, select: { id: true } });
+  return { create: [{ zoneId: zone.id }] };
+}
+
 /** Creates an active user with `roles`, as an admin would before they sign in for the first time. */
 async function createUser(roles: Role[]): Promise<{ id: string; email: string }> {
   const email = `e2e-${crypto.randomUUID()}@example.test`;
   const user = await db.user.create({
-    data: { name: `E2E ${roles.join("+")}`, email, emailVerified: true, roles },
+    data: {
+      name: `E2E ${roles.join("+")}`,
+      email,
+      emailVerified: true,
+      roles,
+      zones: await defaultZoneAccess(),
+    },
   });
   return { id: user.id, email };
 }

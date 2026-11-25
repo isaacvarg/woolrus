@@ -3,6 +3,7 @@ import type { Db, DbTx } from "@woolrus/db";
 import type { Actor, UserActor } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { queueOrderBy } from "../workflow/queries";
+import { assertZoneAccess } from "../zones/access";
 import { assertMayPick, batchInclude, closeIfSpent } from "./batches";
 import { activeQuantity, isWorkLine, lineInclude } from "./service";
 import { shelfKey } from "./shelf";
@@ -24,6 +25,7 @@ export type SuggestionOptions = { now?: Date };
 export async function listSuggestionCandidates(
   tx: DbTx,
   actor: UserActor,
+  zoneId: string,
   expiryMinutes: number,
   now: Date,
 ): Promise<SuggestionOrder[]> {
@@ -31,6 +33,7 @@ export async function listSuggestionCandidates(
   const orders = await tx.order.findMany({
     where: {
       status: "PENDING",
+      zoneId,
       OR: [
         { claimedById: null },
         { claimedById: actor.userId },
@@ -62,13 +65,16 @@ export async function listSuggestionCandidates(
     .filter((order) => order.lines.length > 0);
 }
 
+/** Suggestions come from one zone's Pending queue, which the actor must work in (SPEC-zones). */
 export async function getBatchSuggestions(
   db: Db,
   actor: Actor,
+  { zoneId }: { zoneId: string },
   { now = new Date() }: SuggestionOptions = {},
 ): Promise<BatchSuggestions> {
   assertMayPick(actor);
   return db.$transaction(async (tx) => {
+    await assertZoneAccess(tx, actor, zoneId);
     const settings = await loadSettings(tx);
     const expiry = settings.claimExpiryMinutes;
     // A batch with nothing live left is closed on this read, as on any batch read, so it doesn't
@@ -82,7 +88,7 @@ export async function getBatchSuggestions(
         ? { id: open.id, number: open.number }
         : null;
 
-    const candidates = await listSuggestionCandidates(tx, actor, expiry, now);
+    const candidates = await listSuggestionCandidates(tx, actor, zoneId, expiry, now);
     return {
       openBatch,
       suggestions: suggestBatches(candidates, {

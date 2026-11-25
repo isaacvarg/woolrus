@@ -1,6 +1,7 @@
 import type { Db, DbTx } from "@woolrus/db";
 import type { Locale } from "@woolrus/i18n";
 import type { EmailSender } from "../adapters/email/sender";
+import { grantDefaultZone } from "../zones/access";
 import { renderEmail } from "./emails";
 import { isStationOnly } from "./station-only";
 
@@ -50,6 +51,7 @@ export async function acceptInvitation(
       ? ["ADMIN" as const]
       : (invitation?.roles ?? []);
     await tx.user.update({ where: { id: user.id }, data: { roles } });
+    await grantDefaultZone(tx, user.id);
     if (invitation) {
       await tx.invitation.update({
         where: { id: invitation.id },

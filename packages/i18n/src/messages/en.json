@@ -1784,7 +1784,11 @@
     "stationOnlyHelp": "For someone with no email: they unlock stations with a PIN or badge, and can't sign in personally or be an Admin.",
     "stationUserAdded": "{name} can now unlock any station with their PIN.",
     "duplicateNameWarning": "An active user is already called {name}. Add this one only if it's a different person.",
-    "add": "Add"
+    "add": "Add",
+    "editZones": "Edit zones",
+    "editZonesTitle": "Zones for {name}",
+    "zones": "Zones",
+    "adminAllZones": "Admins work in every zone, whatever is ticked here. The ticks apply if they stop being an Admin."
   },
   "invitations": {
     "tab": "Invitations",
@@ -2755,6 +2759,13 @@
     "archive": "Archive",
     "archiveZone": "Archive {name}",
     "archiveBody": "An archived zone keeps its orders' history but can't receive new orders. Zones are never deleted.",
-    "archivedToast": "Zone {name} archived."
+    "archivedToast": "Zone {name} archived.",
+    "switcher": {
+      "label": "Zone",
+      "filter": "Zone for the queue counts"
+    },
+    "access": {
+      "none": "You don't work in any zone yet. Ask an Admin to give you one."
+    }
   }
 }

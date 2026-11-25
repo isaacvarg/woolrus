@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { inZone } from "./support/zones";
 
 // SPEC-exceptions criterion 18: the whole exceptions journey, one role after another.
 
@@ -35,7 +36,7 @@ test("out of stock, void, pack, report, resolve and delete: the exceptions journ
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Begin Picking" })
     .click();
-  await expect(page).toHaveURL(`/pick/${order.id}`);
+  await expect(page).toHaveURL(inZone(`/pick/${order.id}`));
   const card = page.getByTestId("pick-card").first();
   await card.getByRole("button", { name: "More for E2E item" }).click();
   await page.getByRole("menuitem", { name: "Out of Stock" }).click();
@@ -51,7 +52,7 @@ test("out of stock, void, pack, report, resolve and delete: the exceptions journ
   await voidDialog.getByRole("button", { name: "Void", exact: true }).click();
   await expect(card.getByTestId("pick-status")).toHaveText(/Picked/);
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page).toHaveURL("/queue/pending");
+  await expect(page).toHaveURL(inZone("/queue/pending"));
   await expect
     .poll(async () => (await db.order.findUniqueOrThrow({ where: { id: order.id } })).status)
     .toBe("PACKING");

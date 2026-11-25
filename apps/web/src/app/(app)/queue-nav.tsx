@@ -5,21 +5,31 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { orpc } from "@/lib/orpc";
-import { queues } from "@/lib/queues";
+import { queuesFor, zonePath } from "@/lib/queues";
+import { useZones } from "@/lib/zones";
+import { ZoneSwitcher } from "./zone-switcher";
 
-/** Queue links with live counts (FR-LIST-01). Counts refresh with the queue queries they share keys with. */
+/**
+ * The current zone's queue links, in its stage order, with live counts (FR-LIST-01, SPEC-zones
+ * "Queues and UI"). Counts refresh with the queue queries they share keys with.
+ */
 export function QueueNav() {
   const t = useTranslations();
   const pathname = usePathname();
-  const counts = useQuery(orpc.orders.counts.queryOptions());
+  const { current } = useZones();
+  const counts = useQuery({
+    ...orpc.orders.counts.queryOptions({ input: { zoneId: current?.id ?? "" } }),
+    enabled: current !== null,
+  });
   const voidCounts = useQuery(orpc.voids.counts.queryOptions());
   const issueCounts = useQuery(orpc.issues.counts.queryOptions());
 
   return (
     <>
       <li className="menu-title">{t("nav.queues")}</li>
-      {queues.map((queue) => {
-        const href = `/queue/${queue.slug}` as const;
+      <ZoneSwitcher />
+      {(current ? queuesFor(current) : []).map((queue) => {
+        const href = zonePath(current?.id ?? "", `/queue/${queue.slug}`);
         return (
           <li key={queue.stage}>
             <Link href={href} className={pathname === href ? "menu-active" : undefined}>

@@ -3,6 +3,7 @@ import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { withSettingsLock } from "./support/settings-lock";
+import { inZone } from "./support/zones";
 
 const db = createDb();
 
@@ -46,7 +47,7 @@ test("the dashboard counts open work, charts orders per day and opens each queue
     await expect(queues.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
   }
   await queues.getByRole("link", { name: /^Packing/ }).click();
-  await expect(page).toHaveURL("/queue/packing");
+  await expect(page).toHaveURL(inZone("/queue/packing"));
 });
 
 test("a packer sees orders past their SLA above the tiles and taps through to the queue", async ({
@@ -77,12 +78,12 @@ test("a packer sees orders past their SLA above the tiles and taps through to th
       expect((await packing.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       await packing.click();
       // The queue opens filtered to its late orders, and says so.
-      await expect(page).toHaveURL("/queue/packing?late=1");
+      await expect(page).toHaveURL(inZone("/queue/packing?late=1"));
       await expect(page.getByRole("status").filter({ hasText: "only orders past" })).toBeVisible();
       await expect(page.getByRole("row").filter({ hasText: overdue.number })).toBeVisible();
       await expect(page.getByRole("row").filter({ hasText: onTime.number })).toHaveCount(0);
       await page.getByRole("link", { name: "Show all" }).click();
-      await expect(page).toHaveURL("/queue/packing");
+      await expect(page).toHaveURL(inZone("/queue/packing"));
       await expect(page.getByRole("row").filter({ hasText: onTime.number })).toBeVisible();
     } finally {
       await db.settings.update({

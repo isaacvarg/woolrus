@@ -1,6 +1,6 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createActor, resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder, type LineSpec } from "../../test/factories";
 import type { UserActor } from "../permissions";
 import { getBatchSuggestions } from "./queries";
@@ -32,10 +32,11 @@ afterAll(() => db.$disconnect());
 
 describe("suggestions timing", () => {
   it("reads 200 Pending orders of five lines under 300 ms at p95", async () => {
+    const zoneId = await standardZoneId(db);
     const times: number[] = [];
     for (let run = 0; run < RUNS; run += 1) {
       const start = performance.now();
-      const { suggestions } = await getBatchSuggestions(db, picker);
+      const { suggestions } = await getBatchSuggestions(db, picker, { zoneId });
       times.push(performance.now() - start);
       expect(suggestions).toHaveLength(3);
     }

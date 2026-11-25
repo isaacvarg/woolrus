@@ -2,6 +2,7 @@ import {
   type AddUserEmailInput,
   type CreateStationUserInput,
   Pin,
+  type SetUserZonesInput,
   type UpdateUserRolesInput,
   USER_LIST_PAGE_MAX,
   type UserListInput,
@@ -15,6 +16,7 @@ import { AppError, notFound } from "../errors";
 import { withIdempotency } from "../idempotency";
 import { queues } from "../jobs";
 import { type Actor, assertCan } from "../permissions";
+import { grantDefaultZone } from "../zones/access";
 import { hashBadgeCode, hashPin, newBadgeCode } from "./credentials";
 import { openInvitation } from "./sign-in";
 import {
@@ -35,6 +37,7 @@ const summarySelect = {
   pinLockedUntil: true,
   sessions: { select: { updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 1 },
   stationActivations: { select: { startedAt: true }, orderBy: { startedAt: "desc" }, take: 1 },
+  zones: { select: { zoneId: true }, orderBy: { zone: { position: "asc" } } },
 } satisfies Prisma.UserSelect;
 
 type UserRow = Prisma.UserGetPayload<{ select: typeof summarySelect }>;
@@ -55,6 +58,7 @@ function toUserSummary(user: UserRow): UserSummary {
     hasBadge: user.badgeCode !== null,
     pinLockedUntil: user.pinLockedUntil,
     lastActiveAt: times.length ? new Date(Math.max(...times.map((t) => t.getTime()))) : null,
+    zoneIds: user.zones.map((z) => z.zoneId),
   };
 }
 
@@ -169,6 +173,7 @@ export async function createStationUser(
         },
         select: { id: true },
       });
+      await grantDefaultZone(tx, user.id);
       await recordAudit(tx, actor, {
         entityType: "User",
         entityId: user.id,
@@ -277,6 +282,50 @@ export async function updateUserRoles(
       action: "user.roles.update",
       before: { roles: user.roles },
       after: { roles },
+    });
+    return summary(tx, id);
+  });
+}
+
+/**
+ * Replaces the zones a user works in (SPEC-zones "Zone access"), station-only users too. Archived
+ * and unknown zones are refused. An Admin's rows don't limit them (they have every zone) but are
+ * kept, so a later change of roles leaves them where they were set.
+ */
+export async function setUserZones(
+  db: Db,
+  actor: Actor,
+  { id, zoneIds: requested }: SetUserZonesInput,
+): Promise<UserSummary> {
+  assertCan(actor, "user.manage");
+  const zoneIds = [...new Set(requested)];
+  return db.$transaction(async (tx) => {
+    const [user] = await tx.$queryRaw<
+      { id: string }[]
+    >`SELECT id FROM users WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
+    if (!user) throw notFound();
+    // FOR SHARE: a zone can't be archived while it's being given out.
+    const zones = zoneIds.length
+      ? await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM zones WHERE id = ANY(${zoneIds}::uuid[]) AND archived_at IS NULL FOR SHARE`
+      : [];
+    if (zones.length !== zoneIds.length) {
+      throw new AppError("BAD_REQUEST", "errors.validation", { zoneIds: "errors.field.invalid" });
+    }
+    const before = (
+      await tx.userZone.findMany({ where: { userId: id }, select: { zoneId: true } })
+    ).map((z) => z.zoneId);
+    await tx.userZone.deleteMany({ where: { userId: id, zoneId: { notIn: zoneIds } } });
+    await tx.userZone.createMany({
+      data: zoneIds.map((zoneId) => ({ userId: id, zoneId })),
+      skipDuplicates: true,
+    });
+    await recordAudit(tx, actor, {
+      entityType: "User",
+      entityId: id,
+      action: "user.zones.update",
+      before: { zoneIds: before.sort() },
+      after: { zoneIds: [...zoneIds].sort() },
     });
     return summary(tx, id);
   });

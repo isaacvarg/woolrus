@@ -1,6 +1,6 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createActor, resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import type { Actor } from "../permissions";
 import { defaultZone } from "../zones/service";
 import { type ListQueueInput, listQueue } from "./queries";
@@ -82,12 +82,13 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-async function p95(input: ListQueueInput): Promise<number> {
-  await listQueue(db, picker, input); // warm-up: connection and plan cache
+async function p95(input: Omit<ListQueueInput, "zoneId">): Promise<number> {
+  const zoneId = await standardZoneId(db);
+  await listQueue(db, picker, { zoneId, ...input }); // warm-up: connection and plan cache
   const times: number[] = [];
   for (let i = 0; i < RUNS_PER_CASE; i++) {
     const start = performance.now();
-    await listQueue(db, picker, input);
+    await listQueue(db, picker, { zoneId, ...input });
     times.push(performance.now() - start);
   }
   times.sort((a, b) => a - b);
@@ -97,12 +98,16 @@ async function p95(input: ListQueueInput): Promise<number> {
 describe("listQueue with 2,000 open orders", () => {
   it("has the data the benchmark assumes", async () => {
     expect(await db.order.count()).toBe(OPEN_ORDERS);
-    const page = await listQueue(db, picker, { stage: "PENDING", limit: 100 });
+    const page = await listQueue(db, picker, {
+      zoneId: await standardZoneId(db),
+      stage: "PENDING",
+      limit: 100,
+    });
     expect(page.rows).toHaveLength(100);
     expect(page.nextCursor).not.toBeNull();
   });
 
-  it.each<[string, Omit<ListQueueInput, "cursor">]>([
+  it.each<[string, Omit<ListQueueInput, "cursor" | "zoneId">]>([
     ["the first page of Pending", { stage: "PENDING" }],
     ["a full page of 100", { stage: "PENDING", limit: 100 }],
     ["a customer search", { stage: "PENDING", search: "maria" }],
@@ -115,7 +120,12 @@ describe("listQueue with 2,000 open orders", () => {
   it("reads a deep page (keyset cursor) under 1 s at p95", async () => {
     let cursor: string | undefined;
     for (let i = 0; i < 10; i++) {
-      const page = await listQueue(db, picker, { stage: "PENDING", limit: 100, cursor });
+      const page = await listQueue(db, picker, {
+        zoneId: await standardZoneId(db),
+        stage: "PENDING",
+        limit: 100,
+        cursor,
+      });
       cursor = page.nextCursor ?? undefined;
     }
     expect(cursor).toBeDefined();

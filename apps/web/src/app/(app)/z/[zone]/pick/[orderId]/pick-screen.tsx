@@ -23,7 +23,8 @@ import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { playScanSound, useScanner } from "@/lib/scanner";
 import { randomUUID } from "@/lib/uuid";
-import { type Unmet, UnmetList, unmetOf } from "../../orders/[id]/order-actions";
+import { useZonePath } from "@/lib/zones";
+import { type Unmet, UnmetList, unmetOf } from "../../../../orders/[id]/order-actions";
 import { LineMenu } from "./line-dialogs";
 
 // The pick screen (SPEC-picking "UI", FR-PICK-01/02). Taps apply at once and the server confirms
@@ -244,17 +245,18 @@ function PickLayout({
   const outOfStock =
     canPick && canVoid ? view.lines.filter((l) => l.pickStatus === "OUT_OF_STOCK") : [];
 
+  const inZone = useZonePath();
   const complete = useMutation({
     mutationFn: (after: Then) =>
       client.picking.complete({ orderId: order.id, expectedVersion: order.version, after }),
     onMutate: () => setUnmet(null),
     onSuccess: ({ nextOrderId }, after) => {
       toast.success(t("order.moved", { number: order.number, status: t("status.PACKING") }));
-      if (after === "pack") router.push(`/pack/${order.id}`);
-      else if (nextOrderId) router.push(`/pick/${nextOrderId}`);
+      if (after === "pack") router.push(inZone(`/pack/${order.id}`));
+      else if (nextOrderId) router.push(inZone(`/pick/${nextOrderId}`));
       else {
         if (after === "next") toast.success(t("pick.noneLeft"));
-        router.push("/queue/pending");
+        router.push(inZone("/queue/pending"));
       }
     },
     onError: (error) => {

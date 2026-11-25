@@ -5,6 +5,7 @@ import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { demoService } from "./support/qa";
 import { ensureShipFrom } from "./support/rates";
 import { withSettingsLock } from "./support/settings-lock";
+import { inZone } from "./support/zones";
 
 // Lot capture at Packing (SPEC-lumexia criteria 5–8, ticket #163). The product is set to always
 // need a lot with its own override, so no global lot rule changes under tests running in parallel.
@@ -43,7 +44,7 @@ test("a packer scans lots into a box: Lot needed, chips, a wrong-item refusal, a
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Start packing" })
     .click();
-  await expect(page).toHaveURL(`/pack/${order.id}`, { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone(`/pack/${order.id}`), { timeout: 20_000 });
 
   await page.getByRole("button", { name: "Add package" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose a box" });
@@ -135,7 +136,7 @@ test("a packer picks the line in Which line? and edits a lot's count from its ch
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Start packing" })
     .click();
-  await expect(page).toHaveURL(`/pack/${order.id}`, { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone(`/pack/${order.id}`), { timeout: 20_000 });
 
   await page.getByRole("button", { name: "Add package" }).click();
   const boxDialog = page.getByRole("dialog", { name: "Choose a box" });
@@ -206,7 +207,7 @@ test("pack two lots into a box, then a wrong-item lot blocks Complete QA until Q
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Start packing" })
     .click();
-  await expect(page).toHaveURL(`/pack/${order.id}`, { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone(`/pack/${order.id}`), { timeout: 20_000 });
   await page.getByRole("button", { name: "Add package" }).click();
   const boxDialog = page.getByRole("dialog", { name: "Choose a box" });
   await boxDialog.getByLabel("Length").fill("12");
@@ -225,7 +226,7 @@ test("pack two lots into a box, then a wrong-item lot blocks Complete QA until Q
   await pkg.getByLabel("oz", { exact: true }).fill("40");
   await pkg.getByRole("button", { name: "Save weight" }).click();
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page).toHaveURL("/queue/packing", { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone("/queue/packing"), { timeout: 20_000 });
   expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("QA");
 
   // Lumexia's check (the worker's job; CI starts none) finds lot B is another item's.

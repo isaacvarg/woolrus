@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type { Role } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { inZone } from "./support/zones";
 
 test.afterAll(deleteCreatedOrders);
 
@@ -28,7 +29,7 @@ async function beginPicking(
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Begin Picking" })
     .click();
-  await expect(page).toHaveURL(`/pick/${order.id}`);
+  await expect(page).toHaveURL(inZone(`/pick/${order.id}`));
   await expect(page.getByRole("heading", { name: `Pick #${order.number}` })).toBeVisible();
   return order;
 }
@@ -86,7 +87,7 @@ test("Done with a line unpicked shows what's missing; once picked it returns to 
 
   await pickAll(page);
   await complete.click();
-  await expect(page).toHaveURL("/queue/pending");
+  await expect(page).toHaveURL(inZone("/queue/pending"));
 
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-status")).toHaveText("Packing");
@@ -104,7 +105,7 @@ test("Done, next order begins and opens the next Pending order", async ({ page }
   await pickAll(page);
   await page.getByRole("button", { name: "Done, next order" }).click();
 
-  await expect(page).not.toHaveURL(`/pick/${order.id}`);
+  await expect(page).not.toHaveURL(inZone(`/pick/${order.id}`));
   await expect(page).toHaveURL(/\/pick\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: /^Pick #/ })).toBeVisible();
   // It's in Picking and claimed by this picker: the cards are live, no banner.
@@ -122,7 +123,7 @@ test("Done, open in Packing claims the order for the picker in Packing", async (
   await page.getByRole("button", { name: "Done, open in Packing" }).click();
 
   // The pack screen, claimed for the picker; the order page agrees.
-  await expect(page).toHaveURL(`/pack/${order.id}`);
+  await expect(page).toHaveURL(inZone(`/pack/${order.id}`));
   await expect(page.getByRole("heading", { name: `Pack #${order.number}` })).toBeVisible();
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-status")).toHaveText("Packing");
@@ -252,7 +253,7 @@ test("Out of Stock blocks completion with the message; substituting unblocks it"
   await expect(page.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked");
 
   await complete.click();
-  await expect(page).toHaveURL("/queue/pending");
+  await expect(page).toHaveURL(inZone("/queue/pending"));
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-status")).toHaveText("Packing");
   await expect(page.getByRole("table", { name: "Items" })).toContainText("One 16 oz jar");
@@ -328,7 +329,7 @@ test("Pick together moves none and says which order someone else took", async ({
       .getByRole("row", { name: new RegExp(taken.number) })
       .getByRole("button", { name: "Begin Picking" })
       .click();
-    await expect(rival).toHaveURL(`/pick/${taken.id}`);
+    await expect(rival).toHaveURL(inZone(`/pick/${taken.id}`));
   } finally {
     await other.close();
   }
@@ -336,7 +337,7 @@ test("Pick together moves none and says which order someone else took", async ({
   await page.getByRole("button", { name: "Pick together (2)" }).click();
   const panel = page.getByRole("alert").filter({ hasText: "so none were" });
   await expect(panel).toContainText(`#${taken.number}: E2E PICKER is working on this order.`);
-  await expect(page).toHaveURL("/queue/pending");
+  await expect(page).toHaveURL(inZone("/queue/pending"));
   await expect(
     page.getByRole("row", { name: new RegExp(free.number) }).getByRole("button", {
       name: "Begin Picking",
@@ -441,5 +442,5 @@ test("voiding the missing units from the Out of Stock banner lets the picker fin
   await expect(page.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked");
 
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page).toHaveURL("/queue/pending");
+  await expect(page).toHaveURL(inZone("/queue/pending"));
 });

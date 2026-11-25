@@ -114,6 +114,8 @@ export const QUEUE_PAGE_MAX = 100;
 
 export const QueueInput = z.object({
   stage: QueueStage,
+  /** Queues are per zone (SPEC-zones "Queues and UI"); the caller must work in it. */
+  zoneId: Id,
   /** Order number prefix ("#" optional) or part of the customer's name. */
   search: z.string().trim().max(100).optional(),
   /** Only the orders past their stage's SLA (the dashboard's SLA alert links here). */
@@ -124,6 +126,10 @@ export const QueueInput = z.object({
   limit: z.coerce.number().int().min(1).max(QUEUE_PAGE_MAX).default(50),
 });
 export type QueueInput = z.input<typeof QueueInput>;
+
+/** A read over one zone's queues: the caller must work in it (SPEC-zones "Zone access"). */
+export const ZoneScopedInput = z.object({ zoneId: Id });
+export type ZoneScopedInput = z.infer<typeof ZoneScopedInput>;
 
 export const QualityIssueSeverity = z.enum(["MINOR", "MAJOR", "CRITICAL"]);
 export type QualityIssueSeverity = z.infer<typeof QualityIssueSeverity>;
@@ -538,8 +544,9 @@ export const orders = {
       method: "GET",
       path: "/orders/counts",
       tags,
-      summary: "Orders in each queue, and those past their stage SLA",
+      summary: "Orders in each of a zone's queues, and those past their stage SLA",
     })
+    .input(ZoneScopedInput)
     .output(QueueCounts),
   dailyActivity: base
     .route({
