@@ -419,7 +419,8 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
     packages: order.packages.map((p) => ({
       id: p.id,
       number: p.number,
-      kind: p.kind,
+      // Only pallets say so: an absent kind is a box, as before zones.
+      ...(p.kind === "PALLET" ? { kind: p.kind } : {}),
       hasBox: p.boxId !== null,
       hasDimensions: p.lengthIn !== null && p.widthIn !== null && p.heightIn !== null,
       weightOz: p.weightOz === null ? null : p.weightOz.toNumber(),

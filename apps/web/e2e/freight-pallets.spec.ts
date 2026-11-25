@@ -78,9 +78,11 @@ test("a freight order packs onto two pallets and passes QA with no rates or labe
   await expect(item).toHaveCount(0);
 
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect.poll(() => db.order.findUniqueOrThrow({ where: { id: order.id } })).toMatchObject({
-    status: "QA",
-  });
+  await expect
+    .poll(() => db.order.findUniqueOrThrow({ where: { id: order.id } }))
+    .toMatchObject({
+      status: "QA",
+    });
   const packages = await db.package.findMany({
     where: { orderId: order.id },
     orderBy: { number: "asc" },
@@ -98,14 +100,15 @@ test("a freight order packs onto two pallets and passes QA with no rates or labe
     data: { claimedById: qa.id, claimedAt: new Date() },
   });
   await page.goto(`/qa/${order.id}`, slowRender);
-  await expect(page.getByRole("heading", { name: `QA #${order.number}` })).toBeVisible(
-    slowRender,
-  );
+  await expect(page.getByRole("heading", { name: `QA #${order.number}` })).toBeVisible(slowRender);
   await expect(page.getByRole("button", { name: "Refresh rates" })).toHaveCount(0);
   await expect(page.getByTestId("qa-label")).toHaveCount(0);
 
   for (const number of [1, 2]) {
-    await page.getByTestId("qa-package-tile").and(page.locator(`[data-package="${number}"]`)).click();
+    await page
+      .getByTestId("qa-package-tile")
+      .and(page.locator(`[data-package="${number}"]`))
+      .click();
     const card = page.getByTestId("qa-package");
     await expect(card.getByRole("heading", { name: `Pallet ${number} of 2` })).toBeVisible();
     await card.getByTestId("qa-row").click();
