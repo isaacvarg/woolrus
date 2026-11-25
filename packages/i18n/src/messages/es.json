@@ -781,7 +781,17 @@
     "palletKind": "Tarima",
     "changeSize": "Cambiar tamaño",
     "changeSizeTitle": "Tarima {number}: tamaño",
-    "saveSize": "Guardar tamaño"
+    "saveSize": "Guardar tamaño",
+    "lotChoose": "Elegir un lote para {name}",
+    "lotPickTitle": "Lote de {name}",
+    "lotPickIntro": "{count} en el paquete {number}. Elige el lote de la etiqueta o escanéalo.",
+    "lotPickOption": "Lote {lot}, hecho el {date}",
+    "lotPickLoading": "Cargando lotes de Lumexia…",
+    "lotPickNone": "Lumexia no tiene lotes de este artículo. Escanea la etiqueta.",
+    "lotPickNotLinked": "Este producto no está vinculado a un artículo de Lumexia, así que no hay lista. Escanea la etiqueta.",
+    "lotPickUnconfigured": "Lumexia no está configurado, así que no hay lista. Escanea la etiqueta.",
+    "lotPickUnavailable": "No se puede conectar con Lumexia ahora. Escanea la etiqueta.",
+    "lotPickNewest": "Los más nuevos primero"
   },
   "qa": {
     "title": "Control de calidad #{number}",
