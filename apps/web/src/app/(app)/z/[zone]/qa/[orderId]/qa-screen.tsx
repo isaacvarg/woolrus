@@ -39,14 +39,12 @@ const priorityBadge: Record<number, string> = {
 
 /** What the server will make of a tap, so the screen can show it before the answer comes. */
 function applyTap(view: QaView, rowId: string, verified: boolean): QaView {
+  const tapped = (row: QaRow) =>
+    row.id === rowId ? { ...row, verifiedQuantity: verified ? row.quantity : 0 } : row;
   return {
     ...view,
-    packages: view.packages.map((pkg) => ({
-      ...pkg,
-      rows: pkg.rows.map((row) =>
-        row.id === rowId ? { ...row, verifiedQuantity: verified ? row.quantity : 0 } : row,
-      ),
-    })),
+    packages: view.packages.map((pkg) => ({ ...pkg, rows: pkg.rows.map(tapped) })),
+    lines: view.lines.map(tapped),
   };
 }
 
@@ -165,6 +163,8 @@ function QaLayout({
   const purchasing = view.purchase.kind === "purchasing";
   // Freight zones verify items only: no rates, no labels, nothing to buy (SPEC-zones).
   const freight = view.shippingMode === "FREIGHT";
+  // QA before packing verifies the picked lines: there are no packages yet (SPEC-zones).
+  const byLine = view.stageOrder === "PICK_QA_PACK";
   const [reporting, setReporting] = useState<{ orderItemId?: string; packageId?: string } | null>(
     null,
   );
@@ -186,14 +186,14 @@ function QaLayout({
     // Same lane as taps: a scan and a tap on the same row land in the order they were made.
     scope: { id: `qa:${order.id}` },
     // The id is made with the scan, not per request, so a retried request replays it.
-    mutationFn: ({ pkg, code, scanId }: { pkg: QaPackage; code: string; scanId: string }) =>
-      client.qa.scan({ orderId: order.id, packageId: pkg.id, code, scanId }),
+    mutationFn: ({ pkg, code, scanId }: { pkg?: QaPackage; code: string; scanId: string }) =>
+      client.qa.scan({ orderId: order.id, packageId: pkg?.id, code, scanId }),
     onSuccess: async (result: QaResult, { pkg }) => {
       playScanSound(true);
-      const before = new Map(pkg.rows.map((r) => [r.id, r.verifiedQuantity]));
-      const row = result.packages
-        .find((p) => p.id === pkg.id)
-        ?.rows.find((r) => r.verifiedQuantity > (before.get(r.id) ?? 0));
+      const rowsBefore = pkg ? pkg.rows : view.lines;
+      const rowsAfter = pkg ? result.packages.find((p) => p.id === pkg.id)?.rows : result.lines;
+      const before = new Map(rowsBefore.map((r) => [r.id, r.verifiedQuantity]));
+      const row = rowsAfter?.find((r) => r.verifiedQuantity > (before.get(r.id) ?? 0));
       setScanned({
         ok: true,
         at: Date.now(),
@@ -213,13 +213,17 @@ function QaLayout({
         ok: false,
         at: Date.now(),
         message: errorMessage(error),
-        amber:
-          (error as { data?: { messageKey?: string } }).data?.messageKey ===
-          "errors.qa.scanAlreadyVerified",
+        amber: alreadyVerifiedKeys.includes(
+          (error as { data?: { messageKey?: string } }).data?.messageKey ?? "",
+        ),
       });
     },
   });
   useScanner((code) => {
+    if (byLine) {
+      scan.mutate({ code, scanId: randomUUID() });
+      return;
+    }
     if (!focused) return;
     scan.mutate({ pkg: focused, code, scanId: randomUUID() });
   }, mayVerify);
@@ -261,7 +265,7 @@ function QaLayout({
     scope: { id: `qa:${order.id}` },
     mutationFn: ({ row, verified }: { row: QaRow; verified: boolean }) =>
       client.qa.setVerified({
-        packageItemId: row.id,
+        ...(byLine ? { orderItemId: row.id } : { packageItemId: row.id }),
         verified,
         idempotencyKey: randomUUID(),
       }),
@@ -299,13 +303,19 @@ function QaLayout({
           key={reporting.orderItemId ?? reporting.packageId}
           order={order}
           canWriteCustomer={canWriteCustomer}
-          targets={view.packages.flatMap((pkg) => [
-            { packageId: pkg.id, label: t("issues.package", { number: pkg.number }) },
-            ...pkg.rows.map((row) => ({
+          targets={[
+            ...view.lines.map((row) => ({
               orderItemId: row.orderItemId,
               label: t("issues.line", { name: row.name }),
             })),
-          ])}
+            ...view.packages.flatMap((pkg) => [
+              { packageId: pkg.id, label: t("issues.package", { number: pkg.number }) },
+              ...pkg.rows.map((row) => ({
+                orderItemId: row.orderItemId,
+                label: t("issues.line", { name: row.name }),
+              })),
+            ]),
+          ]}
           initialTarget={reporting}
           onClose={() => setReporting(null)}
         />
@@ -341,7 +351,16 @@ function QaLayout({
         <QaUnmet unmet={view.unmet} />
       )}
 
-      {view.packages.length === 0 || !focused ? (
+      {byLine ? (
+        <LinesCard
+          rows={view.lines}
+          orderId={order.id}
+          disabled={!mayVerify}
+          scanning={mayVerify}
+          onReport={mayReport ? (row) => setReporting({ orderItemId: row.orderItemId }) : undefined}
+          onTap={(row) => tap.mutate({ row, verified: row.verifiedQuantity < row.quantity })}
+        />
+      ) : view.packages.length === 0 || !focused ? (
         <p className="alert">{t("qa.nothingToVerify")}</p>
       ) : (
         <>
@@ -461,6 +480,62 @@ function PurchaseBanner({ view }: { view: QaView }) {
     );
   }
   return <FailedPackages view={view} />;
+}
+
+/** The refusals for a unit already verified, shown amber rather than red. */
+const alreadyVerifiedKeys = ["errors.qa.scanAlreadyVerified", "errors.qa.scanLineAlreadyVerified"];
+
+/**
+ * QA before packing (SPEC-zones): the picked lines, tapped or scanned like a package's rows. A
+ * scan goes to the first matching line still short, so there is no card to aim at.
+ */
+function LinesCard({
+  rows,
+  orderId,
+  disabled,
+  scanning,
+  onTap,
+  onReport,
+}: {
+  rows: QaRow[];
+  orderId: string;
+  disabled: boolean;
+  scanning: boolean;
+  onTap: (row: QaRow) => void;
+  onReport?: (row: QaRow) => void;
+}) {
+  const t = useTranslations();
+  const verified = rows.filter((r) => r.verifiedQuantity === r.quantity).length;
+  return (
+    <section
+      aria-label={t("qa.lines")}
+      className="space-y-3 rounded-box bg-base-100 p-4 shadow-sm"
+      data-testid="qa-lines"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-xl font-bold">
+          {t("qa.lines")}
+          {scanning && <span className="badge badge-primary ms-2">{t("qa.scanningHere")}</span>}
+        </h2>
+        <span className="text-sm" data-testid="qa-lines-count">
+          {t("qa.verifiedCount", { verified, total: rows.length })}
+        </span>
+      </div>
+      <p className="text-sm opacity-70">{t("qa.linesHint")}</p>
+      <ul className="grid gap-2">
+        {rows.map((row) => (
+          <RowButton
+            key={row.id}
+            row={row}
+            orderId={orderId}
+            disabled={disabled}
+            onTap={() => onTap(row)}
+            onReport={onReport ? () => onReport(row) : undefined}
+          />
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 const labelKeys = {

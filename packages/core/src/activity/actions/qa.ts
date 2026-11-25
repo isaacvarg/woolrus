@@ -28,6 +28,12 @@ function onLine(
 
 const after = (row: ActivityRow, key: string) => field(row.after, key);
 
+/** A QA write on a picked line, before packing (SPEC-zones): the line is the target. */
+function onPickedLine(row: ActivityRow, ctx: DescribeContext, params: Described["params"] = {}) {
+  const name = ctx.lineName(row.entityId);
+  return { params, ...(name ? { target: { kind: "line", name } } : {}) } satisfies Described;
+}
+
 export const qaActions = defineActions({
   /** One unit verified by scan: how many of the box line are verified now. */
   "packageItem.scan": {
@@ -45,6 +51,18 @@ export const qaActions = defineActions({
     groups: true,
     describe: (row, ctx) => onLine(row, ctx),
   },
+  /** QA before packing: one unit of a picked line verified by scan. */
+  "orderItem.scan": {
+    category: "qa",
+    groups: true,
+    describe: (row, ctx) =>
+      onPickedLine(row, ctx, {
+        verified: after(row, "verifiedQuantity"),
+        quantity: after(row, "quantity"),
+      }),
+  },
+  "orderItem.verify": { category: "qa", groups: true, describe: onPickedLine },
+  "orderItem.unverify": { category: "qa", groups: true, describe: onPickedLine },
   "package.confirmBox": { category: "qa", groups: false },
   /** The trip's check, and its box. Rows from before #201 have neither. */
   "packCheckTrip.acknowledge": {

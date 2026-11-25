@@ -5,7 +5,7 @@ import { LotDto } from "./lumexia";
 import { LineAttribute, OrderDetail } from "./orders";
 import { Trip } from "./pack-checks";
 import { PackageKind } from "./packing";
-import { ShippingMode } from "./zones";
+import { ShippingMode, StageOrder } from "./zones";
 
 // QA (SPEC-qa "API"). Writes need the order in QA and the caller's live claim.
 
@@ -143,6 +143,12 @@ const Unmet = z.object({
 /** What every QA write returns, and the part of the screen that changes with it. */
 export const QaResult = z.object({
   packages: z.array(QaPackage),
+  /**
+   * QA before packing (pick → QA → pack zones): the picked lines to verify, one row per line, its
+   * `id` the line's. `quantity` is the units picked; `packedBy` and `lots` are empty until packing.
+   * Empty in a zone that packs before QA, which verifies `packages` instead.
+   */
+  lines: z.array(QaRow),
   /** Open Critical issues that name neither a line nor a package. */
   orderIssueIds: z.array(Id),
   purchase: QaPurchase,
@@ -155,17 +161,26 @@ export const QaView = QaResult.extend({
   order: OrderDetail,
   /** The order's zone's: in `FREIGHT` QA verifies items only, with no rates or labels. */
   shippingMode: ShippingMode,
+  /** `PICK_QA_PACK`: QA verifies `lines`, before packing; otherwise `packages`. */
+  stageOrder: StageOrder,
   customerNote: z.string().nullable(),
 });
 export type QaView = z.infer<typeof QaView>;
 
-export const SetVerifiedInput = z.object({
-  packageItemId: Id,
-  /** True verifies the row in full; false clears it. */
-  verified: z.boolean(),
-  /** A retried tap must not audit twice. */
-  idempotencyKey: IdempotencyKey,
-});
+/** The row to tap: a package row, or (QA before packing) a picked line. Exactly one of the two. */
+export const SetVerifiedInput = z
+  .object({
+    packageItemId: Id.optional(),
+    orderItemId: Id.optional(),
+    /** True verifies the row in full; false clears it. */
+    verified: z.boolean(),
+    /** A retried tap must not audit twice. */
+    idempotencyKey: IdempotencyKey,
+  })
+  .refine((input) => (input.packageItemId === undefined) !== (input.orderItemId === undefined), {
+    path: ["packageItemId"],
+    message: "errors.field.required",
+  });
 export type SetVerifiedInput = z.infer<typeof SetVerifiedInput>;
 
 /** A note is only for reason OTHER. */
@@ -197,8 +212,11 @@ export const SetRateSelectionReasonInput = z
 export type SetRateSelectionReasonInput = z.infer<typeof SetRateSelectionReasonInput>;
 export const ScanVerifyInput = z.object({
   orderId: Id,
-  /** The package the scanner is pointed at: the card the user touched last. */
-  packageId: Id,
+  /**
+   * The package the scanner is pointed at: the card the user touched last. Absent when QA comes
+   * before packing, where scans verify the picked lines.
+   */
+  packageId: Id.optional(),
   /** What the scanner typed: a barcode or SKU, matched like picking's. */
   code: z.string().trim().min(1).max(200),
   /** One per physical scan, so a retried request doesn't count the unit twice. */

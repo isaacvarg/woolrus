@@ -2,7 +2,9 @@ import type { WorkflowStatus } from "@woolrus/db";
 import { describe, expect, it } from "vitest";
 import {
   canTransition,
+  carrierFlow,
   type GateKind,
+  stageTarget,
   type TransitionKind,
   transitionFor,
   transitionKinds,
@@ -50,7 +52,30 @@ const flows: { name: string; flow: ZoneFlow; moves: Move[] }[] = [
       ...corrections,
     ],
   },
+  {
+    name: "freight, pick → QA → pack",
+    flow: { stageOrder: "PICK_QA_PACK", shippingMode: "FREIGHT" },
+    moves: [
+      ["PENDING", "PICKING", "beginPicking", null],
+      ["PICKING", "QA", "completePicking", "picked"],
+      ["QA", "PACKING", "completeQa", "itemsVerified"],
+      ["PACKING", "READY", "completePacking", "palletsPacked"],
+      ...corrections,
+    ],
+  },
 ];
+
+describe("stageTarget", () => {
+  it("is where each stage completion lands in the flow", () => {
+    const qaFirst: ZoneFlow = { stageOrder: "PICK_QA_PACK", shippingMode: "FREIGHT" };
+    expect(stageTarget(qaFirst, "completePicking")).toBe("QA");
+    expect(stageTarget(qaFirst, "completeQa")).toBe("PACKING");
+    expect(stageTarget(qaFirst, "completePacking")).toBe("READY");
+    expect(stageTarget(carrierFlow, "completePicking")).toBe("PACKING");
+    expect(stageTarget(carrierFlow, "completePacking")).toBe("QA");
+    expect(stageTarget(carrierFlow, "completeQa")).toBe("READY");
+  });
+});
 
 describe.each(flows)("workflow machine: $name", ({ flow, moves }) => {
   const combinations = workflowStatuses.flatMap((from) =>

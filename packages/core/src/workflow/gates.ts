@@ -38,6 +38,8 @@ export type GateLine = {
   pickedQuantity: number;
   /** Its product needs a Lumexia lot, by the lot rules as they are now (SPEC-lumexia). */
   needsLot: boolean;
+  /** Units QA confirmed on the line before packing (pick → QA → pack); absent reads as none. */
+  qaVerifiedQuantity?: number;
 };
 
 export type GatePackage = {
@@ -201,6 +203,24 @@ function verifiedNoLabels(snap: GateSnapshot): UnmetCondition[] {
   return verified(snap).filter((u) => !labelKeys.includes(u.messageKey));
 }
 
+/**
+ * QA before packing (SPEC-zones "Gates"): every active physical line verified up to its picked
+ * units, and no Critical issue open. There are no packages yet, so no packing check applies.
+ */
+function itemsVerified(snap: GateSnapshot): UnmetCondition[] {
+  const lines = workLines(snap).flatMap((l) => {
+    const verified = l.qaVerifiedQuantity ?? 0;
+    return verified === l.pickedQuantity
+      ? []
+      : [unmet("lineNotVerified", { line: l.name, verified, expected: l.pickedQuantity })];
+  });
+  const critical =
+    snap.openCriticalIssues > 0
+      ? [unmet("criticalIssueOpen", { count: snap.openCriticalIssues })]
+      : [];
+  return [...allVoidedCondition(snap), ...lines, ...critical];
+}
+
 function verified(snap: GateSnapshot): UnmetCondition[] {
   if (snap.packages.length === 0) return [...allVoidedCondition(snap), unmet("noPackages")];
   const conditions = snap.packages.flatMap((p) => {
@@ -272,6 +292,7 @@ const gates: Record<GateKind, (snap: GateSnapshot, options: GateOptions) => Unme
   noLiveLabels,
   palletsPacked,
   verifiedNoLabels,
+  itemsVerified,
 };
 
 /**
@@ -338,6 +359,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
           quantity: true,
           pickStatus: true,
           pickedQuantity: true,
+          qaVerifiedQuantity: true,
           product: {
             select: {
               physical: true,
@@ -415,6 +437,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
       pickedQuantity: it.pickedQuantity,
       // Variations use their parent product's link (SPEC-lumexia decision 4).
       needsLot: it.product ? needsLot(it.product, settings) : false,
+      qaVerifiedQuantity: it.qaVerifiedQuantity,
     })),
     packages: order.packages.map((p) => ({
       id: p.id,

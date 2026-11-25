@@ -400,7 +400,7 @@ export async function getOrder(
   const order = await db.order.findUnique({
     where: { id },
     include: {
-      zone: { select: { id: true, name: true } },
+      zone: { select: { id: true, name: true, stageOrder: true, shippingMode: true } },
       items: {
         orderBy: { createdAt: "asc" },
         include: {
@@ -515,6 +515,7 @@ export async function getOrder(
       heldFromStatus: order.heldFromStatus,
       liveClaimHolderId: detail.claim?.userId ?? null,
       externalChange: externalChange !== null,
+      flow: order.zone,
     }),
   };
 }

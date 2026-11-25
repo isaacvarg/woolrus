@@ -42,8 +42,18 @@ const PACKING_ACTIONS = [
   .map((a) => `'${a}'`)
   .join(", ");
 
-/** The QA actions that change a box line's verified count; each audits it before and after. */
-const QA_ACTIONS = ["packageItem.scan", "packageItem.verify", "packageItem.unverify"]
+/**
+ * The QA actions that change a box line's (or, QA before packing, a picked line's) verified count;
+ * each audits it before and after.
+ */
+const QA_ACTIONS = [
+  "packageItem.scan",
+  "packageItem.verify",
+  "packageItem.unverify",
+  "orderItem.scan",
+  "orderItem.verify",
+  "orderItem.unverify",
+]
   .map((a) => `'${a}'`)
   .join(", ");
 
@@ -127,7 +137,7 @@ function workCells(db: DbTx, range: Range): Promise<Cell[]> {
          coalesce((a.after->>'verifiedQuantity')::int, 0)
            - coalesce((a.before->>'verifiedQuantity')::int, 0)
        FROM audit_events a
-       WHERE a.entity_type = 'PackageItem' AND a.action IN (${QA_ACTIONS}) AND ${inRange("a.at")}
+       WHERE a.entity_type IN ('PackageItem', 'OrderItem') AND a.action IN (${QA_ACTIONS}) AND ${inRange("a.at")}
      ) work
      GROUP BY day, stage, person_id
      HAVING sum(orders) > 0 OR sum(units) > 0`,

@@ -16,7 +16,13 @@ import { claimExpiryMinutes, holdsClaim, isClaimLive } from "./claims";
 import { isFreight, orderFlow } from "./flow";
 import { evaluateGate, type GateSnapshot, loadGateSnapshot } from "./gates";
 import { lockOrder } from "./lock";
-import { ruleFor, type TransitionKind, transitionFor } from "./machine";
+import {
+  ruleFor,
+  type StageCompletion,
+  stageTarget,
+  type TransitionKind,
+  transitionFor,
+} from "./machine";
 import { notifyOrderChanged } from "./notify";
 import { holderName } from "./people";
 
@@ -146,7 +152,8 @@ export async function transition(
   const fromPacking =
     order.status === "PACKING" ||
     (order.status === "ON_HOLD" && order.heldFromStatus === "PACKING");
-  if (fromPacking && to === "QA") {
+  // The stage after Packing: QA, or Ready when QA came first (SPEC-zones).
+  if (fromPacking && to === stageTarget(flow, "completePacking")) {
     const approvalId = await recordPackApproval(tx, actor, { orderId, approval, snapshot, now });
     // The gate's own evaluation when it ran (it reads trips only in Packing), so the saved rows
     // are exactly what it passed.
@@ -156,6 +163,13 @@ export async function transition(
         : undefined;
     await saveTrips(tx, orderId, { now, approvalId, evaluated });
   } else if (to === "PACKING") await clearTrips(tx, orderId);
+  // Back to picking, the lines' QA (pick → QA → pack) no longer stands: picks may change.
+  if (to === "PENDING" || to === "PICKING") {
+    await tx.orderItem.updateMany({
+      where: { orderId, qaVerifiedQuantity: { gt: 0 } },
+      data: { qaVerifiedQuantity: 0, qaVerifiedAt: null, qaVerifiedById: null },
+    });
+  }
   await notifyOrderChanged(tx, { id: orderId, status: to });
 
   // FR-PACK-07: rates for every package, on this transaction so a rolled-back move asks for none.
@@ -168,17 +182,39 @@ export async function transition(
 
 export type StageInput = { orderId: string; expectedVersion: number };
 
+/**
+ * A stage completion, to wherever the order's zone flow sends it next (SPEC-zones): completeQa is
+ * QA → Packing in a pick → QA → pack zone. `transition` checks the move again under the lock.
+ */
+export async function completeStage(
+  tx: DbTx,
+  actor: Actor,
+  input: StageInput & { kind: StageCompletion; approval?: VerifiedApproval },
+  options?: TransitionOptions,
+): Promise<Order> {
+  // Permission before reading the order, as in `transition`.
+  assertCan(actor, ruleFor(input.kind).permission);
+  const to = stageTarget(await orderFlow(tx, input.orderId), input.kind);
+  return transition(tx, actor, { ...input, to }, options);
+}
+
 const stageMove =
   (kind: TransitionKind, to: WorkflowStatus) =>
   (db: Db, actor: Actor, input: StageInput, options?: TransitionOptions): Promise<Order> =>
     db.$transaction((tx) => transition(tx, actor, { ...input, to, kind }, options));
 
+const completion =
+  (kind: StageCompletion) =>
+  (db: Db, actor: Actor, input: StageInput, options?: TransitionOptions): Promise<Order> =>
+    db.$transaction((tx) => completeStage(tx, actor, { ...input, kind }, options));
+
 /** Pending → Picking; the actor takes the claim. */
 export const beginPicking = stageMove("beginPicking", "PICKING");
-/** Picking → Packing; needs the actor's live claim and the **picked** gate. */
-export const completePicking = stageMove("completePicking", "PACKING");
+/** Picking → the next stage (Packing, or QA first); needs the actor's live claim and the **picked** gate. */
+export const completePicking = completion("completePicking");
 /**
- * Packing → QA; needs the actor's live claim and the **packed** gate. An `approval` lets blocking
+ * Packing → the next stage (QA, or Ready after QA); needs the actor's live claim and the zone's
+ * packed gate. An `approval` lets blocking
  * packing check trips through: its credential is checked before the transaction, so a wrong PIN
  * counts even though the move fails (SPEC-packing A1).
  */
@@ -192,16 +228,11 @@ export async function completePacking(
   assertCan(actor, ruleFor("completePacking").permission);
   const verified = await verifyPackApproval(db, actor, approval, options.now ?? new Date());
   return db.$transaction((tx) =>
-    transition(
-      tx,
-      actor,
-      { ...input, to: "QA", kind: "completePacking", approval: verified },
-      options,
-    ),
+    completeStage(tx, actor, { ...input, kind: "completePacking", approval: verified }, options),
   );
 }
-/** QA → Ready; needs the actor's live claim and the **verified** gate. */
-export const completeQa = stageMove("completeQa", "READY");
+/** QA → the next stage (Ready, or Packing when QA comes first); needs the actor's live claim and the zone's QA gate. */
+export const completeQa = completion("completeQa");
 
 export type ReasonInput = StageInput & { reason: string };
 
