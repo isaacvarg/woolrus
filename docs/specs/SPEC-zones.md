@@ -2,8 +2,7 @@
 
 **Milestone:** M6 · **Depends on:** `workflow` (the state machine and gates it makes zone-aware), `identity` (users,
 roles), `store-sync` (import, where rules run), `picking`, `packing`, `qa` (their queues and next-order helpers) ·
-**Used by:** `freight` (freight-mode zones, the freight area) · **State:** in progress (spec approved 2026-11-24; tickets #232–#238; #232–#237 merged) · **Issue:** [#229](https://github.com/isaacvarg/woolrus/issues/229)
-the spec issue is created)_
+**Used by:** `freight` (freight-mode zones, the freight area) · **State:** in progress (spec approved 2026-11-24; tickets #232–#238 all built; review next) · **Issue:** [#229](https://github.com/isaacvarg/woolrus/issues/229)
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `zones`.
@@ -277,6 +276,29 @@ zone), `apps/web/src/app/(app)/settings/zones/**`, `apps/web/src/app/(app)/users
     freight picker picks it, QA verifies lines, the packer builds two pallets with items. The order reaches READY
     with no rates fetched. An Admin moves another order between zones from the order page.
 11. Every new procedure has an allowed and a forbidden test.
+
+Where each is tested (core in `packages/core/src`, e2e in `apps/web/e2e`):
+
+| # | Tests |
+|---|---|
+| 1 | `zones/backfill.test.ts`, `zones/user-zones.test.ts`, `zones/service.test.ts` |
+| 2 | `zones/service.test.ts` |
+| 3 | `zones/rules.test.ts`; import and re-sync in `sync/orders.test.ts` ("zone rules (SPEC-zones SC 3)") |
+| 4 | `zones/move.test.ts` |
+| 5 | `workflow/machine.flows.test.ts`, plus the unchanged workflow tests |
+| 6 | `workflow/gates.freight.test.ts`, `zones/qa-first.test.ts` |
+| 7 | `zones/qa-first.test.ts`, `zones/freight.test.ts`; e2e `zones-qa-first.spec.ts` |
+| 8 | `zones/freight.test.ts`; e2e `freight-pallets.spec.ts` |
+| 9 | `zones/access.test.ts`, `zones/user-zones.test.ts`; e2e `zones.spec.ts` |
+| 10 | e2e `zones-journey.spec.ts` (desktop and tablet) |
+| 11 | the forbidden cases in `zones/service.test.ts`, `zones/rule-service.test.ts`, `zones/move.test.ts`, `zones/user-zones.test.ts`, `zones/access.test.ts` |
+
+### Dev data
+
+`packages/db/prisma/seed-zones.ts` (`seedDemoZones`, run by the dev seed after the demo orders) adds a **Freight**
+zone (pick → QA → pack, freight), the rule **Freight shipping** (shipping method contains "Freight" → Freight), the
+freight crew user Fran Freight (`demo-freight@example.test`: Picker, Packer, QA, Freight only), and four freight
+orders in Pending, Picking and QA. The demo floor people get Standard. `zones/demo-zones.test.ts` checks it.
 
 ## Assumptions
 

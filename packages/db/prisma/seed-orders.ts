@@ -856,7 +856,13 @@ async function upsertDemoPeople(db: Db): Promise<DemoPeople> {
   for (const { key, name, email, roles } of demoPeople) {
     const user = await db.user.upsert({
       where: { email },
-      create: { name, email, roles: [...roles] },
+      // Every new user gets the default zone (SPEC-zones "Zone access"), or they see no queue.
+      create: {
+        name,
+        email,
+        roles: [...roles],
+        zones: { create: [{ zoneId: await defaultZoneId(db) }] },
+      },
       update: {},
     });
     ids[key] = user.id;
