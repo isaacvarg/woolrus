@@ -2982,6 +2982,8 @@
     "cost": "Cost",
     "bol": "BOL number",
     "pickupDate": "Pickup date",
+    "paperwork": "Paperwork",
+    "paperworkWaiting": "Not printed",
     "note": "Customer note",
     "open": "Open order {number}",
     "palletCount": "{count, plural, one {# pallet} other {# pallets}}",

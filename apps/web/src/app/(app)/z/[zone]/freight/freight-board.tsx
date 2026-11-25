@@ -97,6 +97,7 @@ function BoardTable({
             <th>{t("cost")}</th>
             <th>{t("bol")}</th>
             <th>{t("pickupDate")}</th>
+            <th>{t("paperwork")}</th>
             <th>{t("note")}</th>
           </tr>
         </thead>
@@ -150,6 +151,11 @@ function BoardTable({
                       dateStyle: "medium",
                     })
                   : "—"}
+              </td>
+              <td className="whitespace-nowrap">
+                {row.paperworkPrintedAt
+                  ? format.dateTime(row.paperworkPrintedAt, { dateStyle: "medium" })
+                  : t("paperworkWaiting")}
               </td>
               <td>{t(`noteStatus.${row.noteStatus}`)}</td>
             </tr>

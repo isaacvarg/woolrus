@@ -147,6 +147,29 @@ describe("freightBoard", () => {
     ]);
   });
 
+  it("shows when the paperwork was printed: the invoice and every pallet's placard", async () => {
+    const zone = await freightZone();
+    const order = await freightOrder(zone.id);
+    const admin = await createActor(db, ["ADMIN"]);
+    const printedAt = async () =>
+      (await freightBoard(db, admin, { zoneId: zone.id })).rows[0]?.paperworkPrintedAt;
+
+    expect(await printedAt()).toBeNull();
+    // The invoice alone, then one placard of two: still not printed.
+    await db.freightPaperwork.create({
+      data: { orderId: order.id, invoicePrintedAt: day(21), updatedAt: day(21) },
+    });
+    const [first, second] = await db.package.findMany({
+      where: { orderId: order.id },
+      orderBy: { number: "asc" },
+    });
+    await db.package.update({ where: { id: first?.id }, data: { placardPrintedAt: day(22) } });
+    expect(await printedAt()).toBeNull();
+
+    await db.package.update({ where: { id: second?.id }, data: { placardPrintedAt: day(23) } });
+    expect(await printedAt()).toEqual(day(23));
+  });
+
   it("lists the last 7 days' pickups apart, newest first", async () => {
     const zone = await freightZone();
     const now = Date.now();

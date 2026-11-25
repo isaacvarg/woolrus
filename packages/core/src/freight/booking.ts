@@ -6,6 +6,7 @@ import { type Actor, assertCan } from "../permissions";
 import { lockOrder } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { hasZoneAccess } from "../zones/access";
+import { setFreightBookedHook } from "../zones/move";
 import { bookableFreightCarrier } from "./carriers";
 
 // Freight booking (SPEC-freight "Booking"): one per freight order, made when it first reaches
@@ -90,6 +91,9 @@ export async function followFreightOrder(
       ...(existing ? { before: auditValues(existing) } : {}),
       after: auditValues(booking),
     });
+  } else if (to === "PACKING") {
+    // A repack, or a hold-resume or Admin override that reopens packing: the pallets may change.
+    await requoteFreight(tx, actor, order.id);
   } else if (to === "CANCELLED") {
     const existing = await tx.freightBooking.findUnique({ where: { orderId: order.id } });
     if (!existing || !(openStatuses as readonly string[]).includes(existing.status)) return;
@@ -106,6 +110,38 @@ export async function followFreightOrder(
     });
   }
 }
+
+/**
+ * The order's pallets changed, or packing reopened, after it was booked (SPEC-freight "Re-quote"):
+ * the booking goes back to needs quote with `requoteNeeded`. The carrier, cost and BOL stay as a
+ * starting point. Only a BOOKED booking moves, so it re-quotes once however many changes follow.
+ * Runs on the caller's transaction, which notifies the order's change (so the board updates).
+ */
+export async function requoteFreight(tx: DbTx, actor: Actor, orderId: string): Promise<void> {
+  const existing = await tx.freightBooking.findUnique({ where: { orderId } });
+  if (existing?.status !== "BOOKED") return;
+  const booking = await tx.freightBooking.update({
+    where: { id: existing.id },
+    data: { status: "NEEDS_QUOTE", requoteNeeded: true, version: { increment: 1 } },
+  });
+  await recordAudit(tx, actor, {
+    entityType: "FreightBooking",
+    entityId: booking.id,
+    action: "requote",
+    before: auditValues(existing),
+    after: auditValues(booking),
+  });
+}
+
+// SPEC-freight: a booked order can't change zone. `zones` asks through this hook so it doesn't
+// depend on `freight`.
+setFreightBookedHook(async (tx, orderId) => {
+  const booking = await tx.freightBooking.findUnique({
+    where: { orderId },
+    select: { status: true },
+  });
+  return booking?.status === "BOOKED";
+});
 
 const stale = () => new AppError("CONFLICT", "errors.freight.bookingStale");
 
