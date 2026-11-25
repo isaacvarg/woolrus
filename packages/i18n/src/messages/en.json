@@ -790,6 +790,10 @@
     "changeSize": "Change size",
     "changeSizeTitle": "Pallet {number}: size",
     "saveSize": "Save size",
+    "placardWaiting": "Waiting for placard print",
+    "placardPrinted": "Printed: mark applied",
+    "placardApplied": "Placard applied",
+    "placardAppliedLabel": "Pallet {number}: placard applied",
     "lotChoose": "Choose a lot for {name}",
     "lotPickTitle": "Lot for {name}",
     "lotPickIntro": "{count} in package {number}. Choose the lot on the label, or scan it.",
@@ -1744,7 +1748,9 @@
       "bookingClosed": "This booking is closed: the order was picked up or cancelled.",
       "notReady": "This order isn't ready yet. Book it once packing is done.",
       "notFreight": "This order isn't in a freight zone.",
-      "palletsChanged": "The pallets changed while this page was open. Reload it and print again."
+      "palletsChanged": "The pallets changed while this page was open. Reload it and print again.",
+      "placardsMissing": "Pallet {package} needs its placard printed and marked applied.",
+      "placardNotPrinted": "This pallet's placard isn't printed yet. Ask Admin or QA to print it."
     }
   },
   "emails": {

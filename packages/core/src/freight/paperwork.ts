@@ -196,7 +196,8 @@ export async function markPaperworkPrinted(
 /**
  * The order's pallets changed (SPEC-freight: "a pallet change clears its placardPrintedAt"). Adding
  * or removing a pallet changes every placard's "of N", so it clears them all; a new size or weight
- * clears that pallet's. Packing calls it inside its transaction.
+ * clears that pallet's. The Applied tick goes with the print: that paper is now wrong. Packing calls
+ * it inside its transaction.
  */
 export async function palletsChanged(
   tx: DbTx,
@@ -206,8 +207,8 @@ export async function palletsChanged(
     where: {
       orderId,
       ...(packageId ? { id: packageId } : {}),
-      placardPrintedAt: { not: null },
+      OR: [{ placardPrintedAt: { not: null } }, { placardAppliedAt: { not: null } }],
     },
-    data: { placardPrintedAt: null },
+    data: { placardPrintedAt: null, placardAppliedAt: null, placardAppliedById: null },
   });
 }

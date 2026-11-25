@@ -95,19 +95,24 @@ model Package {
   /// A pallet's placard was printed (SPEC-freight "Pallet paperwork"). Any change to the order's
   /// pallets clears it, which puts the order back on the Pallet paperwork list.
   placardPrintedAt     DateTime?   @map("placard_printed_at") @db.Timestamptz(3)
+  /// The packer ticked the printed placard Applied (SPEC-freight "Require placards"). Cleared with
+  /// `placardPrintedAt`.
+  placardAppliedAt     DateTime?   @map("placard_applied_at") @db.Timestamptz(3)
+  placardAppliedById   String?     @map("placard_applied_by_id") @db.Uuid
   createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  order          Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  box            Box?               @relation(fields: [boxId], references: [id], onDelete: Restrict)
-  boxConfirmedBy User?              @relation("PackageBoxConfirmedBy", fields: [boxConfirmedById], references: [id], onDelete: SetNull)
-  items          PackageItem[]
-  rates          ShippingRate[]
-  labels         ShippingLabel[]
-  notes          Note[]
-  qualityIssues  QualityIssue[]
-  rateFetches    RateFetch[]
-  checkTrips     PackageCheckTrip[]
+  order            Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  box              Box?               @relation(fields: [boxId], references: [id], onDelete: Restrict)
+  boxConfirmedBy   User?              @relation("PackageBoxConfirmedBy", fields: [boxConfirmedById], references: [id], onDelete: SetNull)
+  placardAppliedBy User?              @relation("PackagePlacardAppliedBy", fields: [placardAppliedById], references: [id], onDelete: SetNull)
+  items            PackageItem[]
+  rates            ShippingRate[]
+  labels           ShippingLabel[]
+  notes            Note[]
+  qualityIssues    QualityIssue[]
+  rateFetches      RateFetch[]
+  checkTrips       PackageCheckTrip[]
 
   @@unique([orderId, number])
   @@map("packages")

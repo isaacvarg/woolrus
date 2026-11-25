@@ -73,6 +73,12 @@ export type PackageItemView = z.infer<typeof PackageItemView>;
 export const PackageKind = z.enum(["BOX", "PALLET"]);
 export type PackageKind = z.infer<typeof PackageKind>;
 
+export const PlacardState = z.object({
+  printedAt: z.date().nullable(),
+  appliedAt: z.date().nullable(),
+});
+export type PlacardState = z.infer<typeof PlacardState>;
+
 export const PackPackage = z.object({
   id: Id,
   number: z.number().int(),
@@ -97,6 +103,11 @@ export const PackPackage = z.object({
   items: z.array(PackageItemView),
   units: z.number().int(),
   noteCount: z.number().int(),
+  /**
+   * A pallet's placard, when `Settings.freightRequirePlacards` is on (SPEC-freight "Require
+   * placards"): printed by Admin or QA, then ticked Applied by the packer. Null otherwise.
+   */
+  placard: PlacardState.nullable(),
 });
 export type PackPackage = z.infer<typeof PackPackage>;
 
@@ -162,6 +173,10 @@ export type SetPackageBoxInput = z.infer<typeof SetPackageBoxInput>;
 
 export const PackageIdInput = z.object({ packageId: Id });
 export type PackageIdInput = z.infer<typeof PackageIdInput>;
+
+/** Ticks (or unticks) a printed pallet placard as applied to its pallet. */
+export const SetPlacardAppliedInput = z.object({ packageId: Id, applied: z.boolean() });
+export type SetPlacardAppliedInput = z.infer<typeof SetPlacardAppliedInput>;
 
 /** Packages one order can hold: far above any real order, so a runaway client stops somewhere. */
 export const MAX_PACKAGES_PER_ORDER = 50;
@@ -305,6 +320,15 @@ export const packing = {
       summary: "Set a package's weight; above its box's max it needs a reason",
     })
     .input(SetWeightInput)
+    .output(PackResult),
+  setPlacardApplied: base
+    .route({
+      method: "POST",
+      path: "/packages/{packageId}/placard-applied",
+      tags,
+      summary: "Tick a pallet's printed placard as applied, or untick it",
+    })
+    .input(SetPlacardAppliedInput)
     .output(PackResult),
   packUnits: base
     .route({

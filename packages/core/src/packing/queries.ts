@@ -43,6 +43,7 @@ function toPackPackage(
   units: SuggestUnit[],
   boxes: BoxDto[],
   checkSettings: CheckSettings,
+  requirePlacards: boolean,
 ): PackPackage {
   // The package's own box is in use by definition: this package uses it.
   const box = pkg.box ? toBoxDto(pkg.box, true) : null;
@@ -79,6 +80,10 @@ function toPackPackage(
     })),
     units: pkg.items.reduce((sum, it) => sum + it.quantity, 0),
     noteCount,
+    placard:
+      pallet && requirePlacards
+        ? { printedAt: pkg.placardPrintedAt, appliedAt: pkg.placardAppliedAt }
+        : null,
   };
 }
 
@@ -88,7 +93,7 @@ async function readPack(
   orderId: string,
   { boxCounts }: { boxCounts: boolean },
 ): Promise<PackResult & { boxes: BoxDto[] }> {
-  const [rows, packages, notes, gate, boxRows, checkSettings] = await Promise.all([
+  const [rows, packages, notes, gate, boxRows, checkSettings, placardSettings] = await Promise.all([
     tx.orderItem.findMany({ where: { orderId }, include: lineInclude }),
     tx.package.findMany({
       where: { orderId, discardedAt: null },
@@ -104,7 +109,9 @@ async function readPack(
       ...(boxCounts ? { include: withUse } : {}),
     }),
     loadCheckSettings(tx),
+    tx.settings.findFirst({ select: { freightRequirePlacards: true } }),
   ]);
+  const requirePlacards = placardSettings?.freightRequirePlacards ?? false;
   const boxes = boxRows.map((box) =>
     "_count" in box ? toBoxDtoWithUse(box as BoxWithUse) : toBoxDto(box),
   );
@@ -174,6 +181,7 @@ async function readPack(
         }),
         boxes,
         checkSettings,
+        requirePlacards,
       ),
     ),
     // Blocking trips are told apart, so the footer can offer approval instead of listing them.
