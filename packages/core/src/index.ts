@@ -38,6 +38,7 @@ export * from "./exceptions/queries";
 export * from "./exceptions/stage";
 export * from "./exceptions/voids";
 export * from "./exceptions/voids-queries";
+export * from "./freight/carriers";
 export * from "./idempotency";
 export * from "./identity/approvals";
 export * from "./identity/credentials";

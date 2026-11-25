@@ -11,6 +11,8 @@ enum Role {
   RATE_LAB
   /// Reports: read reports and the CSV exports (SPEC-reporting decision 5).
   REPORTS
+  /// Scheduler: quotes and books freight on the freight board (SPEC-freight "Roles and permissions").
+  SCHEDULER
 
   @@map("role")
 }

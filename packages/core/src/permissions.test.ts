@@ -136,6 +136,46 @@ describe("permissions", () => {
     }
   });
 
+  it("grants the freight permissions as in SPEC-freight's table", () => {
+    const grants = {
+      "freight.manage": ["ADMIN"],
+      "freight.book": ["ADMIN", "SCHEDULER"],
+      "freight.pickup": ["ADMIN"],
+      "freight.paperwork": ["ADMIN", "QA"],
+      "invoice.print": ["ADMIN", "SCHEDULER", "QA"],
+    } as const;
+    const roles = [
+      "ADMIN",
+      "PICKER",
+      "PACKER",
+      "QA",
+      "SHIPPER",
+      "RATE_LAB",
+      "REPORTS",
+      "SCHEDULER",
+    ];
+    for (const [permission, allowed] of Object.entries(grants)) {
+      for (const role of roles as Actor["roles"][number][]) {
+        expect(can(actor([role]), permission as keyof typeof grants), `${role} ${permission}`).toBe(
+          (allowed as readonly string[]).includes(role),
+        );
+      }
+    }
+  });
+
+  it("gives the Scheduler role freight.book and invoice.print beyond the everyone set", () => {
+    expect(permissionsFor(["SCHEDULER"])).toEqual([
+      "box.read",
+      "freight.book",
+      "invoice.print",
+      "issue.report",
+      "note.write",
+      "order.hold",
+      "order.read",
+      "void.create",
+    ]);
+  });
+
   it("gives the shipping actor no user and no station", () => {
     expect(shippingActor).toMatchObject({ userId: null, stationId: null, system: "shipping" });
   });

@@ -46,7 +46,8 @@
     "tools": "Herramientas",
     "configs": "Configuración",
     "reports": "Informes",
-    "zones": "Zonas"
+    "zones": "Zonas",
+    "freightSettings": "Flete"
   },
   "navFooter": {
     "preferences": "Preferencias",
@@ -1714,6 +1715,12 @@
       "nameTaken": "Ya existe otra zona con este nombre.",
       "archived": "Esta zona está archivada.",
       "hasRules": "{count, plural, one {# regla de zona apunta} other {# reglas de zona apuntan}} a esta zona. {count, plural, one {Elimínala o cámbiala} other {Elimínalas o cámbialas}} primero."
+    },
+    "freight": {
+      "unknownPlaceholder": "{placeholder} no es un marcador. Usa uno de la lista.",
+      "carrierNameTaken": "Ya existe otro transportista con este nombre.",
+      "carrierArchived": "Este transportista está archivado.",
+      "trackingUrlInvalid": "Escribe una dirección web http o https."
     }
   },
   "emails": {
@@ -1776,7 +1783,8 @@
       "QA": "QA",
       "SHIPPER": "Envíos",
       "RATE_LAB": "Rate Lab",
-      "REPORTS": "Informes"
+      "REPORTS": "Informes",
+      "SCHEDULER": "Programador"
     },
     "setPin": "Establecer PIN",
     "clearPin": "Borrar PIN",
@@ -2860,5 +2868,52 @@
     "testNoMatch": "Ninguna coincide (zona predeterminada)",
     "testEmpty": "Aún no hay pedidos.",
     "close": "Cerrar"
+  },
+  "freightSettings": {
+    "title": "Flete",
+    "intro": "Transportistas de flete con sus plantillas de nota para el cliente, y cómo funcionan las notas de recogida y los documentos de las tarimas.",
+    "switches": "Ajustes de flete",
+    "noteMode": "Nota al cliente en la recogida",
+    "noteModeASK": "Pedir que un Admin la revise",
+    "noteModeAUTO": "Enviar automáticamente",
+    "noteModeHint": "Cuando se recoge un pedido, el mensaje del transportista se envía al cliente. Con Pedir, el Admin puede editarlo antes.",
+    "requirePlacards": "Exigir rótulos antes de terminar el empaque",
+    "requirePlacardsHint": "El empacador debe marcar el rótulo de cada tarima como impreso y colocado.",
+    "printTogether": "Imprimir rótulos y factura juntos",
+    "printTogetherHint": "Un botón Imprimir documentos, o botones separados para los rótulos y la factura.",
+    "save": "Guardar ajustes de flete",
+    "saved": "Ajustes de flete guardados.",
+    "carriers": "Transportistas",
+    "carriersHint": "Los programadores eligen uno al reservar el flete. Los archivados siguen en las reservas antiguas.",
+    "empty": "Aún no hay transportistas.",
+    "carrier": "Transportista",
+    "tracking": "Rastreo",
+    "template": "Nota al cliente",
+    "hasTemplate": "Con plantilla",
+    "noTemplate": "Sin plantilla",
+    "actions": "Acciones",
+    "showArchived": "Mostrar transportistas archivados",
+    "archived": "Archivado",
+    "add": "Agregar transportista",
+    "edit": "Editar",
+    "editCarrier": "Editar {name}",
+    "created": "{name} agregado.",
+    "updated": "{name} guardado.",
+    "archive": "Archivar",
+    "archiveCarrier": "Archivar {name}",
+    "archiveBody": "Un transportista archivado sigue en las reservas que lo usan, pero no se puede elegir para nuevas. Los transportistas nunca se eliminan.",
+    "archivedToast": "{name} archivado.",
+    "name": "Nombre",
+    "trackingUrl": "URL de rastreo",
+    "trackingUrlHint": "Opcional. {token} se reemplaza con el número de BOL.",
+    "astProvider": "Proveedor de rastreo AST",
+    "astProviderHint": "Opcional. El nombre del proveedor en el plugin AST; con el rastreo activado, el BOL se envía como un artículo de rastreo AST.",
+    "noteTemplate": "Plantilla de nota al cliente",
+    "noteTemplateHint": "Opcional. Sin plantilla, no se prepara ninguna nota al cliente.",
+    "placeholders": "Marcadores",
+    "placeholdersHint": "Escribe uno en la plantilla para llenarlo con datos del pedido. Los valores vacíos se omiten.",
+    "preview": "Vista previa",
+    "previewHint": "Con un pedido de ejemplo.",
+    "previewEmpty": "Sin plantilla, así que no se prepara ninguna nota al cliente."
   }
 }

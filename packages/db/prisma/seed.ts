@@ -1,4 +1,5 @@
 import { createDb } from "../src/index";
+import { seedFreightCarriers } from "./seed-freight";
 import { seedDemoOrders } from "./seed-orders";
 import { seedRateLab } from "./seed-rate-lab";
 import { seedReportingHistory } from "./seed-reporting";
@@ -47,6 +48,8 @@ async function main() {
     await db.box.upsert({ where: { name: box.name }, create: box, update: {} });
   }
   console.log(`Seeded settings and ${boxes.length} boxes`);
+  const production = process.env.NODE_ENV === "production";
+  if (await seedFreightCarriers(db, { production })) console.log("Seeded the DDS Freight carrier");
 
   // Demo data is for the dev stack only (SPEC-workflow "Dev data"); with the fake shipping
   // providers it carries their rates too (SPEC-carriers "Dev data"), and Rate Lab's runs

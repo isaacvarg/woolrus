@@ -5,6 +5,7 @@ import {
   addPallet,
   addUserEmail,
   archiveBox,
+  archiveFreightCarrier,
   archiveLabAddress,
   archiveLabGroup,
   archiveLabParcel,
@@ -21,6 +22,7 @@ import {
   confirmBox,
   createBatch,
   createBox,
+  createFreightCarrier,
   createInvitation,
   createLabAddress,
   createLabelPrint,
@@ -77,6 +79,7 @@ import {
   listApprovers,
   listBoxes,
   listFailedJobs,
+  listFreightCarriers,
   listInvitations,
   listIssues,
   listLabAddresses,
@@ -199,6 +202,7 @@ import {
   unpackUnits,
   unpickLine,
   updateBox,
+  updateFreightCarrier,
   updateIssue,
   updateLabAddress,
   updateLabParcel,
@@ -595,6 +599,20 @@ export const router = implementer.router({
       reorderZoneRules(db, context.actor, input),
     ),
     test: api.zoneRules.test.handler(({ context }) => testZoneRules(db, context.actor)),
+  },
+  freightCarriers: {
+    list: api.freightCarriers.list.handler(({ input, context }) =>
+      listFreightCarriers(db, context.actor, input),
+    ),
+    create: api.freightCarriers.create.handler(({ input, context }) =>
+      createFreightCarrier(db, context.actor, input),
+    ),
+    update: api.freightCarriers.update.handler(({ input, context }) =>
+      updateFreightCarrier(db, context.actor, input),
+    ),
+    archive: api.freightCarriers.archive.handler(({ input, context }) =>
+      archiveFreightCarrier(db, context.actor, input),
+    ),
   },
   priorityRules: {
     list: api.priorityRules.list.handler(({ context }) => listPriorityRules(db, context.actor)),

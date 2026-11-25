@@ -106,6 +106,16 @@ describe("updateUserRoles", () => {
     });
   });
 
+  it("assigns the Scheduler role (SPEC-freight)", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const target = await createActor(db, ["PACKER"]);
+    const updated = await updateUserRoles(db, admin, {
+      id: target.userId,
+      roles: ["PACKER", "SCHEDULER"],
+    });
+    expect(updated.roles).toEqual(["PACKER", "SCHEDULER"]);
+  });
+
   it("requires at least one role", async () => {
     const admin = await createActor(db, ["ADMIN"]);
     const target = await createActor(db, ["PICKER"]);

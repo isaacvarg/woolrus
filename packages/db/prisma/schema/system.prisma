@@ -87,6 +87,13 @@ model Settings {
   /// Read live by the verified gate, so a change applies to orders already in QA.
   qaBoxConfirm              QaBoxConfirm  @default(WHEN_TRIPPED) @map("qa_box_confirm")
 
+  /// Freight (SPEC-freight "Freight settings"): ASK has an Admin approve the customer note at pickup.
+  freightNoteMode        FreightNoteMode @default(ASK) @map("freight_note_mode")
+  /// Packing can't finish until every pallet's placard is printed and applied.
+  freightRequirePlacards Boolean         @default(false) @map("freight_require_placards")
+  /// One Print paperwork button (placards, then the invoice) instead of two.
+  freightPrintTogether   Boolean         @default(true) @map("freight_print_together")
+
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("settings")

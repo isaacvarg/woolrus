@@ -65,6 +65,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/stations", label: "nav.stations", show: can(actor, "station.manage") },
     { href: "/settings", label: "nav.settings", show: settings },
     { href: "/settings/zones", label: "nav.zones", show: can(actor, "zone.manage") },
+    {
+      href: "/settings/freight",
+      label: "nav.freightSettings",
+      show: can(actor, "freight.manage"),
+    },
     { href: "/settings/priority-rules", label: "nav.priorityRules", show: settings },
     { href: "/settings/shipping", label: "nav.shippingSettings", show: settings },
     { href: "/settings/packing-checks", label: "nav.packingChecks", show: settings },
