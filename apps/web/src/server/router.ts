@@ -52,6 +52,7 @@ import {
   getBatch,
   getBatchSuggestions,
   getEmailSender,
+  getInvoice,
   getIssue,
   getLabRun,
   getLotRules,
@@ -352,6 +353,9 @@ export const router = implementer.router({
     ),
     list: api.orders.list.handler(({ input, context }) => listOrders(db, context.actor, input)),
     get: api.orders.get.handler(({ input, context }) => getOrder(db, context.actor, input)),
+    invoice: api.orders.invoice.handler(({ input, context }) =>
+      getInvoice(db, context.actor, input),
+    ),
     activity: api.orders.activity.handler(({ input, context }) =>
       getOrderActivity(db, context.actor, input),
     ),

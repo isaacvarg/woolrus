@@ -73,6 +73,7 @@ export function OrderView({
   canRefreshRates,
   canPrint = false,
   canRetryPush = false,
+  canPrintInvoice = false,
   showHistory = true,
 }: {
   id: string;
@@ -83,6 +84,7 @@ export function OrderView({
   canRefreshRates: boolean;
   canPrint?: boolean;
   canRetryPush?: boolean;
+  canPrintInvoice?: boolean;
   /** False when the viewer's roles may see no part of the activity view: no History tab. */
   showHistory?: boolean;
 }) {
@@ -108,6 +110,7 @@ export function OrderView({
       canRefreshRates={canRefreshRates}
       canPrint={canPrint}
       canRetryPush={canRetryPush}
+      canPrintInvoice={canPrintInvoice}
       showHistory={showHistory}
     />
   );
@@ -122,6 +125,7 @@ function OrderLayout({
   canRefreshRates,
   canPrint,
   canRetryPush,
+  canPrintInvoice,
   showHistory,
 }: {
   order: Order;
@@ -132,6 +136,7 @@ function OrderLayout({
   canRefreshRates: boolean;
   canPrint: boolean;
   canRetryPush: boolean;
+  canPrintInvoice: boolean;
   showHistory: boolean;
 }) {
   const t = useTranslations();
@@ -160,6 +165,17 @@ function OrderLayout({
         <Link href={`/pack/${order.id}`} className="btn btn-secondary btn-lg">
           {t("order.openPackScreen")}
         </Link>
+      )}
+      {canPrintInvoice && (
+        // A new tab that opens the print dialog once loaded, like the report pages.
+        <a
+          href={`/print/orders/${order.id}/invoice?print=1`}
+          target="_blank"
+          rel="noopener"
+          className="btn btn-outline"
+        >
+          {t("invoice.printInvoice")}
+        </a>
       )}
       <OrderActions order={order} userId={userId} />
       {pushFailed && (

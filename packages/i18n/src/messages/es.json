@@ -2923,5 +2923,30 @@
     "preview": "Vista previa",
     "previewHint": "Con un pedido de ejemplo.",
     "previewEmpty": "Sin plantilla, así que no se prepara ninguna nota al cliente."
+  },
+  "invoice": {
+    "printInvoice": "Imprimir factura",
+    "title": "Factura",
+    "print": "Imprimir",
+    "printHint": "Se imprime en papel carta, vertical.",
+    "loading": "Preparando la factura…",
+    "shipTo": "Enviar a:",
+    "orderNumber": "Número de pedido:",
+    "orderDate": "Fecha del pedido:",
+    "paymentMethod": "Método de pago:",
+    "product": "Producto",
+    "quantity": "Cantidad",
+    "price": "Precio",
+    "sku": "SKU: {sku}",
+    "weight": "Peso: {weight} lb",
+    "subtotal": "Subtotal",
+    "shipping": "Envío",
+    "via": "por {method}",
+    "discount": "Descuento",
+    "discountCodes": "Descuento ({codes})",
+    "tax": "Impuestos",
+    "total": "Total",
+    "customerRemoved": "Datos del cliente eliminados",
+    "notKnown": "—"
   }
 }

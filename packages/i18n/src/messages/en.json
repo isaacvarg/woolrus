@@ -2923,5 +2923,30 @@
     "preview": "Preview",
     "previewHint": "With a sample order.",
     "previewEmpty": "No template, so no customer note is drafted."
+  },
+  "invoice": {
+    "printInvoice": "Print invoice",
+    "title": "Invoice",
+    "print": "Print",
+    "printHint": "Prints on letter paper, portrait.",
+    "loading": "Preparing the invoice…",
+    "shipTo": "Ship To:",
+    "orderNumber": "Order Number:",
+    "orderDate": "Order Date:",
+    "paymentMethod": "Payment Method:",
+    "product": "Product",
+    "quantity": "Quantity",
+    "price": "Price",
+    "sku": "SKU: {sku}",
+    "weight": "Weight: {weight} lb",
+    "subtotal": "Subtotal",
+    "shipping": "Shipping",
+    "via": "via {method}",
+    "discount": "Discount",
+    "discountCodes": "Discount ({codes})",
+    "tax": "Tax",
+    "total": "Total",
+    "customerRemoved": "Customer details removed",
+    "notKnown": "—"
   }
 }

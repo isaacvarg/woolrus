@@ -262,6 +262,52 @@ export const OrderAddress = z.object({
 });
 export type OrderAddress = z.infer<typeof OrderAddress>;
 
+/** A line of the printed invoice: the line total (subtotal before coupons), as the Woo invoice shows it. */
+export const InvoiceLine = z.object({
+  name: z.string(),
+  sku: z.string().nullable(),
+  /** One unit's weight from the catalog; null when the product has none or is gone. */
+  weightOz: z.number().nullable(),
+  quantity: z.number().int(),
+  totalCents: z.number().int(),
+});
+export type InvoiceLine = z.infer<typeof InvoiceLine>;
+
+/** A totals row between shipping and tax: a fee (negative for a manual discount) or the coupons. */
+export const InvoiceAdjustment = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("fee"), name: z.string(), amountCents: z.number().int() }),
+  z.object({
+    kind: z.literal("discount"),
+    codes: z.array(z.string()),
+    /** Negative: the amount taken off. */
+    amountCents: z.number().int(),
+  }),
+]);
+export type InvoiceAdjustment = z.infer<typeof InvoiceAdjustment>;
+
+/**
+ * The customer invoice for one order (SPEC-freight "Pallet paperwork"), read from the stored Woo
+ * payload. `redacted`: the customer's details were removed, so both addresses are null.
+ */
+export const Invoice = z.object({
+  storeName: z.string().nullable(),
+  number: z.string(),
+  orderedAt: z.date(),
+  currency: z.string(),
+  paymentMethod: z.string().nullable(),
+  redacted: z.boolean(),
+  billTo: OrderAddress.nullable(),
+  shipTo: OrderAddress.nullable(),
+  lines: z.array(InvoiceLine),
+  subtotalCents: z.number().int(),
+  shipping: z.object({ totalCents: z.number().int(), method: z.string().nullable() }).nullable(),
+  adjustments: z.array(InvoiceAdjustment),
+  /** null when it isn't known (a redacted order keeps only its total). */
+  taxCents: z.number().int().nullable(),
+  totalCents: z.number().int(),
+});
+export type Invoice = z.infer<typeof Invoice>;
+
 export const PickStatus = z.enum(["PENDING", "PICKED", "OUT_OF_STOCK", "SUBSTITUTED"]);
 export type PickStatus = z.infer<typeof PickStatus>;
 
@@ -576,6 +622,15 @@ export const orders = {
     .input(z.object({ id: Id }))
     .output(OrderView),
   activity: orderActivityRoute,
+  invoice: base
+    .route({
+      method: "GET",
+      path: "/orders/{id}/invoice",
+      tags,
+      summary: "The customer invoice for any order, from the stored store payload (invoice.print)",
+    })
+    .input(z.object({ id: Id }))
+    .output(Invoice),
 
   beginPicking: move("begin-picking", "Begin picking a Pending order and claim it"),
   completePicking: move("complete-picking", "Finish picking; refused while lines are unpicked"),
