@@ -128,6 +128,7 @@ model Order {
   zoneRule      ZoneRule?         @relation(fields: [zoneRuleId], references: [id], onDelete: SetNull)
   items         OrderItem[]
   packages      Package[]
+  freightPaperwork FreightPaperwork?
   stageEvents   OrderStageEvent[]
   notes         Note[]
   qualityIssues QualityIssue[]

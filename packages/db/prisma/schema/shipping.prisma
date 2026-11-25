@@ -92,6 +92,9 @@ model Package {
   /// QA checked the physical box on the bench (SPEC-packing A1). Cleared when the order re-enters Packing.
   boxConfirmedAt       DateTime?   @map("box_confirmed_at") @db.Timestamptz(3)
   boxConfirmedById     String?     @map("box_confirmed_by_id") @db.Uuid
+  /// A pallet's placard was printed (SPEC-freight "Pallet paperwork"). Any change to the order's
+  /// pallets clears it, which puts the order back on the Pallet paperwork list.
+  placardPrintedAt     DateTime?   @map("placard_printed_at") @db.Timestamptz(3)
   createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 

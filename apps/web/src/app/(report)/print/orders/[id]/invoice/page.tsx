@@ -21,5 +21,8 @@ export default async function InvoicePrintPage({
   if (!actor || !can(actor, "invoice.print")) {
     return <Forbidden message={(await getTranslations())("errors.forbidden")} />;
   }
-  return <InvoiceSheet orderId={id.data} autoPrint={(await searchParams).print === "1"} />;
+  const search = await searchParams;
+  // `record=1`: opened from Pallet paperwork, so printing marks the invoice printed (freight.paperwork).
+  const record = search.record === "1" && can(actor, "freight.paperwork");
+  return <InvoiceSheet orderId={id.data} autoPrint={search.print === "1"} record={record} />;
 }

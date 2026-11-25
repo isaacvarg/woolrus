@@ -36,6 +36,8 @@ function invalidateLists(queryClient: QueryClient) {
     // A batch's slot legend and My picks show the state of every member order.
     orpc.pickBatches.key(),
     orpc.picking.myPicks.key(),
+    // A pallet change or a print moves an order on or off the Pallet paperwork list.
+    orpc.freightPaperwork.key(),
   ];
   for (const key of keys) {
     void queryClient.invalidateQueries({ queryKey: key });

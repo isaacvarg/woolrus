@@ -27,3 +27,20 @@ model FreightCarrier {
 
   @@map("freight_carriers")
 }
+
+/// The order's pallet paperwork (SPEC-freight "Pallet paperwork"): when its invoice was last printed
+/// from the Pallet paperwork list, and by whom. Each pallet's placard is `Package.placardPrintedAt`.
+model FreightPaperwork {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  orderId          String    @unique @map("order_id") @db.Uuid
+  invoicePrintedAt DateTime? @map("invoice_printed_at") @db.Timestamptz(3)
+  /// Who last printed any of the order's paperwork (invoice or placards).
+  printedById      String?   @map("printed_by_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  printedBy User? @relation("FreightPaperworkPrintedBy", fields: [printedById], references: [id], onDelete: SetNull)
+
+  @@map("freight_paperwork")
+}

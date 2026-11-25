@@ -93,6 +93,7 @@ model User {
   checkTripsAcked    PackageCheckTrip[]  @relation("PackCheckTripAcknowledgedBy")
   zones              UserZone[]
   boxesConfirmed     Package[]           @relation("PackageBoxConfirmedBy")
+  freightPaperworkPrinted FreightPaperwork[] @relation("FreightPaperworkPrintedBy")
 
   @@map("users")
 }

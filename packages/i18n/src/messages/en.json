@@ -47,7 +47,8 @@
     "configs": "Configs",
     "reports": "Reports",
     "zones": "Zones",
-    "freightSettings": "Freight"
+    "freightSettings": "Freight",
+    "palletPaperwork": "Pallet paperwork"
   },
   "navFooter": {
     "preferences": "Preferences",
@@ -1728,7 +1729,9 @@
       "unknownPlaceholder": "{placeholder} isn't a placeholder. Use one from the list.",
       "carrierNameTaken": "Another carrier already has this name.",
       "carrierArchived": "This carrier is archived.",
-      "trackingUrlInvalid": "Enter an http or https web address."
+      "trackingUrlInvalid": "Enter an http or https web address.",
+      "notFreight": "This order isn't in a freight zone.",
+      "palletsChanged": "The pallets changed while this page was open. Reload it and print again."
     }
   },
   "emails": {
@@ -2948,5 +2951,35 @@
     "total": "Total",
     "customerRemoved": "Customer details removed",
     "notKnown": "—"
+  },
+  "paperwork": {
+    "title": "Pallet paperwork",
+    "tabs": "Paperwork",
+    "pending": "Waiting to print",
+    "printed": "Printed",
+    "loading": "Loading paperwork…",
+    "emptyPending": "Nothing to print. Orders show up here once their pallets are saved.",
+    "emptyPrinted": "No paperwork printed yet.",
+    "orderNumber": "Order {number}",
+    "pallet": "Pallet {position} of {count}: {length} × {width} × {height} in, {weight} lb",
+    "placardsPrinted": "Placards printed: {printed} of {count}",
+    "invoicePrinted": "Invoice printed",
+    "invoiceWaiting": "Invoice not printed",
+    "lastPrinted": "Last printed {at} by {name}",
+    "printPaperwork": "Print paperwork",
+    "printPlacards": "Print placards",
+    "printInvoice": "Print invoice"
+  },
+  "placards": {
+    "print": "Print",
+    "printHint": "Prints one landscape letter page per pallet.",
+    "printHintTogether": "Prints the placards (landscape, one per pallet), then the invoice (portrait).",
+    "loading": "Preparing the placards…",
+    "noPallets": "This order has no saved pallets yet.",
+    "order": "Order",
+    "palletOf": "Pallet {position} of {count}",
+    "size": "{length} × {width} × {height} in",
+    "weight": "{weight} lb",
+    "qrLabel": "QR code for order {number}"
   }
 }

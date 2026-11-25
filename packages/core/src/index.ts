@@ -40,6 +40,7 @@ export * from "./exceptions/voids";
 export * from "./exceptions/voids-queries";
 export * from "./freight/carriers";
 export * from "./freight/invoice";
+export * from "./freight/paperwork";
 export * from "./idempotency";
 export * from "./identity/approvals";
 export * from "./identity/credentials";

@@ -61,6 +61,7 @@ import {
   getOrderShipping,
   getPackView,
   getPickView,
+  getPlacards,
   getPublicSettings,
   getQaScreen,
   getSettings,
@@ -90,6 +91,7 @@ import {
   listLabRuns,
   listNotes,
   listOrders,
+  listPaperwork,
   listPriorityRules,
   listProviders,
   listQueue,
@@ -109,6 +111,7 @@ import {
   manifestCandidates,
   markLabelNotBought,
   markOutOfStock,
+  markPaperworkPrinted,
   myPicks,
   orderCustoms,
   orderMutations,
@@ -616,6 +619,20 @@ export const router = implementer.router({
     ),
     archive: api.freightCarriers.archive.handler(({ input, context }) =>
       archiveFreightCarrier(db, context.actor, input),
+    ),
+  },
+  freightPaperwork: {
+    list: api.freightPaperwork.list.handler(({ input, context }) =>
+      listPaperwork(db, context.actor, input),
+    ),
+    placards: api.freightPaperwork.placards.handler(async ({ input, context }) => {
+      const placards = await getPlacards(db, context.actor, input);
+      // The QR opens the order in Woolrus from a phone or tablet camera (SPEC-freight assumption 4).
+      const orderUrl = new URL(`/orders/${placards.orderId}`, appOrigin(context.headers));
+      return { ...placards, qrSvg: await qrSvg(orderUrl.href) };
+    }),
+    markPrinted: api.freightPaperwork.markPrinted.handler(({ input, context }) =>
+      markPaperworkPrinted(db, context.actor, input),
     ),
   },
   priorityRules: {
