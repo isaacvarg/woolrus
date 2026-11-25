@@ -123,20 +123,21 @@ model Order {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  claimedBy      User?             @relation("OrderClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
-  zone           Zone              @relation(fields: [zoneId], references: [id], onDelete: Restrict)
-  zoneRule       ZoneRule?         @relation(fields: [zoneRuleId], references: [id], onDelete: SetNull)
-  items          OrderItem[]
-  packages       Package[]
-  stageEvents    OrderStageEvent[]
-  notes          Note[]
-  qualityIssues  QualityIssue[]
-  voids          ItemVoid[]
-  returns        ReturnRequest[]
-  pickBatches    PickBatchOrder[]
-  rateFetches    RateFetch[]
-  scanMisses     ScanMiss[]
-  freightBooking FreightBooking?
+  claimedBy        User?             @relation("OrderClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
+  zone             Zone              @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  zoneRule         ZoneRule?         @relation(fields: [zoneRuleId], references: [id], onDelete: SetNull)
+  items            OrderItem[]
+  packages         Package[]
+  stageEvents      OrderStageEvent[]
+  notes            Note[]
+  qualityIssues    QualityIssue[]
+  voids            ItemVoid[]
+  returns          ReturnRequest[]
+  pickBatches      PickBatchOrder[]
+  rateFetches      RateFetch[]
+  scanMisses       ScanMiss[]
+  freightBooking   FreightBooking?
+  freightPaperwork FreightPaperwork?
 
   @@index([status, priority(sort: Desc), orderedAt])
   @@index([zoneId, status])

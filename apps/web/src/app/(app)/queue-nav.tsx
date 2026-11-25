@@ -11,9 +11,16 @@ import { ZoneSwitcher } from "./zone-switcher";
 
 /**
  * The current zone's queue links, in its stage order, with live counts (FR-LIST-01, SPEC-zones
- * "Queues and UI"). Counts refresh with the queue queries they share keys with.
+ * "Queues and UI"). Counts refresh with the queue queries they share keys with. A freight zone
+ * also links its Pallet paperwork list for Admin and QA (`paperwork`, SPEC-freight).
  */
-export function QueueNav({ canBookFreight }: { canBookFreight: boolean }) {
+export function QueueNav({
+  canBookFreight,
+  paperwork = false,
+}: {
+  canBookFreight: boolean;
+  paperwork?: boolean;
+}) {
   const t = useTranslations();
   const pathname = usePathname();
   const { current } = useZones();
@@ -28,6 +35,13 @@ export function QueueNav({ canBookFreight }: { canBookFreight: boolean }) {
     enabled: freightBoard,
   });
   const freightHref = zonePath(current?.id ?? "", "/freight");
+  const showPaperwork = paperwork && current?.shippingMode === "FREIGHT";
+  const waitingPaperwork = useQuery({
+    ...orpc.freightPaperwork.list.queryOptions({
+      input: { zoneId: current?.id ?? "", tab: "pending" },
+    }),
+    enabled: showPaperwork,
+  });
   const voidCounts = useQuery(orpc.voids.counts.queryOptions());
   const issueCounts = useQuery(orpc.issues.counts.queryOptions());
 
@@ -56,6 +70,19 @@ export function QueueNav({ canBookFreight }: { canBookFreight: boolean }) {
               title={t("freightBoard.needsQuoteBadge")}
             >
               {freightCounts.data?.needsQuote ?? "…"}
+            </span>
+          </Link>
+        </li>
+      )}
+      {showPaperwork && current && (
+        <li>
+          <Link
+            href={zonePath(current.id, "/paperwork")}
+            className={pathname === zonePath(current.id, "/paperwork") ? "menu-active" : undefined}
+          >
+            <span className="grow">{t("nav.palletPaperwork")}</span>
+            <span className="badge badge-sm" data-testid="paperwork-count">
+              {waitingPaperwork.data?.rows.length ?? "…"}
             </span>
           </Link>
         </li>

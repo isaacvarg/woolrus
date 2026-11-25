@@ -42,6 +42,7 @@ export * from "./freight/board";
 export * from "./freight/booking";
 export * from "./freight/carriers";
 export * from "./freight/invoice";
+export * from "./freight/paperwork";
 export * from "./idempotency";
 export * from "./identity/approvals";
 export * from "./identity/credentials";

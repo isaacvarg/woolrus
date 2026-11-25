@@ -48,7 +48,8 @@
     "reports": "Informes",
     "zones": "Zonas",
     "freightSettings": "Flete",
-    "freightBoard": "Tablero de carga"
+    "freightBoard": "Tablero de carga",
+    "palletPaperwork": "Documentos de tarimas"
   },
   "navFooter": {
     "preferences": "Preferencias",
@@ -1741,7 +1742,9 @@
       "trackingUrlInvalid": "Escribe una dirección web http o https.",
       "bookingStale": "Alguien cambió esta reserva. Vuelve a cargarla e inténtalo de nuevo.",
       "bookingClosed": "Esta reserva está cerrada: el pedido se recogió o se canceló.",
-      "notReady": "Este pedido aún no está listo. Resérvalo cuando termine el empaque."
+      "notReady": "Este pedido aún no está listo. Resérvalo cuando termine el empaque.",
+      "notFreight": "Este pedido no está en una zona de carga.",
+      "palletsChanged": "Las tarimas cambiaron mientras esta página estaba abierta. Recárgala e imprime de nuevo."
     }
   },
   "emails": {
@@ -3011,5 +3014,35 @@
     "book": "Reservar",
     "saveBooking": "Guardar reserva",
     "booked": "El pedido {number} está reservado."
+  },
+  "paperwork": {
+    "title": "Documentos de tarimas",
+    "tabs": "Documentos",
+    "pending": "Por imprimir",
+    "printed": "Impresos",
+    "loading": "Cargando documentos…",
+    "emptyPending": "Nada por imprimir. Los pedidos aparecen aquí cuando se guardan sus tarimas.",
+    "emptyPrinted": "Aún no se ha impreso ningún documento.",
+    "orderNumber": "Pedido {number}",
+    "pallet": "Tarima {position} de {count}: {length} × {width} × {height} in, {weight} lb",
+    "placardsPrinted": "Rótulos impresos: {printed} de {count}",
+    "invoicePrinted": "Factura impresa",
+    "invoiceWaiting": "Factura sin imprimir",
+    "lastPrinted": "Impreso por última vez {at} por {name}",
+    "printPaperwork": "Imprimir documentos",
+    "printPlacards": "Imprimir rótulos",
+    "printInvoice": "Imprimir factura"
+  },
+  "placards": {
+    "print": "Imprimir",
+    "printHint": "Imprime una hoja carta horizontal por tarima.",
+    "printHintTogether": "Imprime los rótulos (horizontal, una por tarima) y luego la factura (vertical).",
+    "loading": "Preparando los rótulos…",
+    "noPallets": "Este pedido aún no tiene tarimas guardadas.",
+    "order": "Pedido",
+    "palletOf": "Tarima {position} de {count}",
+    "size": "{length} × {width} × {height} in",
+    "weight": "{weight} lb",
+    "qrLabel": "Código QR del pedido {number}"
   }
 }

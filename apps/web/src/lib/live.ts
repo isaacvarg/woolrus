@@ -38,6 +38,8 @@ function invalidateLists(queryClient: QueryClient) {
     orpc.picking.myPicks.key(),
     // A booking notifies its order; the Freight board and its nav badge follow (SPEC-freight).
     orpc.freight.key(),
+    // A pallet change or a print moves an order on or off the Pallet paperwork list.
+    orpc.freightPaperwork.key(),
   ];
   for (const key of keys) {
     void queryClient.invalidateQueries({ queryKey: key });

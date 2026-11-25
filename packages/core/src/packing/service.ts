@@ -15,6 +15,7 @@ import type { Db, DbTx, PackageKind, Prisma } from "@woolrus/db";
 import { scanMisses } from "../activity/record-scan-miss";
 import { type ActionVerb, recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
+import { palletsChanged } from "../freight/paperwork";
 import { storedResult, withIdempotency } from "../idempotency";
 import { lotsAfterPacking, lotsAfterUnpacking } from "../lumexia/lot-store";
 import { type Actor, assertCan, can } from "../permissions";
@@ -171,6 +172,10 @@ async function finish(
   }: { packageId: string; before?: PackageRow; deleted?: boolean; discarded?: boolean },
   now: Date,
 ): Promise<PackResult> {
+  // A pallet added or removed changes every placard's "of N"; a new size or weight changes its own.
+  if (op === "add" || op === "delete") await palletsChanged(tx, { orderId: order.id });
+  if (op === "setBox" || op === "setWeight")
+    await palletsChanged(tx, { orderId: order.id, packageId });
   const after = deleted ? undefined : await reload(tx, packageId);
   // A rate fetch still running was asked for the packages as they were: it now writes nothing.
   await tx.order.update({ where: { id: order.id }, data: { rateGeneration: { increment: 1 } } });

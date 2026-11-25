@@ -107,7 +107,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 <Link href="/pick">{t("nav.myPicks")}</Link>
               </li>
             )}
-            <QueueNav canBookFreight={can(actor, "freight.book")} />
+            <QueueNav
+              canBookFreight={can(actor, "freight.book")}
+              paperwork={can(actor, "freight.paperwork")}
+            />
             {(tools.length > 0 || showFailedJobs) && (
               <>
                 <li className="menu-title mt-4">{t("nav.tools")}</li>

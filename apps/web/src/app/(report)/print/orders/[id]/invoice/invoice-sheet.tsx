@@ -9,37 +9,60 @@ import { useErrorMessage } from "@/lib/errors";
 import { money } from "@/lib/money";
 import { orpc } from "@/lib/orpc";
 import { Forbidden, useLightTheme } from "../../../../report-shell";
+import { PrintError, usePrintPaperwork } from "../print-paperwork";
 
 const OZ_PER_LB = 16;
 
 /**
  * The invoice, laid out like the WooCommerce invoice attached to pallets today: store name, bill-to
  * and ship-to, the order's number, date and payment, the lines, then the totals. With `autoPrint`
- * the print dialog opens once the data is in.
+ * the print dialog opens once the data is in. With `record` (opened from Pallet paperwork) each
+ * print is recorded as the order's invoice print first.
  */
-export function InvoiceSheet({ orderId, autoPrint }: { orderId: string; autoPrint: boolean }) {
+export function InvoiceSheet({
+  orderId,
+  autoPrint,
+  record = false,
+}: {
+  orderId: string;
+  autoPrint: boolean;
+  record?: boolean;
+}) {
   const t = useTranslations("invoice");
-  const errorMessage = useErrorMessage();
   const invoice = useQuery(orpc.orders.invoice.queryOptions({ input: { id: orderId } }));
+  const { print, error } = usePrintPaperwork(record ? { orderId, invoice: true } : null);
   const printed = useRef(false);
   useLightTheme();
 
   useEffect(() => {
     if (!invoice.data || !autoPrint || printed.current) return;
     printed.current = true;
-    window.print();
-  }, [invoice.data, autoPrint]);
+    void print();
+  }, [invoice.data, autoPrint, print]);
 
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3 print:hidden">
+        <p className="text-sm opacity-70">{t("printHint")}</p>
+        <Button className="btn-primary ms-auto" onPress={() => void print()}>
+          {t("print")}
+        </Button>
+      </div>
+      {error && <PrintError message={error} />}
+      <InvoiceDocument orderId={orderId} />
+    </>
+  );
+}
+
+/** The invoice itself, portrait letter, with no toolbar: the placard page prints it after the placards. */
+export function InvoiceDocument({ orderId }: { orderId: string }) {
+  const t = useTranslations("invoice");
+  const errorMessage = useErrorMessage();
+  const invoice = useQuery(orpc.orders.invoice.queryOptions({ input: { id: orderId } }));
   return (
     <>
       {/* Portrait letter, whatever the report pages around it use. */}
       <style>{"@page { size: letter portrait; margin: 0.5in; }"}</style>
-      <div className="flex flex-wrap items-center gap-3 print:hidden">
-        <p className="text-sm opacity-70">{t("printHint")}</p>
-        <Button className="btn-primary ms-auto" onPress={() => window.print()}>
-          {t("print")}
-        </Button>
-      </div>
       {invoice.error ? (
         <Forbidden message={errorMessage(invoice.error)} />
       ) : invoice.data ? (
