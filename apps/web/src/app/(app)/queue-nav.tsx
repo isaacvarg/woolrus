@@ -13,7 +13,7 @@ import { ZoneSwitcher } from "./zone-switcher";
  * The current zone's queue links, in its stage order, with live counts (FR-LIST-01, SPEC-zones
  * "Queues and UI"). Counts refresh with the queue queries they share keys with.
  */
-export function QueueNav() {
+export function QueueNav({ canBookFreight }: { canBookFreight: boolean }) {
   const t = useTranslations();
   const pathname = usePathname();
   const { current } = useZones();
@@ -21,6 +21,13 @@ export function QueueNav() {
     ...orpc.orders.counts.queryOptions({ input: { zoneId: current?.id ?? "" } }),
     enabled: current !== null,
   });
+  // A freight zone's Freight board takes the place of Ready (SPEC-freight "Freight board").
+  const freightBoard = canBookFreight && current?.shippingMode === "FREIGHT";
+  const freightCounts = useQuery({
+    ...orpc.freight.counts.queryOptions({ input: { zoneId: current?.id ?? "" } }),
+    enabled: freightBoard,
+  });
+  const freightHref = zonePath(current?.id ?? "", "/freight");
   const voidCounts = useQuery(orpc.voids.counts.queryOptions());
   const issueCounts = useQuery(orpc.issues.counts.queryOptions());
 
@@ -39,6 +46,20 @@ export function QueueNav() {
           </li>
         );
       })}
+      {freightBoard && (
+        <li>
+          <Link href={freightHref} className={pathname === freightHref ? "menu-active" : undefined}>
+            <span className="grow">{t("nav.freightBoard")}</span>
+            <span
+              className="badge badge-sm"
+              data-testid="freight-needs-quote"
+              title={t("freightBoard.needsQuoteBadge")}
+            >
+              {freightCounts.data?.needsQuote ?? "…"}
+            </span>
+          </Link>
+        </li>
+      )}
       <li>
         <Link href="/orders" className={pathname === "/orders" ? "menu-active" : undefined}>
           {t("nav.allOrders")}

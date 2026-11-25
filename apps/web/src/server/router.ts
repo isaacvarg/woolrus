@@ -10,6 +10,7 @@ import {
   archiveLabGroup,
   archiveLabParcel,
   archiveZone,
+  bookFreight,
   cancelLabRun,
   cancelStationSetupCode,
   clearPin,
@@ -49,6 +50,8 @@ import {
   duplicateLabAddress,
   duplicateLabParcel,
   finishBatch,
+  freightBoard,
+  freightCounts,
   getBatch,
   getBatchSuggestions,
   getEmailSender,
@@ -603,6 +606,15 @@ export const router = implementer.router({
       reorderZoneRules(db, context.actor, input),
     ),
     test: api.zoneRules.test.handler(({ context }) => testZoneRules(db, context.actor)),
+  },
+  freight: {
+    board: api.freight.board.handler(({ input, context }) =>
+      freightBoard(db, context.actor, input),
+    ),
+    counts: api.freight.counts.handler(({ input, context }) =>
+      freightCounts(db, context.actor, input),
+    ),
+    book: api.freight.book.handler(({ input, context }) => bookFreight(db, context.actor, input)),
   },
   freightCarriers: {
     list: api.freightCarriers.list.handler(({ input, context }) =>

@@ -47,7 +47,8 @@
     "configs": "Configuración",
     "reports": "Informes",
     "zones": "Zonas",
-    "freightSettings": "Flete"
+    "freightSettings": "Flete",
+    "freightBoard": "Tablero de carga"
   },
   "navFooter": {
     "preferences": "Preferencias",
@@ -1728,7 +1729,10 @@
       "unknownPlaceholder": "{placeholder} no es un marcador. Usa uno de la lista.",
       "carrierNameTaken": "Ya existe otro transportista con este nombre.",
       "carrierArchived": "Este transportista está archivado.",
-      "trackingUrlInvalid": "Escribe una dirección web http o https."
+      "trackingUrlInvalid": "Escribe una dirección web http o https.",
+      "bookingStale": "Alguien cambió esta reserva. Vuelve a cargarla e inténtalo de nuevo.",
+      "bookingClosed": "Esta reserva está cerrada: el pedido se recogió o se canceló.",
+      "notReady": "Este pedido aún no está listo. Resérvalo cuando termine el empaque."
     }
   },
   "emails": {
@@ -2948,5 +2952,55 @@
     "total": "Total",
     "customerRemoved": "Datos del cliente eliminados",
     "notKnown": "—"
+  },
+  "freightBoard": {
+    "title": "Tablero de carga",
+    "loading": "Cargando…",
+    "empty": "No hay pedidos de carga empacados en espera.",
+    "recentlyPickedUp": "Recogidos recientemente ({count})",
+    "recentlyPickedUpTable": "Recogidos recientemente",
+    "noneRecently": "No se recogió nada en los últimos 7 días.",
+    "order": "Pedido",
+    "customer": "Cliente",
+    "shipTo": "Enviar a",
+    "pallets": "Tarimas",
+    "totalWeight": "Peso total",
+    "statusLabel": "Estado",
+    "carrier": "Transportista",
+    "cost": "Costo",
+    "bol": "Número de BOL",
+    "pickupDate": "Fecha de recogida",
+    "note": "Nota al cliente",
+    "open": "Abrir pedido {number}",
+    "palletCount": "{count, plural, one {# tarima} other {# tarimas}}",
+    "palletLine": "Tarima {number}: {dims}, {weight}",
+    "pounds": "{weight} lb",
+    "dimensions": "{length} × {width} × {height} in",
+    "status": {
+      "REQUOTE": "Volver a cotizar",
+      "NEEDS_QUOTE": "Falta cotizar",
+      "BOOKED": "Reservado",
+      "PICKED_UP": "Recogido",
+      "CANCELLED": "Cancelado"
+    },
+    "noteStatus": {
+      "DRAFT": "Borrador",
+      "SENT": "Enviada",
+      "NONE": "Ninguna"
+    },
+    "needsQuoteBadge": "Pedidos que faltan cotizar",
+    "dialogTitle": "Carga del pedido {number}",
+    "printInvoice": "Imprimir factura",
+    "chooseCarrier": "Elige un transportista",
+    "archivedCarrier": "{name} (archivado)",
+    "costLabel": "Costo ({currency})",
+    "pickupDateOptional": "Fecha de recogida (opcional)",
+    "quoteRef": "Referencia de cotización (opcional)",
+    "schedulerNotes": "Notas (opcional)",
+    "schedulerNotesHint": "Solo para el almacén. El cliente nunca las ve.",
+    "cancel": "Cancelar",
+    "book": "Reservar",
+    "saveBooking": "Guardar reserva",
+    "booked": "El pedido {number} está reservado."
   }
 }

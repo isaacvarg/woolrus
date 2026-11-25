@@ -26,13 +26,14 @@ model Note {
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  order        Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderItem    OrderItem?       @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
-  package      Package?         @relation(fields: [packageId], references: [id], onDelete: Cascade)
-  qualityIssue QualityIssue?    @relation(fields: [qualityIssueId], references: [id], onDelete: Cascade)
-  return       ReturnRequest?   @relation(fields: [returnId], references: [id], onDelete: Cascade)
-  author       User?            @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  attachments  NoteAttachment[]
+  order          Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem      OrderItem?       @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  package        Package?         @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  qualityIssue   QualityIssue?    @relation(fields: [qualityIssueId], references: [id], onDelete: Cascade)
+  return         ReturnRequest?   @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  author         User?            @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  freightBooking FreightBooking?
+  attachments    NoteAttachment[]
 
   @@index([orderId])
   @@map("notes")

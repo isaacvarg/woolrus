@@ -84,6 +84,8 @@ model User {
   returnsCreated     ReturnRequest[]
   auditEvents        AuditEvent[]
   scanMisses         ScanMiss[]
+  freightBooked      FreightBooking[]    @relation("FreightBookedBy")
+  freightPickedUp    FreightBooking[]    @relation("FreightPickedUpBy")
   idempotentRequests IdempotentRequest[]
   labAddresses       RateLabAddress[]
   labParcels         RateLabParcel[]

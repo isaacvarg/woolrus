@@ -36,6 +36,8 @@ function invalidateLists(queryClient: QueryClient) {
     // A batch's slot legend and My picks show the state of every member order.
     orpc.pickBatches.key(),
     orpc.picking.myPicks.key(),
+    // A booking notifies its order; the Freight board and its nav badge follow (SPEC-freight).
+    orpc.freight.key(),
   ];
   for (const key of keys) {
     void queryClient.invalidateQueries({ queryKey: key });

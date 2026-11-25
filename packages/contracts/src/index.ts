@@ -1,7 +1,7 @@
 import { approvers } from "./approvals";
 import { boxes } from "./boxes";
 import { carriers } from "./carriers";
-import { freightCarriers } from "./freight";
+import { freight, freightCarriers } from "./freight";
 import { invitations } from "./invitations";
 import { issues } from "./issues";
 import { lumexia } from "./lumexia";
@@ -88,6 +88,7 @@ export const contract = {
   lumexia,
   reports,
   zones,
+  freight,
   freightCarriers,
 };
 export type Contract = typeof contract;

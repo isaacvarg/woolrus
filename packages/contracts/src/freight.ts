@@ -161,3 +161,114 @@ export const freightCarriers = {
     .input(z.object({ id: Id }))
     .output(FreightCarrier),
 };
+
+// Booking and the Freight board (SPEC-freight "Booking", "Freight board").
+
+export const FreightBookingStatus = z.enum(["NEEDS_QUOTE", "BOOKED", "PICKED_UP", "CANCELLED"]);
+export type FreightBookingStatus = z.infer<typeof FreightBookingStatus>;
+
+/** A saved pallet as the board shows it. */
+export const FreightPallet = z.object({
+  id: Id,
+  number: z.number().int(),
+  lengthIn: z.number(),
+  widthIn: z.number(),
+  heightIn: z.number(),
+  weightOz: z.number(),
+});
+export type FreightPallet = z.infer<typeof FreightPallet>;
+
+export const FreightBooking = z.object({
+  id: Id,
+  orderId: Id,
+  status: FreightBookingStatus,
+  /** Pallets changed after booking: back to needs quote until it is booked again. */
+  requoteNeeded: z.boolean(),
+  carrier: z.object({ id: Id, name: z.string(), archived: z.boolean() }).nullable(),
+  costCents: z.number().int().nullable(),
+  currency: z.string(),
+  bolNumber: z.string().nullable(),
+  /** A calendar day, YYYY-MM-DD. */
+  pickupDate: z.iso.date().nullable(),
+  quoteRef: z.string().nullable(),
+  schedulerNotes: z.string().nullable(),
+  bookedByName: z.string().nullable(),
+  bookedAt: z.date().nullable(),
+  pickedUpAt: z.date().nullable(),
+  version: z.number().int(),
+});
+export type FreightBooking = z.infer<typeof FreightBooking>;
+
+/** Whether the customer note was drafted, sent, or there is none (no template). */
+export const FreightNoteStatus = z.enum(["DRAFT", "SENT", "NONE"]);
+export type FreightNoteStatus = z.infer<typeof FreightNoteStatus>;
+
+export const FreightBoardRow = z.object({
+  orderId: Id,
+  number: z.string(),
+  customerName: z.string(),
+  company: z.string().nullable(),
+  city: z.string().nullable(),
+  state: z.string().nullable(),
+  orderedAt: z.date(),
+  pallets: z.array(FreightPallet),
+  totalWeightOz: z.number(),
+  noteStatus: FreightNoteStatus,
+  booking: FreightBooking,
+});
+export type FreightBoardRow = z.infer<typeof FreightBoardRow>;
+
+export const FreightBoard = z.object({
+  /** Ready orders with an open booking: re-quote, then needs quote, then booked; oldest first. */
+  rows: z.array(FreightBoardRow),
+  /** Picked up in the last 7 days, newest first. Read-only. */
+  recentlyPickedUp: z.array(FreightBoardRow),
+});
+export type FreightBoard = z.infer<typeof FreightBoard>;
+
+/** Blank means none. */
+const optionalNote = (max: number) => optionalText(max).optional();
+
+export const BookFreightInput = z.object({
+  orderId: Id,
+  /** The booking's version as the form saw it. */
+  expectedVersion: z.number().int().positive(),
+  carrierId: Id,
+  /** In the order's currency. */
+  costCents: z.number().int().min(0).max(100_000_000),
+  bolNumber: z.string().trim().min(1).max(80),
+  pickupDate: z.iso.date().nullable().optional(),
+  quoteRef: optionalNote(200),
+  schedulerNotes: optionalNote(2000),
+});
+export type BookFreightInput = z.infer<typeof BookFreightInput>;
+
+const ZoneInput = z.object({ zoneId: Id });
+
+// Reading the board and booking need freight.book and access to the order's zone.
+export const freight = {
+  board: base
+    .route({ method: "GET", path: "/freight/board", tags, summary: "The Freight board of a zone" })
+    .input(ZoneInput)
+    .output(FreightBoard),
+
+  counts: base
+    .route({
+      method: "GET",
+      path: "/freight/counts",
+      tags,
+      summary: "How many orders on a zone's Freight board still need a quote",
+    })
+    .input(ZoneInput)
+    .output(z.object({ needsQuote: z.number().int() })),
+
+  book: base
+    .route({
+      method: "POST",
+      path: "/freight/bookings/{orderId}",
+      tags,
+      summary: "Book freight for an order, or edit its booking",
+    })
+    .input(BookFreightInput)
+    .output(FreightBooking),
+};
