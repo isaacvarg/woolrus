@@ -82,5 +82,6 @@ export function toCheckPackage(pkg: PackageWithBox): CheckPackage {
     weightStale: pkg.weightStale,
     boxScanned: pkg.boxScanned,
     discarded: pkg.discardedAt !== null,
+    pallet: pkg.kind === "PALLET",
   };
 }

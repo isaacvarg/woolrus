@@ -772,7 +772,27 @@
     "whichLineIntro": "This lot could go on more than one line in package {number}. Choose one.",
     "whichLineOption": "{name} ({count} in this package)",
     "lotsOf": "Lots of {name}",
-    "lotScanned": "Lot {lot} on {name} in package {number}."
+    "lotScanned": "Lot {lot} on {name} in package {number}.",
+    "addPallet": "Add pallet",
+    "addPalletTitle": "Add a pallet",
+    "palletHint": "Type the pallet's size in inches and its weight in pounds, as built.",
+    "palletWeight": "Weight (lb)",
+    "palletAdded": "Pallet {number} added.",
+    "pallet": "Pallet {number} of {total}",
+    "palletKind": "Pallet",
+    "changeSize": "Change size",
+    "changeSizeTitle": "Pallet {number}: size",
+    "saveSize": "Save size",
+    "lotChoose": "Choose a lot for {name}",
+    "lotPickTitle": "Lot for {name}",
+    "lotPickIntro": "{count} in package {number}. Choose the lot on the label, or scan it.",
+    "lotPickOption": "Lot {lot}, made {date}",
+    "lotPickLoading": "Loading lots from Lumexia…",
+    "lotPickNone": "Lumexia has no lots for this item. Scan the label instead.",
+    "lotPickNotLinked": "This product isn't linked to a Lumexia item, so there's no list. Scan the label instead.",
+    "lotPickUnconfigured": "Lumexia isn't set up, so there's no list. Scan the label instead.",
+    "lotPickUnavailable": "Lumexia can't be reached right now. Scan the label instead.",
+    "lotPickNewest": "Newest first"
   },
   "qa": {
     "title": "QA #{number}",
@@ -888,7 +908,10 @@
     "lotReplaceIntro": "Scan the right lot for {name}. It takes this lot's {count, plural, one {# unit} other {# units}}.",
     "lotReplaceField": "New lot",
     "lotReplaceHint": "Scan the lot label's QR code or type its lot number.",
-    "lotReplaceSave": "Replace"
+    "lotReplaceSave": "Replace",
+    "pallet": "Pallet {number} of {total}",
+    "palletKind": "Pallet",
+    "palletTile": "Pallet {number}, {verified} of {total} verified"
   },
   "pick": {
     "title": "Pick #{number}",
@@ -1454,7 +1477,8 @@
       "overweight": "That weight is over the box's limit of {maxOz} oz. Give a reason to keep it.",
       "tooManyPackages": "An order can have at most {max} packages.",
       "notInPackage": "That package doesn't hold that many.",
-      "tripsChanged": "The checks changed while this was being approved. Look at them again and approve again."
+      "tripsChanged": "The checks changed while this was being approved. Look at them again and approve again.",
+      "kindNotAllowed": "This zone doesn't pack that kind of package. Freight zones use pallets; other zones use boxes."
     },
     "voids": {
       "liveLabels": "This order has a shipping label. Repack it first, then void.",
@@ -1500,7 +1524,9 @@
         "packageOverweight": "Package {package} is over its box's limit of {maxOz} oz and needs a reason.",
         "packCheckBlocked": "Package {package}: the {check, select, OVER_MAX {over max} UNDER_MIN {under min} WEIGHT_OFF {off the estimate} WEIGHT_STALE {re-weigh} NO_FIT {doesn't fit} BOX_NOT_SCANNED {box not scanned} CUSTOM_DIMENSIONS {custom size} other {packing}} check needs a QA or Admin approval.",
         "lotMissing": "{line} in package {package} needs a lot.",
-        "lotWrongItem": "{line} in package {package} has lot {lotNumber}, which belongs to a different item. Replace or remove it."
+        "lotWrongItem": "{line} in package {package} has lot {lotNumber}, which belongs to a different item. Replace or remove it.",
+        "packageNotPallet": "Package {package} is a box. Freight orders ship on pallets only.",
+        "palletNoDimensions": "Pallet {package} needs its length, width and height."
       }
     },
     "sync": {
@@ -1552,7 +1578,8 @@
       "packageIncomplete": "The package needs a weight and a box or dimensions before it can be rated.",
       "notInQa": "Rates can only be refreshed while the order is in QA.",
       "liveLabel": "A package already has a label. Void it before refreshing the rates.",
-      "noShipTo": "This order has no ship-to address yet. Fetch its rates first."
+      "noShipTo": "This order has no ship-to address yet. Fetch its rates first.",
+      "freightNoRates": "Freight orders aren't quoted here: they're booked with the freight carrier."
     },
     "email": {
       "unauthorized": "Resend refused the API key. Check it in Settings → Integrations.",

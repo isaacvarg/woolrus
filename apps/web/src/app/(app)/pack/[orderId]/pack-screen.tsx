@@ -36,8 +36,9 @@ import { playScanSound, useScanner } from "@/lib/scanner";
 import { randomUUID } from "@/lib/uuid";
 import { ScanBanner, type ScanOutcome } from "../../pick/[orderId]/pick-screen";
 import { BoxDialog } from "./box-dialog";
-import { type LineCandidate, LotDialog, WhichLineDialog } from "./lot-dialogs";
+import { type LineCandidate, LotDialog, LotPickerDialog, WhichLineDialog } from "./lot-dialogs";
 import { OrderDrawer, PackageNoteDialog } from "./order-drawer";
+import { type NewPallet, PalletDialog } from "./pallet-dialog";
 import { TripList, TripMessage } from "./trips";
 import { OverweightDialog, overweightMax, WeightField } from "./weight-field";
 
@@ -133,6 +134,7 @@ type Dialogs =
   | { kind: "overweight"; pkg: PackPackage; weightOz: number; maxOz: number }
   | { kind: "approve"; after: After }
   | { kind: "lot"; pkgId: string; orderItemId: string; lotId: string }
+  | { kind: "chooseLot"; pkgId: string; orderItemId: string }
   | {
       kind: "whichLine";
       pkg: PackPackage;
@@ -185,6 +187,8 @@ function PackLayout({
   const writeKey = ["packWrite", order.id];
   const writeScope = `pack:${order.id}`;
   const canPack = order.status === "PACKING" && order.claim?.userId === userId;
+  // Freight zones pack pallets only, carrier-label zones boxes only (SPEC-zones "Pallets").
+  const freight = view.shippingMode === "FREIGHT";
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // The last package until the packer picks one; a deleted selection falls back the same way.
@@ -267,7 +271,7 @@ function PackLayout({
       client.packing.scanLot({ packageId: pkg.id, code, scanId, packageItemId }),
     onSuccess: (result, { pkg, code }) => {
       accept(result);
-      setDialog((d) => (d?.kind === "whichLine" ? null : d));
+      setDialog((d) => (d?.kind === "whichLine" || d?.kind === "chooseLot" ? null : d));
       playScanSound(true);
       // The box line whose lots changed is the one this scan went on.
       const lotsOf = (p: PackPackage | undefined, id: string) =>
@@ -297,7 +301,7 @@ function PackLayout({
         setDialog({ kind: "whichLine", pkg, code, scanId, candidates });
         return;
       }
-      setDialog((d) => (d?.kind === "whichLine" ? null : d));
+      setDialog((d) => (d?.kind === "whichLine" || d?.kind === "chooseLot" ? null : d));
       playScanSound(false);
       setScanned({ ok: false, at: Date.now(), message: errorMessage(error) });
     },
@@ -404,6 +408,23 @@ function PackLayout({
       if (created) {
         setSelectedId(created.id);
         toast.success(t("pack.added", { number: created.number }));
+      }
+      closeDialog();
+    },
+    onError: refuse,
+  });
+  const addPallet = useMutation({
+    mutationKey: writeKey,
+    scope: { id: writeScope },
+    mutationFn: ({ pallet, idempotencyKey }: { pallet: NewPallet; idempotencyKey: string }) =>
+      client.packing.addPallet({ orderId: order.id, ...pallet, idempotencyKey }),
+    onSuccess: (result) => {
+      const known = new Set(view.packages.map((p) => p.id));
+      const created = result.packages.find((p) => !known.has(p.id));
+      accept(result);
+      if (created) {
+        setSelectedId(created.id);
+        toast.success(t("pack.palletAdded", { number: created.number }));
       }
       closeDialog();
     },
@@ -567,7 +588,7 @@ function PackLayout({
               <h2 className="text-xl font-bold">{t("pack.packages")}</h2>
               {canPack && (
                 <Button className="btn-primary btn-lg" onPress={() => setDialog({ kind: "add" })}>
-                  {t("pack.addPackage")}
+                  {t(freight ? "pack.addPallet" : "pack.addPackage")}
                 </Button>
               )}
             </div>
@@ -581,6 +602,7 @@ function PackLayout({
                   <PackageCard
                     key={pkg.id}
                     pkg={pkg}
+                    total={view.packages.length}
                     lines={view.lines}
                     isSelected={pkg.id === selected?.id}
                     disabled={!canPack}
@@ -592,6 +614,9 @@ function PackLayout({
                     onDelete={() => setDialog({ kind: "delete", pkg })}
                     onAddNote={() => setDialog({ kind: "note", pkg })}
                     onOpenLot={(lot) => setDialog({ kind: "lot", pkgId: pkg.id, ...lot })}
+                    onChooseLot={(orderItemId) =>
+                      setDialog({ kind: "chooseLot", pkgId: pkg.id, orderItemId })
+                    }
                     onReport={mayReport ? () => setReporting({ packageId: pkg.id }) : undefined}
                     weightDisplay={weightDisplay}
                     weighing={weigh.isPending && weigh.variables?.pkg.id === pkg.id}
@@ -629,7 +654,26 @@ function PackLayout({
         </footer>
       )}
 
-      {dialog?.kind === "add" && (
+      {dialog?.kind === "add" && freight && (
+        <PalletDialog
+          kind="add"
+          title={t("pack.addPalletTitle")}
+          isPending={addPallet.isPending}
+          onSave={(pallet) => addPallet.mutate({ pallet, idempotencyKey: randomUUID() })}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.kind === "change" && dialog.pkg.kind === "PALLET" && (
+        <PalletDialog
+          kind="resize"
+          title={t("pack.changeSizeTitle", { number: dialog.pkg.number })}
+          initial={dialog.pkg.dimensions}
+          isPending={change.isPending}
+          onSave={(size) => change.mutate({ pkg: dialog.pkg, box: size })}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.kind === "add" && !freight && (
         <BoxDialog
           title={t("pack.chooseBox")}
           boxes={view.boxes}
@@ -640,7 +684,7 @@ function PackLayout({
           onClose={closeDialog}
         />
       )}
-      {dialog?.kind === "change" && (
+      {dialog?.kind === "change" && dialog.pkg.kind !== "PALLET" && (
         <BoxDialog
           title={t("pack.changeBoxTitle", { number: dialog.pkg.number })}
           boxes={view.boxes}
@@ -760,6 +804,24 @@ function PackLayout({
               isPending={editLot.isPending}
               onSetQuantity={(quantity) => editLot.mutate({ lotId: lot.id, quantity })}
               onRemove={() => editLot.mutate({ lotId: lot.id })}
+              onClose={closeDialog}
+            />
+          );
+        })()}
+      {dialog?.kind === "chooseLot" &&
+        (() => {
+          const pkg = view.packages.find((p) => p.id === dialog.pkgId);
+          const item = pkg?.items.find((it) => it.orderItemId === dialog.orderItemId);
+          if (!pkg || !item) return null;
+          return (
+            <LotPickerDialog
+              packageId={pkg.id}
+              packageNumber={pkg.number}
+              item={item}
+              isPending={scanLot.isPending}
+              onChoose={({ lotNumber, packageItemId }) =>
+                scanLot.mutate({ pkg, code: lotNumber, scanId: randomUUID(), packageItemId })
+              }
               onClose={closeDialog}
             />
           );
@@ -998,6 +1060,7 @@ function ItemCard({
 
 function PackageCard({
   pkg,
+  total,
   lines,
   isSelected,
   disabled,
@@ -1009,6 +1072,7 @@ function PackageCard({
   onDelete,
   onAddNote,
   onOpenLot,
+  onChooseLot,
   onReport,
   weightDisplay,
   weighing,
@@ -1019,6 +1083,8 @@ function PackageCard({
   weighing: boolean;
   onWeigh: (weightOz: number, overrideReason?: string) => void;
   pkg: PackPackage;
+  /** Live packages on the order, for "Pallet 2 of 3". */
+  total: number;
   lines: PackLine[];
   isSelected: boolean;
   disabled: boolean;
@@ -1030,6 +1096,7 @@ function PackageCard({
   onDelete: () => void;
   onAddNote: () => void;
   onOpenLot: (lot: { orderItemId: string; lotId: string }) => void;
+  onChooseLot: (orderItemId: string) => void;
 }) {
   const t = useTranslations();
   const size = pkg.box ?? pkg.dimensions;
@@ -1037,6 +1104,7 @@ function PackageCard({
     size &&
     t("pack.dimensions", { length: size.lengthIn, width: size.widthIn, height: size.heightIn });
   const hasMenu = !disabled || onReport;
+  const pallet = pkg.kind === "PALLET";
 
   return (
     <li
@@ -1053,13 +1121,17 @@ function PackageCard({
       >
         <span className="block space-y-1">
           <span className="flex items-center gap-2">
-            <span className="text-xl font-bold">{t("pack.package", { number: pkg.number })}</span>
+            <span className="text-xl font-bold">
+              {pallet
+                ? t("pack.pallet", { number: pkg.number, total })
+                : t("pack.package", { number: pkg.number })}
+            </span>
             {pkg.items.some((it) => it.needsLot && it.lots.length === 0) && (
               <span className="badge badge-warning">{t("pack.lotNeeded")}</span>
             )}
           </span>
           <span className="block text-sm">
-            {pkg.box?.name ?? t("pack.custom")}
+            {pallet ? t("pack.palletKind") : (pkg.box?.name ?? t("pack.custom"))}
             {sizeText && ` · ${sizeText}`} · {t("pack.units", { count: pkg.units })}
           </span>
         </span>
@@ -1077,7 +1149,11 @@ function PackageCard({
             trigger={<EllipsisVertical className="size-6" aria-hidden="true" />}
             triggerClassName="btn-ghost btn-square btn-lg"
           >
-            {!disabled && <MenuItem onAction={onChangeBox}>{t("pack.changeBox")}</MenuItem>}
+            {!disabled && (
+              <MenuItem onAction={onChangeBox}>
+                {t(pallet ? "pack.changeSize" : "pack.changeBox")}
+              </MenuItem>
+            )}
             {!disabled && (
               <MenuItem isDisabled={putAllDisabled} onAction={onPutAll}>
                 {t("pack.putEverything")}
@@ -1167,6 +1243,7 @@ function PackageCard({
                     ? undefined
                     : (item, lot) => onOpenLot({ orderItemId: item.orderItemId, lotId: lot.id })
                 }
+                onChoose={disabled ? undefined : (item) => onChooseLot(item.orderItemId)}
               />
             </div>
           )}
@@ -1178,16 +1255,19 @@ function PackageCard({
 
 /**
  * Each lot-needing box line: **Lot needed**, or its lots as chips ("2 × A12A0124"). Scanning a lot
- * label with the package selected fills them in; tapping a chip opens its dialog (SPEC-lumexia
- * "Reads and UI").
+ * label with the package selected fills them in, as does tapping **Lot needed** and choosing one
+ * of Lumexia's lots; tapping a chip opens its dialog (SPEC-lumexia "Reads and UI").
  */
 function LotRows({
   items,
   onOpen,
+  onChoose,
 }: {
   items: PackageItemView[];
   /** Unset while the packer can't edit (no claim): the chips are only shown. */
   onOpen?: (item: PackageItemView, lot: LotDto) => void;
+  /** Unset while the packer can't edit: **Lot needed** is only a badge. */
+  onChoose?: (item: PackageItemView) => void;
 }) {
   const t = useTranslations();
   const lotText = useLotText();
@@ -1199,9 +1279,20 @@ function LotRows({
         <li key={item.orderItemId} className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-semibold">{item.name}</span>
           {item.lots.length === 0 ? (
-            <span className="badge badge-warning" data-testid="pack-lot-needed">
-              {t("pack.lotNeeded")}
-            </span>
+            onChoose ? (
+              <Button
+                className="btn-warning btn-sm min-h-10"
+                data-testid="pack-lot-needed"
+                aria-label={t("pack.lotChoose", { name: item.name })}
+                onPress={() => onChoose(item)}
+              >
+                {t("pack.lotNeeded")}
+              </Button>
+            ) : (
+              <span className="badge badge-warning" data-testid="pack-lot-needed">
+                {t("pack.lotNeeded")}
+              </span>
+            )
           ) : (
             <ul className="flex flex-wrap gap-2" aria-label={t("pack.lotsOf", { name: item.name })}>
               {item.lots.map((lot) => {
@@ -1277,6 +1368,7 @@ function WeightEditor({
       <WeightField
         weightOz={pkg.weightOz}
         maxWeightOz={pkg.box?.maxWeightOz ?? null}
+        maxLb={pkg.kind === "PALLET" ? 4000 : undefined}
         weightDisplay={weightDisplay}
         disabled={disabled}
         isPending={weighing}

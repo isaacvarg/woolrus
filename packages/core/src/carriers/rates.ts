@@ -34,6 +34,7 @@ import { logRateFetch } from "../rate-history/log";
 import { loadSettings } from "../settings/service";
 import { buildCustoms, customsLines } from "../shipping/customs";
 import { toNumber } from "../units";
+import { isFreight, orderFlow } from "../workflow/flow";
 import { liveLabelStatuses } from "../workflow/gates";
 import { lockOrder } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
@@ -61,13 +62,21 @@ type RatesPayload = JobPayloads[typeof queues.ratesFetch];
 
 /**
  * Starts a fetch for the order's next generation on the caller's transaction, so it's enqueued
- * only if that commits. The caller holds the order's row lock.
+ * only if that commits. The caller holds the order's row lock. A freight-zone order is never
+ * quoted (SPEC-zones): it gets no fetch and keeps its generation.
  */
 export async function requestRateFetch(
   tx: DbTx,
   orderId: string,
   trigger: OrderRateFetchTrigger = "PACKING_COMPLETE",
 ): Promise<number> {
+  if (isFreight(await orderFlow(tx, orderId))) {
+    const order = await tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: { rateGeneration: true },
+    });
+    return order.rateGeneration;
+  }
   const { rateGeneration } = await tx.order.update({
     where: { id: orderId },
     data: { rateGeneration: { increment: 1 } },
@@ -461,6 +470,8 @@ export async function refetch(
   { dropRates = false }: { dropRates?: boolean } = {},
 ): Promise<number> {
   const generation = await requestRateFetch(tx, orderId, trigger);
+  // Freight orders have no rates to drop or fetch: nothing is marked fetching.
+  if (isFreight(await orderFlow(tx, orderId))) return generation;
   if (dropRates) await tx.shippingRate.deleteMany({ where: { package: { orderId } } });
   await tx.package.updateMany({
     where: { orderId, ...withoutLiveLabel },
@@ -482,6 +493,9 @@ export async function refreshRates(
   assertCan(actor, "order.qa");
   await db.$transaction(async (tx) => {
     const order = await lockInQa(tx, orderId);
+    if (isFreight(await orderFlow(tx, orderId))) {
+      throw new AppError("CONFLICT", "errors.carriers.freightNoRates");
+    }
     const labels = await tx.shippingLabel.findMany({
       where: { package: { orderId }, status: { in: [...liveLabelStatuses] } },
       select: { status: true, packageId: true },

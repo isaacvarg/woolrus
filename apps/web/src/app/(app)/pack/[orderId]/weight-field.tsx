@@ -34,9 +34,12 @@ export function WeightField({
   disabled,
   isPending,
   onSave,
+  maxLb = 150,
 }: {
   weightOz: number | null;
   maxWeightOz: number | null;
+  /** The field's limit: parcel carriers take 150 lb; a freight pallet weighs far more. */
+  maxLb?: number;
   weightDisplay: WeightDisplay;
   disabled: boolean;
   isPending: boolean;
@@ -68,7 +71,7 @@ export function WeightField({
             : t("pack.weightLb")
         }
         minValue={0}
-        maxValue={150}
+        maxValue={maxLb}
         step={weightDisplay === "LB_DECIMAL" ? 0.01 : 1}
         isDisabled={disabled}
         value={lb}

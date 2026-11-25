@@ -4,6 +4,8 @@ import { RateSelectionReason } from "./carriers";
 import { LotDto } from "./lumexia";
 import { LineAttribute, OrderDetail } from "./orders";
 import { Trip } from "./pack-checks";
+import { PackageKind } from "./packing";
+import { ShippingMode } from "./zones";
 
 // QA (SPEC-qa "API"). Writes need the order in QA and the caller's live claim.
 
@@ -98,6 +100,7 @@ export type QaTrip = z.infer<typeof QaTrip>;
 export const QaPackage = z.object({
   id: Id,
   number: z.number().int(),
+  kind: PackageKind,
   boxName: z.string().nullable(),
   weightOz: z.number().nullable(),
   /** The box's inner dimensions, or the custom outer ones without a box, for the Confirm box row. */
@@ -143,13 +146,15 @@ export const QaResult = z.object({
   /** Open Critical issues that name neither a line nor a package. */
   orderIssueIds: z.array(Id),
   purchase: QaPurchase,
-  /** What still stops the order leaving QA; empty when it can. */
+  /** What still stops the order leaving QA; empty when it can. Freight asks no rate or label. */
   unmet: z.array(Unmet),
 });
 export type QaResult = z.infer<typeof QaResult>;
 
 export const QaView = QaResult.extend({
   order: OrderDetail,
+  /** The order's zone's: in `FREIGHT` QA verifies items only, with no rates or labels. */
+  shippingMode: ShippingMode,
   customerNote: z.string().nullable(),
 });
 export type QaView = z.infer<typeof QaView>;
