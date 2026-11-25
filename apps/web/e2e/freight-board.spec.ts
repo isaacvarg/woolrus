@@ -1,10 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
+import { forceStatus, repack, systemActor } from "@woolrus/core";
 import { createDb, type WorkflowStatus } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { openNav } from "./support/nav";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 
-// The Freight board (SPEC-freight, #244): a freight zone's packed orders wait there for the
+// The Freight board (SPEC-freight, #244, re-quote #245): a freight zone's packed orders wait there for the
 // Scheduler, who books each with a carrier, cost and BOL. Each test makes its own zone, so the
 // desktop and tablet runs never share a board. Zones and carriers are never deleted: they're
 // archived after.
@@ -157,6 +158,68 @@ test("the board and its badge update live when an order finishes packing", async
   await db.$executeRaw`SELECT pg_notify('order_changed', ${JSON.stringify({ id: next.id, status: "READY" })})`;
   await expect(badge(page)).toHaveText("2", slowRender);
   await expect(board(page).getByTestId("freight-row")).toHaveCount(2);
+});
+
+test("a booked order whose packing reopens comes back first as Re-quote needed", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const zone = await freightZone();
+  const dds = await carrier();
+  const waiting = await packedOrder(zone.id);
+  const booked = await packedOrder(zone.id);
+  await db.freightBooking.update({
+    where: { orderId: booked.id },
+    data: {
+      status: "BOOKED",
+      carrierId: dds.id,
+      costCents: 42_500,
+      bolNumber: "BOL-245",
+      bookedAt: new Date(),
+    },
+  });
+  // Its paperwork is printed: the invoice and both placards.
+  const printedAt = new Date("2026-11-20T18:00:00Z");
+  await db.freightPaperwork.create({
+    data: { orderId: booked.id, invoicePrintedAt: printedAt, updatedAt: printedAt },
+  });
+  await db.package.updateMany({
+    where: { orderId: booked.id },
+    data: { placardPrintedAt: printedAt },
+  });
+
+  await openBoard(page, zone.id);
+  const rows = board(page).getByTestId("freight-row");
+  await expect(rows).toHaveCount(2, slowRender);
+  await expect(rows.nth(0)).toContainText(`#${waiting.number}`);
+  await expect(rows.nth(0)).toContainText("Not printed");
+  await expect(rows.nth(1)).toContainText(`#${booked.number}`);
+  await expect(rows.nth(1)).toContainText("Booked");
+  await expect(rows.nth(1)).toContainText("Nov 20, 2026");
+  await openNav(page);
+  await expect(badge(page)).toHaveText("1", slowRender);
+
+  // A repack elsewhere, then packing done again: its order events reach the board with no reload.
+  const packing = await db.$transaction((tx) =>
+    repack(tx, systemActor, {
+      orderId: booked.id,
+      expectedVersion: booked.version,
+      reason: "pallet broke",
+    }),
+  );
+  await forceStatus(db, systemActor, {
+    orderId: booked.id,
+    expectedVersion: packing.version,
+    to: "READY",
+    reason: "repacked",
+  });
+
+  await expect(rows.nth(0)).toContainText(`#${booked.number}`, slowRender);
+  await expect(rows.nth(0)).toContainText("Re-quote needed");
+  // The old booking stays as a starting point.
+  await expect(rows.nth(0)).toContainText("BOL-245");
+  await expect(rows.nth(0)).toContainText(dds.name);
+  await expect(badge(page)).toHaveText("2");
 });
 
 test("someone without freight.book gets no board", async ({ page }) => {

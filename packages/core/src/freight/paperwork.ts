@@ -38,6 +38,19 @@ const waiting: Prisma.OrderWhereInput = {
   ],
 };
 
+/**
+ * When the order's paperwork was all printed: the latest of the invoice and every live pallet's
+ * placard, or null while any of them is waiting (the list's `waiting`, for one order).
+ */
+export function paperworkPrintedAt(
+  pallets: readonly { placardPrintedAt: Date | null }[],
+  invoicePrintedAt: Date | null | undefined,
+): Date | null {
+  const times = [invoicePrintedAt ?? null, ...pallets.map((p) => p.placardPrintedAt)];
+  if (pallets.length === 0 || times.some((t) => t === null)) return null;
+  return new Date(Math.max(...times.map((t) => (t as Date).getTime())));
+}
+
 const orderInclude = {
   packages: { where: livePallet, orderBy: { number: "asc" } },
   freightPaperwork: { include: { printedBy: { select: { name: true } } } },

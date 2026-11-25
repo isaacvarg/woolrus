@@ -5,6 +5,7 @@ import { type Actor, assertCan } from "../permissions";
 import { toNumber } from "../units";
 import { hasZoneAccess } from "../zones/access";
 import { bookingInclude, toFreightBookingDto } from "./booking";
+import { paperworkPrintedAt } from "./paperwork";
 
 // The Freight board (SPEC-freight "Freight board"): a freight zone's orders whose packing is done
 // (Ready) and whose booking is still open, for the Scheduler. Orders still in QA or Packing aren't
@@ -23,9 +24,11 @@ const rowInclude = {
       widthIn: true,
       heightIn: true,
       weightOz: true,
+      placardPrintedAt: true,
     },
   },
   freightBooking: { include: bookingInclude },
+  freightPaperwork: { select: { invoicePrintedAt: true } },
 } satisfies Prisma.OrderInclude;
 
 type BoardOrder = Prisma.OrderGetPayload<{ include: typeof rowInclude }>;
@@ -63,6 +66,10 @@ function toRow(order: BoardOrder): FreightBoardRow {
     orderedAt: order.orderedAt,
     pallets,
     totalWeightOz: pallets.reduce((sum, p) => sum + p.weightOz, 0),
+    paperworkPrintedAt: paperworkPrintedAt(
+      order.packages,
+      order.freightPaperwork?.invoicePrintedAt,
+    ),
     noteStatus: noteStatus(booking),
     booking: toFreightBookingDto(booking),
   };

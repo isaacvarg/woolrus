@@ -213,6 +213,8 @@ export const FreightBoardRow = z.object({
   orderedAt: z.date(),
   pallets: z.array(FreightPallet),
   totalWeightOz: z.number(),
+  /** When the invoice and every pallet's placard were last printed; null while any is waiting. */
+  paperworkPrintedAt: z.date().nullable(),
   noteStatus: FreightNoteStatus,
   booking: FreightBooking,
 });

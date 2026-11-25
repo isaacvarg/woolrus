@@ -2988,6 +2988,8 @@
     "cost": "Costo",
     "bol": "Número de BOL",
     "pickupDate": "Fecha de recogida",
+    "paperwork": "Documentación",
+    "paperworkWaiting": "Sin imprimir",
     "note": "Nota al cliente",
     "open": "Abrir pedido {number}",
     "palletCount": "{count, plural, one {# tarima} other {# tarimas}}",
