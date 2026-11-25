@@ -133,7 +133,7 @@ describe("new users", () => {
 
 const migration = readFileSync(
   new URL(
-    "../../../db/prisma/migrations/20261124130000_zones_user_access/migration.sql",
+    "../../../db/prisma/migrations/20261124150000_zones_user_access/migration.sql",
     import.meta.url,
   ),
   "utf8",

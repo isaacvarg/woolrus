@@ -56,6 +56,8 @@ test("a freight order packs onto two pallets and passes QA with no rates or labe
     where: { id: order.id },
     data: { claimedById: packer.id, claimedAt: new Date() },
   });
+  // Freight staff work in the freight zone (SPEC-zones "Zone access").
+  await db.userZone.create({ data: { userId: packer.id, zoneId: zone.id } });
   await page.goto(`/pack/${order.id}`, slowRender);
   await expect(page.getByRole("heading", { name: `Pack #${order.number}` })).toBeVisible(
     slowRender,
@@ -99,6 +101,8 @@ test("a freight order packs onto two pallets and passes QA with no rates or labe
     where: { id: order.id },
     data: { claimedById: qa.id, claimedAt: new Date() },
   });
+  // Freight staff work in the freight zone (SPEC-zones "Zone access").
+  await db.userZone.create({ data: { userId: qa.id, zoneId: zone.id } });
   await page.goto(`/qa/${order.id}`, slowRender);
   await expect(page.getByRole("heading", { name: `QA #${order.number}` })).toBeVisible(slowRender);
   await expect(page.getByRole("button", { name: "Refresh rates" })).toHaveCount(0);
