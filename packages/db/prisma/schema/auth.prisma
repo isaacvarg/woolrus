@@ -65,6 +65,7 @@ model User {
   claimedOrders      Order[]             @relation("OrderClaimedBy")
   stageEvents        OrderStageEvent[]
   pickedItems        OrderItem[]         @relation("ItemPickedBy")
+  qaVerifiedLines    OrderItem[]         @relation("ItemQaVerifiedBy")
   pickBatches        PickBatch[]
   packedItems        PackageItem[]       @relation("PackedBy")
   verifiedItems      PackageItem[]       @relation("QaVerifiedBy")

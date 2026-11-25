@@ -111,3 +111,50 @@ describe("verifiedNoLabels gate", () => {
     expect(keys("verifiedNoLabels", snap)).toEqual(["packageNotVerified", "criticalIssueOpen"]);
   });
 });
+
+describe("itemsVerified gate (QA before packing)", () => {
+  const line = snapshot().lines[0] as GateSnapshot["lines"][number];
+  const qaFirst = (overrides: Partial<GateSnapshot> = {}) =>
+    snapshot({
+      status: "QA",
+      packages: [],
+      lines: [{ ...line, qaVerifiedQuantity: 2 }],
+      ...overrides,
+    });
+
+  it("passes with every picked unit verified and no packages", () => {
+    expect(evaluateGate("itemsVerified", qaFirst())).toEqual([]);
+  });
+
+  it("fails with a line not fully verified, naming it", () => {
+    const snap = qaFirst({ lines: [{ ...line, qaVerifiedQuantity: 1 }] });
+    expect(evaluateGate("itemsVerified", snap)).toEqual([
+      {
+        messageKey: "errors.workflow.gate.lineNotVerified",
+        params: { line: "Drum", verified: 1, expected: 2 },
+      },
+    ]);
+    // A line of no stated verification reads as none verified.
+    expect(keys("itemsVerified", qaFirst({ lines: [line] }))).toEqual(["lineNotVerified"]);
+  });
+
+  it("fails with an open Critical issue", () => {
+    expect(keys("itemsVerified", qaFirst({ openCriticalIssues: 2 }))).toEqual([
+      "criticalIssueOpen",
+    ]);
+  });
+
+  it("skips lines with nothing to handle and fails a fully voided order", () => {
+    const service = { ...line, id: "line-2", physical: false, qaVerifiedQuantity: 0 };
+    const voided = { ...line, id: "line-3", voidedQuantity: 2, qaVerifiedQuantity: 0 };
+    expect(
+      evaluateGate(
+        "itemsVerified",
+        qaFirst({ lines: [{ ...line, qaVerifiedQuantity: 2 }, service, voided] }),
+      ),
+    ).toEqual([]);
+    expect(keys("itemsVerified", qaFirst({ lines: [voided] }))).toEqual([
+      "errors.workflow.allVoided",
+    ]);
+  });
+});

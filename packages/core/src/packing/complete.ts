@@ -7,7 +7,7 @@ import { loadSettings } from "../settings/service";
 import { toNumber } from "../units";
 import { claimExpiryMinutes, writeClaim } from "../workflow/claims";
 import { lockOrder } from "../workflow/lock";
-import { transition } from "../workflow/service";
+import { completeStage } from "../workflow/service";
 import { assertZoneAccess } from "../zones/access";
 import { verifyPackApproval } from "./approval";
 import { loadCheckSettings } from "./check-inputs";
@@ -79,10 +79,11 @@ export async function completePack(
   const verified = await verifyPackApproval(db, actor, approval, now);
 
   return db.$transaction(async (tx) => {
-    const finished = await transition(
+    // To QA, or to Ready where QA came before packing (SPEC-zones).
+    const finished = await completeStage(
       tx,
       actor,
-      { orderId, expectedVersion, to: "QA", kind: "completePacking", approval: verified },
+      { orderId, expectedVersion, kind: "completePacking", approval: verified },
       { now },
     );
     await noteStaleWeights(tx, actor, orderId);

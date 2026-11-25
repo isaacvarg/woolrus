@@ -23,7 +23,7 @@ import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { playScanSound, useScanner } from "@/lib/scanner";
 import { randomUUID } from "@/lib/uuid";
-import { useZonePath } from "@/lib/zones";
+import { useZonePath, useZones } from "@/lib/zones";
 import { type Unmet, UnmetList, unmetOf } from "../../../../orders/[id]/order-actions";
 import { LineMenu } from "./line-dialogs";
 
@@ -246,6 +246,8 @@ function PickLayout({
     canPick && canVoid ? view.lines.filter((l) => l.pickStatus === "OUT_OF_STOCK") : [];
 
   const inZone = useZonePath();
+  // Where QA comes before packing, a picked order goes to QA, not straight on to packing.
+  const packsNext = useZones().current?.stageOrder !== "PICK_QA_PACK";
   const complete = useMutation({
     mutationFn: (after: Then) =>
       client.picking.complete({ orderId: order.id, expectedVersion: order.version, after }),
@@ -373,7 +375,7 @@ function PickLayout({
           >
             {t("pick.done")}
           </Button>
-          {canPack && (
+          {canPack && packsNext && (
             <Button
               className="btn-outline btn-lg"
               isDisabled={complete.isPending}

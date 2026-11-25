@@ -911,7 +911,9 @@
     "lotReplaceSave": "Reemplazar",
     "pallet": "Tarima {number} de {total}",
     "palletKind": "Tarima",
-    "palletTile": "Tarima {number}, {verified} de {total} verificados"
+    "palletTile": "Tarima {number}, {verified} de {total} verificados",
+    "lines": "Artículos recolectados",
+    "linesHint": "Revisa los artículos recolectados antes de empacarlos."
   },
   "pick": {
     "title": "Surtir #{number}",
@@ -1465,7 +1467,8 @@
       "batchTooLarge": "Un lote admite como máximo {max} pedidos.",
       "batchOpen": "Ya tienes un lote abierto. Termínalo en Mis surtidos antes de empezar otro.",
       "batchFailed": "Algunos pedidos no se pudieron tomar, así que no se tomó ninguno.",
-      "notInBatch": "Este pedido ya no está en el lote."
+      "notInBatch": "Este pedido ya no está en el lote.",
+      "packNotNext": "Este pedido pasa a QA, no a empaque."
     },
     "packing": {
       "notPacking": "Este pedido no se está empacando, así que sus paquetes no se pueden cambiar.",
@@ -1526,7 +1529,8 @@
         "lotMissing": "{line} en el paquete {package} necesita un lote.",
         "lotWrongItem": "{line} en el paquete {package} tiene el lote {lotNumber}, que pertenece a otro artículo. Reemplázalo o quítalo.",
         "packageNotPallet": "El paquete {package} es una caja. Los pedidos de carga solo se envían en tarimas.",
-        "palletNoDimensions": "La tarima {package} necesita su largo, ancho y alto."
+        "palletNoDimensions": "La tarima {package} necesita su largo, ancho y alto.",
+        "lineNotVerified": "{line}: {verified} de {expected} verificados."
       }
     },
     "sync": {
@@ -1666,7 +1670,11 @@
       "reasonNotNeeded": "Esa es la tarifa más barata, así que no necesita motivo.",
       "reasonNoteNeedsOther": "La nota es solo para el motivo Otro.",
       "noRateSelected": "Este paquete aún no tiene tarifa elegida. Elige una primero.",
-      "rateNoLongerSelected": "Esa tarifa ya no está elegida. Vuelve a elegir el motivo para la tarifa elegida."
+      "rateNoLongerSelected": "Esa tarifa ya no está elegida. Vuelve a elegir el motivo para la tarifa elegida.",
+      "lineNotVerifiable": "Esa línea no tiene nada que verificar.",
+      "verifyPackages": "Este pedido se verifica por paquete.",
+      "verifyLines": "Este pedido se verifica por línea antes del empaque.",
+      "scanLineAlreadyVerified": "Todo {line} ya está verificado."
     },
     "rateLab": {
       "locked": "Esta dirección ya se usó en pruebas, así que no se puede cambiar. Duplícala para cambiar la dirección.",

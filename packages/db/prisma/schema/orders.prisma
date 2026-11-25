@@ -160,13 +160,18 @@ model OrderItem {
   attributes     Json    @default("[]")
   metaData       Json    @default("[]") @map("meta_data")
 
-  pickStatus       PickStatus @default(PENDING) @map("pick_status")
-  pickedQuantity   Int        @default(0) @map("picked_quantity")
-  pickedById       String?    @map("picked_by_id") @db.Uuid
-  pickedAt         DateTime?  @map("picked_at") @db.Timestamptz(3)
-  substitutionNote String?    @map("substitution_note")
-  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  pickStatus         PickStatus @default(PENDING) @map("pick_status")
+  pickedQuantity     Int        @default(0) @map("picked_quantity")
+  pickedById         String?    @map("picked_by_id") @db.Uuid
+  pickedAt           DateTime?  @map("picked_at") @db.Timestamptz(3)
+  substitutionNote   String?    @map("substitution_note")
+  /// Units QA has confirmed before packing (pick → QA → pack zones), 0…pickedQuantity (hand-written
+  /// CHECK); `qaVerifiedAt` is set when it reaches `pickedQuantity` (SPEC-zones "QA before packing").
+  qaVerifiedQuantity Int        @default(0) @map("qa_verified_quantity")
+  qaVerifiedAt       DateTime?  @map("qa_verified_at") @db.Timestamptz(3)
+  qaVerifiedById     String?    @map("qa_verified_by_id") @db.Uuid
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   order         Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product       Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
@@ -174,6 +179,7 @@ model OrderItem {
   bundleParent  OrderItem?        @relation("Bundle", fields: [bundleParentId], references: [id], onDelete: SetNull)
   bundleItems   OrderItem[]       @relation("Bundle")
   pickedBy      User?             @relation("ItemPickedBy", fields: [pickedById], references: [id], onDelete: SetNull)
+  qaVerifiedBy  User?             @relation("ItemQaVerifiedBy", fields: [qaVerifiedById], references: [id], onDelete: SetNull)
   packageItems  PackageItem[]
   notes         Note[]
   qualityIssues QualityIssue[]

@@ -911,7 +911,9 @@
     "lotReplaceSave": "Replace",
     "pallet": "Pallet {number} of {total}",
     "palletKind": "Pallet",
-    "palletTile": "Pallet {number}, {verified} of {total} verified"
+    "palletTile": "Pallet {number}, {verified} of {total} verified",
+    "lines": "Picked items",
+    "linesHint": "Check the picked items before they are packed."
   },
   "pick": {
     "title": "Pick #{number}",
@@ -1465,7 +1467,8 @@
       "batchTooLarge": "A batch can hold at most {max} orders.",
       "batchOpen": "You already have an open batch. Finish it in My picks before starting another.",
       "batchFailed": "Some orders couldn't be taken, so none were.",
-      "notInBatch": "This order isn't in the batch any more."
+      "notInBatch": "This order isn't in the batch any more.",
+      "packNotNext": "This order goes to QA next, not to packing."
     },
     "packing": {
       "notPacking": "This order isn't being packed, so its packages can't change.",
@@ -1526,7 +1529,8 @@
         "lotMissing": "{line} in package {package} needs a lot.",
         "lotWrongItem": "{line} in package {package} has lot {lotNumber}, which belongs to a different item. Replace or remove it.",
         "packageNotPallet": "Package {package} is a box. Freight orders ship on pallets only.",
-        "palletNoDimensions": "Pallet {package} needs its length, width and height."
+        "palletNoDimensions": "Pallet {package} needs its length, width and height.",
+        "lineNotVerified": "{line}: {verified} of {expected} verified."
       }
     },
     "sync": {
@@ -1666,7 +1670,11 @@
       "reasonNotNeeded": "That's the cheapest rate, so it needs no reason.",
       "reasonNoteNeedsOther": "A note is only for the reason Other.",
       "noRateSelected": "This package has no selected rate yet. Pick one first.",
-      "rateNoLongerSelected": "That rate isn't selected any more. Choose the reason again for the selected one."
+      "rateNoLongerSelected": "That rate isn't selected any more. Choose the reason again for the selected one.",
+      "lineNotVerifiable": "That line has nothing to verify.",
+      "verifyPackages": "This order is verified by package.",
+      "verifyLines": "This order is verified by line before packing.",
+      "scanLineAlreadyVerified": "All {line} are already verified."
     },
     "rateLab": {
       "locked": "This address has been used in runs, so its address can't change. Duplicate it to change the address.",

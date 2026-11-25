@@ -46,7 +46,8 @@ export type GateKind =
   | "shippable"
   | "noLiveLabels"
   | "palletsPacked"
-  | "verifiedNoLabels";
+  | "verifiedNoLabels"
+  | "itemsVerified";
 
 /** What a zone decides about its orders' flow (SPEC-zones "Zone-aware workflow"). */
 export type ZoneFlow = { stageOrder: StageOrder; shippingMode: ShippingMode };
@@ -172,11 +173,30 @@ const freightTransitions: readonly Transition[] = transitions.flatMap((t): Trans
 });
 
 /**
- * The transition table for a zone's flow. `PICK_QA_PACK` runs pick → pack → QA until its QA-first
- * table lands (#236); a freight zone never buys labels either way.
+ * Freight, pick → QA → pack: QA verifies the picked lines (no packages yet) and hands the order to
+ * Packing, which builds pallets and finishes it to Ready. Nothing ships from Ready here either.
  */
+const qaFirstTransitions: readonly Transition[] = freightTransitions.map((t): Transition => {
+  if (t.kind === "completePicking") return { ...t, to: ["QA"] };
+  if (t.kind === "completeQa") return { ...t, to: ["PACKING"], gate: "itemsVerified" };
+  if (t.kind === "completePacking") return { ...t, to: ["READY"] };
+  return t;
+});
+
+/** The transition table for a zone's flow (SPEC-zones "Zone-aware workflow"). */
 export function transitionsFor(flow: ZoneFlow): readonly Transition[] {
+  if (flow.stageOrder === "PICK_QA_PACK") return qaFirstTransitions;
   return flow.shippingMode === "FREIGHT" ? freightTransitions : transitions;
+}
+
+/** The stage completions: the moves whose target depends only on the flow. */
+export type StageCompletion = "completePicking" | "completePacking" | "completeQa";
+
+/** Where a stage completion takes an order in the flow: completeQa is QA → Packing in pick → QA → pack. */
+export function stageTarget(flow: ZoneFlow, kind: StageCompletion): WorkflowStatus {
+  const to = transitionsFor(flow).find((t) => t.kind === kind)?.to;
+  if (to?.length !== 1) throw new Error(`No single target for ${kind}`);
+  return to[0] as WorkflowStatus;
 }
 
 /**

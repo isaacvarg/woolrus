@@ -2,7 +2,15 @@ import type { OrderAction } from "@woolrus/contracts";
 import type { WorkflowStatus } from "@woolrus/db";
 import { type Actor, can } from "../permissions";
 import { claimPermission, holdsClaim } from "./claims";
-import { canTransition, ruleFor, type TransitionKind } from "./machine";
+import {
+  canTransition,
+  carrierFlow,
+  ruleFor,
+  type StageCompletion,
+  stageTarget,
+  type TransitionKind,
+  type ZoneFlow,
+} from "./machine";
 
 // What the caller may do to an order, for the detail page's buttons (SPEC-workflow "Reads"). Built
 // from the machine, permissions and the claim, never from gates: a completion refused by its gate
@@ -15,28 +23,30 @@ export type ActionSubject = {
   liveClaimHolderId: string | null;
   /** A store change is flagged for review. */
   externalChange?: boolean;
+  /** The order's zone's flow; absent reads as Standard's. */
+  flow?: ZoneFlow;
 };
 
-/** The stage completions, which need the actor's live claim. */
-const completions: readonly { kind: TransitionKind; to: WorkflowStatus }[] = [
-  { kind: "completePicking", to: "PACKING" },
-  { kind: "completePacking", to: "QA" },
-  { kind: "completeQa", to: "READY" },
+/** The stage completions, which need the actor's live claim; where each goes depends on the flow. */
+const completions: readonly StageCompletion[] = [
+  "completePicking",
+  "completePacking",
+  "completeQa",
 ];
 
 export function allowedActions(actor: Actor, order: ActionSubject): OrderAction[] {
-  const { status, heldFromStatus, liveClaimHolderId } = order;
+  const { status, heldFromStatus, liveClaimHolderId, flow = carrierFlow } = order;
   const mine = holdsClaim(actor, liveClaimHolderId);
   const othersClaim = liveClaimHolderId !== null && !mine;
   const allowed = (kind: TransitionKind, to: WorkflowStatus) =>
-    can(actor, ruleFor(kind).permission) && canTransition(status, to, kind);
+    can(actor, ruleFor(kind).permission) && canTransition(status, to, kind, flow);
 
   const actions: OrderAction[] = [];
 
   // Like the server, never over someone else's live claim: that's a takeover.
   if (allowed("beginPicking", "PICKING") && !othersClaim) actions.push("beginPicking");
-  for (const { kind, to } of completions) {
-    if (mine && allowed(kind, to)) actions.push(kind as OrderAction);
+  for (const kind of completions) {
+    if (mine && allowed(kind, stageTarget(flow, kind))) actions.push(kind as OrderAction);
   }
 
   const claimWith = claimPermission[status];

@@ -1,9 +1,10 @@
 import type { CompletePickInput, CompletePickResult } from "@woolrus/contracts";
 import type { Db, DbTx } from "@woolrus/db";
+import { AppError } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { claimExpiryMinutes, writeClaim } from "../workflow/claims";
 import { lockOrder } from "../workflow/lock";
-import { transition } from "../workflow/service";
+import { completeStage, transition } from "../workflow/service";
 import { assertZoneAccess } from "../zones/access";
 
 // Finishing a single order (SPEC-picking "Reads", decision 6): workflow's completePicking, then
@@ -37,7 +38,7 @@ export async function lockNextPending(
 /**
  * Completes picking, then by `after`: `queue` nothing more; `next` begins picking the next unclaimed
  * Pending order of the same zone and returns its id (null when none is left); `pack` claims the order in Packing for
- * the actor.
+ * the actor, and is refused where QA comes before packing.
  */
 export async function completePick(
   db: Db,
@@ -49,14 +50,17 @@ export async function completePick(
   if (after === "pack") assertCan(actor, "order.pack");
 
   return db.$transaction(async (tx) => {
-    const finished = await transition(
+    const finished = await completeStage(
       tx,
       actor,
-      { orderId, expectedVersion, to: "PACKING", kind: "completePicking" },
+      { orderId, expectedVersion, kind: "completePicking" },
       { now },
     );
 
     if (after === "pack") {
+      // A pick → QA → pack zone sends the order to QA first (SPEC-zones).
+      if (finished.status !== "PACKING")
+        throw new AppError("CONFLICT", "errors.picking.packNotNext");
       // completePicking just cleared the claim, so there's nobody's claim to refuse over.
       await writeClaim(tx, actor, await lockOrder(tx, orderId), {
         action: "order.claim",
