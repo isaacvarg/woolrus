@@ -15,6 +15,7 @@ import { Button, Checkbox } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
 import { orpc } from "@/lib/orpc";
+import { zonePath } from "@/lib/queues";
 import { useReasonText } from "@/lib/reasons";
 import { ageParts } from "./age";
 import { type BatchOrder, PickTogether } from "./pick-together";
@@ -42,6 +43,7 @@ const priorityBadge: Record<number, string> = { 1: "badge-warning", 2: "badge-er
 
 export function QueueTable({
   stage,
+  zoneId,
   slug,
   lateOnly = false,
   userId,
@@ -53,6 +55,8 @@ export function QueueTable({
   canRepack = false,
 }: {
   stage: QueueStage;
+  /** The zone whose queue this is (SPEC-zones "Queues and UI"). */
+  zoneId: string;
   /** The queue's URL slug, for the link back from the late-only view. */
   slug: string;
   /** Only the orders past their SLA (`?late=1`, from the dashboard's SLA alert). */
@@ -82,6 +86,7 @@ export function QueueTable({
     orpc.orders.queue.infiniteOptions({
       input: (cursor: string | undefined) => ({
         stage,
+        zoneId,
         search: search || undefined,
         late: lateOnly || undefined,
         cursor,
@@ -130,7 +135,7 @@ export function QueueTable({
     orpc.orders.beginPicking.mutationOptions({
       onSuccess: (order) => {
         toast.success(t("queue.begunPicking", { number: order.number }));
-        router.push(`/pick/${order.id}`);
+        router.push(zonePath(zoneId, `/pick/${order.id}`));
       },
       onError: (error) => toast.error(errorMessage(error)),
       // A stale version means another station moved it: refetch either way so the row is current,
@@ -148,7 +153,7 @@ export function QueueTable({
     orpc.orders.claim.mutationOptions({
       onSuccess: (order) => {
         toast.success(t("queue.startedPacking", { number: order.number }));
-        router.push(`/pack/${order.id}`);
+        router.push(zonePath(zoneId, `/pack/${order.id}`));
       },
       onError: (error) => toast.error(errorMessage(error)),
       onSettled: () => queryClient.invalidateQueries({ queryKey: orpc.orders.key() }),
@@ -160,7 +165,7 @@ export function QueueTable({
     orpc.orders.claim.mutationOptions({
       onSuccess: (order) => {
         toast.success(t("queue.startedQa", { number: order.number }));
-        router.push(`/qa/${order.id}`);
+        router.push(zonePath(zoneId, `/qa/${order.id}`));
       },
       onError: (error) => toast.error(errorMessage(error)),
       onSettled: () => queryClient.invalidateQueries({ queryKey: orpc.orders.key() }),
@@ -174,7 +179,7 @@ export function QueueTable({
       {lateOnly && (
         <div role="status" className="alert alert-warning flex flex-wrap items-center gap-3">
           <span>{t("queue.lateOnly")}</span>
-          <Link href={`/queue/${slug}`} className="btn btn-sm min-h-11">
+          <Link href={zonePath(zoneId, `/queue/${slug}`)} className="btn btn-sm min-h-11">
             {t("queue.showAll")}
           </Link>
         </div>
@@ -191,6 +196,7 @@ export function QueueTable({
 
       {showBeginPicking && (
         <SuggestedBatches
+          zoneId={zoneId}
           hidden={search !== ""}
           onBeginPicking={({ id, version }) =>
             beginPicking.mutate({ id, expectedVersion: version })

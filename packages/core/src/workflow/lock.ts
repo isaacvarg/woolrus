@@ -4,11 +4,11 @@ import { notFound } from "../errors";
 /** The workflow columns of an order row held with `FOR UPDATE` until the transaction ends. */
 export type LockedOrder = Pick<
   Order,
-  "id" | "status" | "version" | "claimedById" | "claimedAt" | "heldFromStatus"
+  "id" | "status" | "version" | "claimedById" | "claimedAt" | "heldFromStatus" | "zoneId"
 >;
 
 const columns = `id, status::text AS status, version, claimed_by_id AS "claimedById",
-  claimed_at AS "claimedAt", held_from_status::text AS "heldFromStatus"`;
+  claimed_at AS "claimedAt", held_from_status::text AS "heldFromStatus", zone_id AS "zoneId"`;
 
 export async function lockOrder(tx: DbTx, orderId: string): Promise<LockedOrder> {
   const [row] = await tx.$queryRawUnsafe<LockedOrder[]>(

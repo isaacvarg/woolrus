@@ -4,6 +4,7 @@ import { createDb, type PackCheckMode } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { withSettingsLock } from "./support/settings-lock";
+import { inZone } from "./support/zones";
 
 // SPEC-packing A1 criterion 28, pack half: a check set to block stops Complete packing until a QA
 // user approves it in person at the packer's tablet.
@@ -65,7 +66,7 @@ test("tablet: a blocking NO_FIT trip needs a QA user's PIN and reason to complet
         .getByRole("row", { name: new RegExp(order.number) })
         .getByRole("button", { name: "Start packing" })
         .click();
-      await expect(page).toHaveURL(`/pack/${order.id}`, { timeout: 20_000 });
+      await expect(page).toHaveURL(inZone(`/pack/${order.id}`), { timeout: 20_000 });
 
       await page.getByRole("button", { name: "Add package" }).click();
       await page

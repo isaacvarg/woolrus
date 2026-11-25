@@ -7,21 +7,33 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment } from "react";
 import { orpc } from "@/lib/orpc";
-import { queues } from "@/lib/queues";
+import { queues, zonePath } from "@/lib/queues";
 
 /**
  * Orders past their stage's SLA, above the dashboard tiles (SPEC-reporting "Home dashboard").
  * Reads `orders.counts`, so it refreshes on the same order events as the tiles and the sidebar.
  */
-export function SlaAlert() {
-  const late = useQuery(orpc.orders.counts.queryOptions()).data?.late;
-  return <SlaAlertStrip late={late} />;
+export function SlaAlert({ zoneId }: { zoneId: string | null }) {
+  const late = useQuery({
+    ...orpc.orders.counts.queryOptions({ input: { zoneId: zoneId ?? "" } }),
+    enabled: zoneId !== null,
+  }).data?.late;
+  return zoneId ? <SlaAlertStrip late={late} zoneId={zoneId} /> : null;
 }
 
 const LIST_SLOT = "\u{E000}";
 
-/** "3 in Packing and 1 in QA past SLA", each count a link to its queue; nothing while none is late. */
-export function SlaAlertStrip({ late }: { late: Record<SlaStage, number> | undefined }) {
+/**
+ * "3 in Packing and 1 in QA past SLA", each count a link to its queue in the zone; nothing while
+ * none is late.
+ */
+export function SlaAlertStrip({
+  late,
+  zoneId,
+}: {
+  late: Record<SlaStage, number> | undefined;
+  zoneId: string;
+}) {
   const t = useTranslations("dashboard.slaAlert");
   const locale = useLocale();
   const stages = queues.flatMap((queue) =>
@@ -46,7 +58,7 @@ export function SlaAlertStrip({ late }: { late: Record<SlaStage, number> | undef
     return (
       <Link
         key={stage.stage}
-        href={`/queue/${stage.slug}?late=1`}
+        href={zonePath(zoneId, `/queue/${stage.slug}?late=1`)}
         className="btn btn-sm min-h-11 border-warning-content/40 bg-warning-content/10 px-3 text-base text-warning-content hover:bg-warning-content/20"
       >
         {t(`stage.${stage.stage}`, { count: stage.count })}

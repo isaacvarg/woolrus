@@ -1,7 +1,7 @@
 import type { CreateNoteInput } from "@woolrus/contracts";
 import type { Db, DbTx } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createActor, resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import type { UserActor } from "../permissions";
@@ -165,7 +165,11 @@ describe("note counts", () => {
 
     const counts = (rows: { number: string; noteCount: number }[]) =>
       Object.fromEntries(rows.map((r) => [r.number, r.noteCount]));
-    expect(counts((await listQueue(db, picker, { stage: "PENDING" })).rows)).toEqual({
+    expect(
+      counts(
+        (await listQueue(db, picker, { zoneId: await standardZoneId(db), stage: "PENDING" })).rows,
+      ),
+    ).toEqual({
       "6001": 2,
       "6002": 0,
     });
@@ -202,16 +206,22 @@ describe("note counts", () => {
   it("runs a constant number of queries for a page, however many rows it has", async () => {
     const queries = async (orders: number) => {
       await resetDb(db);
+      // The reset took the picker's zone with it: they work in Standard again.
+      const reader = await createActor(db, ["PICKER"]);
       for (let i = 0; i < orders; i++) {
         const { order } = await createOrder(db, { lines: [], number: String(7000 + i) });
         await db.note.create({ data: { orderId: order.id, content: "n" } });
       }
       const queue = countingDb();
-      const page = await listQueue(queue.db, picker, { stage: "PENDING", limit: 100 });
+      const page = await listQueue(queue.db, reader, {
+        zoneId: await standardZoneId(db),
+        stage: "PENDING",
+        limit: 100,
+      });
       expect(page.rows).toHaveLength(orders);
       expect(page.rows.every((r) => r.noteCount === 1)).toBe(true);
       const all = countingDb();
-      const list = await listOrders(all.db, picker, { pageSize: 100 });
+      const list = await listOrders(all.db, reader, { pageSize: 100 });
       expect(list.rows.every((r) => r.noteCount === 1)).toBe(true);
       return [queue.count(), all.count()];
     };

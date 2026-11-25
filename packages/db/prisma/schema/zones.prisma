@@ -41,6 +41,22 @@ model Zone {
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   orders Order[]
+  users  UserZone[]
 
   @@map("zones")
+}
+
+/// The zones a user works in (SPEC-zones "Zone access"). Admins implicitly have every zone and need
+/// no rows. New users get the default zone.
+model UserZone {
+  userId    String   @map("user_id") @db.Uuid
+  zoneId    String   @map("zone_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  zone Zone @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+
+  @@id([userId, zoneId])
+  @@index([zoneId])
+  @@map("user_zones")
 }

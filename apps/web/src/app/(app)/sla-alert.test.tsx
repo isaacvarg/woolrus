@@ -14,7 +14,7 @@ const none: Record<SlaStage, number> = { PENDING: 0, PICKING: 0, PACKING: 0, QA:
 function show(late: Record<SlaStage, number> | undefined, locale: "en" | "es" = "en") {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages[locale]} timeZone="UTC">
-      <SlaAlertStrip late={late} />
+      <SlaAlertStrip late={late} zoneId="z1" />
     </NextIntlClientProvider>,
   );
 }
@@ -35,8 +35,8 @@ describe("SlaAlertStrip", () => {
     expect(alert.textContent).toBe("3 in Packing and 1 in QA past SLA");
     const links = within(alert).getAllByRole("link");
     expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
-      ["3 in Packing", "/queue/packing?late=1"],
-      ["1 in QA", "/queue/qa?late=1"],
+      ["3 in Packing", "/z/z1/queue/packing?late=1"],
+      ["1 in QA", "/z/z1/queue/qa?late=1"],
     ]);
     // Floor tablet: each link is a full-height touch target.
     for (const link of links) expect(link.className).toMatch(/\bbtn\b/);

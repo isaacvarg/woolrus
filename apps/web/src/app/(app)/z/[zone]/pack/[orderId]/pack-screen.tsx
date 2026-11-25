@@ -34,6 +34,7 @@ import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { playScanSound, useScanner } from "@/lib/scanner";
 import { randomUUID } from "@/lib/uuid";
+import { useZonePath } from "@/lib/zones";
 import { ScanBanner, type ScanOutcome } from "../../pick/[orderId]/pick-screen";
 import { BoxDialog } from "./box-dialog";
 import { type LineCandidate, LotDialog, LotPickerDialog, WhichLineDialog } from "./lot-dialogs";
@@ -453,6 +454,7 @@ function PackLayout({
   });
   // A weight above the box's max asks for a reason first; the same mutation saves it with one.
   // Finishing waits for the writes before it, so the server sees the packages as they were left.
+  const inZone = useZonePath();
   const complete = useMutation({
     scope: { id: writeScope },
     mutationFn: ({ after, approval }: Complete) =>
@@ -464,10 +466,10 @@ function PackLayout({
       }),
     onSuccess: ({ nextOrderId }, { after }) => {
       toast.success(t("order.moved", { number: order.number, status: t("status.QA") }));
-      if (nextOrderId) router.push(`/pack/${nextOrderId}`);
+      if (nextOrderId) router.push(inZone(`/pack/${nextOrderId}`));
       else {
         if (after === "next") toast.success(t("pack.noneLeft"));
-        router.push("/queue/packing");
+        router.push(inZone("/queue/packing"));
       }
     },
     // With an approval, the dialog shows the refusal in place (wrong PIN, not permitted).

@@ -3,7 +3,7 @@ import type { Db } from "@woolrus/db";
 import { seedDemoOrders } from "@woolrus/db/demo";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { fullActivity } from "../../test/activity";
-import { createActor, resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import type { Actor } from "../permissions";
 import { getBatchSuggestions } from "../picking/queries";
 import { evaluateGate, loadGateSnapshot } from "./gates";
@@ -25,7 +25,7 @@ describe("seedDemoOrders", () => {
   it("adds about 30 orders across every status, and re-running adds nothing", async () => {
     expect(await seedDemoOrders(db)).toBeGreaterThanOrEqual(25);
 
-    const counts = await queueCounts(db, admin);
+    const counts = await queueCounts(db, admin, { zoneId: await standardZoneId(db) });
     for (const stage of QueueStage.options) {
       expect(counts[stage], stage).toBeGreaterThan(0);
     }
@@ -71,7 +71,9 @@ describe("seedDemoOrders", () => {
     await seedDemoOrders(db);
     const picker = await createActor(db, ["PICKER"]);
 
-    const { suggestions } = await getBatchSuggestions(db, picker);
+    const { suggestions } = await getBatchSuggestions(db, picker, {
+      zoneId: await standardZoneId(db),
+    });
 
     const shared = suggestions.flatMap((s) => s.shared);
     expect(shared).toContainEqual(expect.objectContaining({ name: "Merino yarn, Red", orders: 5 }));
@@ -86,7 +88,9 @@ describe("seedDemoOrders", () => {
       where: { status: "PENDING", items: { some: { sku: "WAX-PAIL-5" } } },
     });
 
-    const { suggestions } = await getBatchSuggestions(db, picker);
+    const { suggestions } = await getBatchSuggestions(db, picker, {
+      zoneId: await standardZoneId(db),
+    });
 
     const card = suggestions.find((s) => s.shared.some((p) => p.name === "Beeswax pail 5 gal"));
     // The cart has slots left, but one more 720 oz pail would go over 3200 oz.
@@ -99,7 +103,9 @@ describe("seedDemoOrders", () => {
   it("puts a non-physical Rush Order line on an Urgent order, at the top of Pending", async () => {
     await seedDemoOrders(db);
 
-    const [top] = (await listQueue(db, admin, { stage: "PENDING" })).rows;
+    const [top] = (
+      await listQueue(db, admin, { zoneId: await standardZoneId(db), stage: "PENDING" })
+    ).rows;
     expect(top?.priority).toBe(2);
     const view = await getOrder(db, admin, { id: top?.id ?? "" });
     expect(view.lines.find((l) => l.name === "Rush Order")).toMatchObject({ physical: false });

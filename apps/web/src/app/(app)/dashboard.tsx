@@ -13,6 +13,7 @@ import {
   TriangleAlert,
   Truck,
 } from "lucide-react";
+import type { Route } from "next";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -30,7 +31,8 @@ import {
 import { ChartFigure } from "@/components/charts/chart-figure";
 import { seriesColor, useChartAnimation, useChartColors } from "@/components/charts/theme";
 import { orpc } from "@/lib/orpc";
-import { type Queue, queues } from "@/lib/queues";
+import { type FloorZone, type Queue, queuesFor, zonePath } from "@/lib/queues";
+import { useZones } from "@/lib/zones";
 import { ReportTiles } from "./report-tiles";
 import { SlaAlert } from "./sla-alert";
 import { Tile } from "./tile";
@@ -40,23 +42,77 @@ import { Tile } from "./tile";
  * (see `lib/live.ts`). `report.read` holders also get the report tiles.
  */
 export function Dashboard({ canReadReports }: { canReadReports: boolean }) {
+  const { zones, current } = useZones();
+  const [chosen, setChosen] = useState<string | null>(null);
+  // The queue tiles and buttons show one zone (SPEC-zones open question 2: a filter, not a set per
+  // zone): the one the user works in now, until they pick another.
+  const zone = zones.find((z) => z.id === chosen) ?? current;
   return (
     <div className="space-y-6">
-      <SlaAlert />
-      <StatTiles />
+      <ZoneFilter zones={zones} zone={zone} onChange={setChosen} />
+      <SlaAlert zoneId={zone?.id ?? null} />
+      <StatTiles zoneId={zone?.id ?? null} />
       <ReportTiles canRead={canReadReports} />
       <ActivityChart />
-      <QueueButtons />
+      <QueueButtons zone={zone} />
     </div>
   );
 }
 
 const pending = "…";
 
-function StatTiles() {
+/** One zone's queue counts; nothing to fetch for a user who works in no zone. */
+function useZoneCounts(zoneId: string | null) {
+  return useQuery({
+    ...orpc.orders.counts.queryOptions({ input: { zoneId: zoneId ?? "" } }),
+    enabled: zoneId !== null,
+  }).data;
+}
+
+/** Which zone the queue tiles count: only for users with more than one zone. */
+function ZoneFilter({
+  zones,
+  zone,
+  onChange,
+}: {
+  zones: FloorZone[];
+  zone: FloorZone | null;
+  onChange: (zoneId: string) => void;
+}) {
+  const t = useTranslations("zones.switcher");
+  if (zones.length < 2 || !zone) return null;
+  return (
+    <ToggleButtonGroup
+      aria-label={t("filter")}
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={[zone.id]}
+      onSelectionChange={(keys) => {
+        const next = [...keys][0];
+        if (typeof next === "string") onChange(next);
+      }}
+      className="join"
+      data-testid="dashboard-zone-filter"
+    >
+      {zones.map((z) => (
+        <ToggleButton
+          key={z.id}
+          id={z.id}
+          className={({ isSelected }) =>
+            `btn join-item min-h-11 ${isSelected ? "btn-primary" : "btn-outline"}`
+          }
+        >
+          {z.name}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+}
+
+function StatTiles({ zoneId }: { zoneId: string | null }) {
   const t = useTranslations("dashboard.tiles");
   const format = useFormatter();
-  const counts = useQuery(orpc.orders.counts.queryOptions()).data;
+  const counts = useZoneCounts(zoneId);
   const issues = useQuery(orpc.issues.counts.queryOptions()).data;
   const n = (value: number | undefined) => (value === undefined ? pending : format.number(value));
   const open = counts && QueueStage.options.reduce((sum, stage) => sum + counts[stage], 0);
@@ -235,29 +291,29 @@ const queueIcons: Record<Queue["stage"], LucideIcon> = {
 };
 
 /** Big touch targets for the tablet: one per queue, then Voids and Issues, each with its count. */
-function QueueButtons() {
+function QueueButtons({ zone }: { zone: FloorZone | null }) {
   const t = useTranslations();
   const format = useFormatter();
-  const counts = useQuery(orpc.orders.counts.queryOptions()).data;
+  const counts = useZoneCounts(zone?.id ?? null);
   const voids = useQuery(orpc.voids.counts.queryOptions()).data;
   const issues = useQuery(orpc.issues.counts.queryOptions()).data;
   const n = (value: number | undefined) => (value === undefined ? pending : format.number(value));
 
   const buttons = [
-    ...queues.map((queue) => ({
-      href: `/queue/${queue.slug}` as const,
+    ...(zone ? queuesFor(zone) : []).map((queue) => ({
+      href: zonePath(zone?.id ?? "", `/queue/${queue.slug}`),
       label: t(queue.label),
       icon: queueIcons[queue.stage],
       count: n(counts?.[queue.stage]),
     })),
     {
-      href: "/voids" as const,
+      href: "/voids" as Route,
       label: t("nav.voids"),
       icon: Ban,
       count: n(voids?.unresolvedOrders),
     },
     {
-      href: "/issues" as const,
+      href: "/issues" as Route,
       label: t("nav.issues"),
       icon: TriangleAlert,
       count: n(issues?.open),

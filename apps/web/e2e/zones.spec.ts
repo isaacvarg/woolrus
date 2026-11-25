@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import en from "@woolrus/i18n/messages/en.json" with { type: "json" };
 import { signInAs } from "./support/auth";
+import { openNav } from "./support/nav";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 
 // Settings → Zones, the order page's zone badge and All Orders' zone column (SPEC-zones, #232).
@@ -123,4 +124,152 @@ test("Settings → Zones is for admins only", async ({ page }) => {
     slowRender,
   );
   await expect(page.getByRole("table", { name: "Zones" })).toHaveCount(0);
+});
+
+// #233: each zone is its own area on the tablet. Staff see only their zones' queues; a user with
+// more than one zone gets a switcher; the nav follows the zone's stage order.
+
+/** The queue links in the nav, in order: just their names, without counts. */
+async function queueLinks(page: Page): Promise<string[]> {
+  const names = ["Pending", "Picking", "Packing", "QA", "Ready", "On Hold"];
+  // Text content, not inner text: on the tablet the nav is a closed drawer.
+  const links = await page.locator(".drawer-side a").allTextContents();
+  return links
+    .map((text) => text.replace(/\s*(\d+|…)\s*$/, "").trim())
+    .filter((text) => names.includes(text));
+}
+
+test("a Standard-only picker never sees another zone's orders in their queues", async ({
+  page,
+}) => {
+  const tag = tagged();
+  const freight = await db.zone.create({
+    data: {
+      name: `${tag} Freight`,
+      position: 1000,
+      stageOrder: "PICK_QA_PACK",
+      shippingMode: "FREIGHT",
+    },
+  });
+  const parcel = await createOrder({ customerName: `${tag} parcel` });
+  const pallet = await createOrder({ customerName: `${tag} pallet`, zoneId: freight.id });
+  const standard = await db.zone.findFirstOrThrow({ where: { isDefault: true } });
+  await signInAs(page, ["PICKER"]);
+
+  // The old URL opens Pending in their zone.
+  await page.goto("/queue/pending");
+  await expect(page).toHaveURL(`/z/${standard.id}/queue/pending`, slowRender);
+  await page.getByRole("searchbox", { name: "Search orders" }).fill(tag);
+  await expect(page.getByRole("row", { name: new RegExp(parcel.number) })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(pallet.number) })).toHaveCount(0);
+  // One zone: no switcher.
+  await openNav(page);
+  await expect(page.getByRole("navigation", { name: "Zone" })).toHaveCount(0);
+
+  // The other zone's area isn't theirs, but the order page still shows the order.
+  const response = await page.goto(`/z/${freight.id}/queue/pending`);
+  expect(response?.status()).toBe(404);
+  await page.goto(`/orders/${pallet.id}`);
+  await expect(page.getByTestId("order-zone")).toHaveText(`${tag} Freight`, slowRender);
+});
+
+test("a picker with two zones switches between them and works the freight zone's queues", async ({
+  page,
+}) => {
+  const tag = tagged();
+  const freight = await db.zone.create({
+    data: {
+      name: `${tag} Freight`,
+      position: 1000,
+      stageOrder: "PICK_QA_PACK",
+      shippingMode: "FREIGHT",
+    },
+  });
+  const pallet = await createOrder({ customerName: `${tag} pallet`, zoneId: freight.id });
+  const picker = await signInAs(page, ["PICKER"]);
+  await db.userZone.create({ data: { userId: picker.id, zoneId: freight.id } });
+
+  await page.goto("/queue/pending");
+  await expect(page.getByRole("heading", { name: "Pending" })).toBeVisible(slowRender);
+  expect(await queueLinks(page)).toEqual([
+    "Pending",
+    "Picking",
+    "Packing",
+    "QA",
+    "Ready",
+    "On Hold",
+  ]);
+
+  await openNav(page);
+  const switcher = page.getByRole("navigation", { name: "Zone" });
+  await switcher.getByRole("link", { name: `${tag} Freight` }).click();
+  await expect(page).toHaveURL(`/z/${freight.id}/queue/pending`, slowRender);
+  // The current zone is marked (found by CSS: on the tablet the drawer has closed again).
+  await expect(
+    page.locator('.drawer-side a[aria-current="true"]', { hasText: `${tag} Freight` }),
+  ).toHaveCount(1);
+  // Freight: QA before Packing, and no Ready.
+  expect(await queueLinks(page)).toEqual(["Pending", "Picking", "QA", "Packing", "On Hold"]);
+
+  await page.getByRole("searchbox", { name: "Search orders" }).fill(tag);
+  await page
+    .getByRole("row", { name: new RegExp(pallet.number) })
+    .getByRole("button", { name: "Begin Picking" })
+    .click();
+  await expect(page).toHaveURL(`/z/${freight.id}/pick/${pallet.id}`, slowRender);
+
+  // The zone is remembered: the old queue URL now opens Freight's.
+  await page.goto("/queue/picking");
+  await expect(page).toHaveURL(`/z/${freight.id}/queue/picking`, slowRender);
+
+  // The dashboard's queue tiles count the chosen zone.
+  await page.goto("/");
+  const filter = page.getByTestId("dashboard-zone-filter");
+  await expect(filter.getByRole("radio", { name: `${tag} Freight` })).toBeChecked(slowRender);
+  await expect(page.getByRole("link", { name: /^Ready/ })).toHaveCount(0);
+  await filter.getByRole("radio", { name: "Standard" }).click();
+  await expect(page.getByRole("main").getByRole("link", { name: /^Ready/ })).toBeVisible();
+});
+
+test("an admin sets a user's zones on the users page", async ({ page }) => {
+  const tag = tagged();
+  const freight = await db.zone.create({
+    data: {
+      name: `${tag} Freight`,
+      position: 1000,
+      stageOrder: "PICK_QA_PACK",
+      shippingMode: "FREIGHT",
+    },
+  });
+  const email = `e2e-zones-${crypto.randomUUID()}@example.test`;
+  const standard = await db.zone.findFirstOrThrow({ where: { isDefault: true } });
+  const user = await db.user.create({
+    data: {
+      name: `${tag} Picker`,
+      email,
+      emailVerified: true,
+      roles: ["PICKER"],
+      zones: { create: [{ zoneId: standard.id }] },
+    },
+  });
+  await signInAs(page, ["ADMIN"]);
+  await page.goto("/users");
+  await page.getByRole("searchbox", { name: "Search users" }).fill(tag, slowRender);
+  await page.getByRole("button", { name: `Actions for ${tag} Picker` }).click(slowRender);
+  await page.getByRole("menuitem", { name: "Edit zones" }).click();
+  const dialog = page.getByRole("dialog", { name: `Zones for ${tag} Picker` });
+  await expect(dialog.getByRole("checkbox", { name: "Standard" })).toBeChecked();
+  // The label holds the tick mark too, so it's found by its checkbox.
+  const toggle = (name: string) =>
+    dialog.locator("label", { has: page.getByRole("checkbox", { name, exact: true }) }).click();
+  await toggle(`${tag} Freight`);
+  await toggle("Standard");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect
+    .poll(async () =>
+      (await db.userZone.findMany({ where: { userId: user.id } })).map((z) => z.zoneId),
+    )
+    .toEqual([freight.id]);
 });

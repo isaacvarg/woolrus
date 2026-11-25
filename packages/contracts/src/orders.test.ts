@@ -102,15 +102,29 @@ describe("ClaimManyInput", () => {
 });
 
 describe("QueueInput", () => {
+  const zoneId = "0196f2a4-7c1e-7000-8000-000000000001";
+
   it("defaults the page size and coerces it from a query string", () => {
-    expect(QueueInput.parse({ stage: "PENDING" })).toEqual({ stage: "PENDING", limit: 50 });
-    expect(QueueInput.parse({ stage: "ON_HOLD", limit: "20" })).toMatchObject({ limit: 20 });
+    expect(QueueInput.parse({ stage: "PENDING", zoneId })).toEqual({
+      stage: "PENDING",
+      zoneId,
+      limit: 50,
+    });
+    expect(QueueInput.parse({ stage: "ON_HOLD", zoneId, limit: "20" })).toMatchObject({
+      limit: 20,
+    });
   });
 
   it("only takes queue stages and pages up to 100", () => {
-    expect(fieldsOf(QueueInput, { stage: "COMPLETED", limit: 101 })).toEqual({
+    expect(fieldsOf(QueueInput, { stage: "COMPLETED", zoneId, limit: 101 })).toEqual({
       stage: "errors.field.invalid",
       limit: "errors.field.tooBig",
+    });
+  });
+
+  it("needs the zone whose queue it is (SPEC-zones)", () => {
+    expect(fieldsOf(QueueInput, { stage: "PENDING" })).toEqual({
+      zoneId: "errors.field.invalid",
     });
   });
 });

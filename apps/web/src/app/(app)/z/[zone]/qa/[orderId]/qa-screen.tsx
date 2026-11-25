@@ -17,6 +17,7 @@ import { money } from "@/lib/money";
 import { client, orpc } from "@/lib/orpc";
 import { playScanSound, useScanner } from "@/lib/scanner";
 import { randomUUID } from "@/lib/uuid";
+import { useZonePath } from "@/lib/zones";
 import { ScanBanner, type ScanOutcome } from "../../pick/[orderId]/pick-screen";
 import { hasLiveLabel } from "./live-label";
 import { ChecksBadge, PackageChecks, QaUnmet, trippedCard } from "./qa-checks";
@@ -155,6 +156,7 @@ function QaLayout({
   canWriteCustomer: boolean;
 }) {
   const t = useTranslations();
+  const inZone = useZonePath();
   const errorMessage = useErrorMessage();
   const queryClient = useQueryClient();
   const { order } = view;
@@ -373,7 +375,11 @@ function QaLayout({
           className="fixed inset-x-0 bottom-0 z-10 flex justify-end border-t border-base-300 bg-base-100 p-4"
         >
           {purchasing ? (
-            <Link href="/queue/qa" className="btn btn-primary" data-testid="qa-next-order">
+            <Link
+              href={inZone("/queue/qa")}
+              className="btn btn-primary"
+              data-testid="qa-next-order"
+            >
               {t("qa.nextOrder")}
             </Link>
           ) : (

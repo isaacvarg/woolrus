@@ -4,6 +4,7 @@ import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { chooseTile } from "./support/stations";
 import { findUserRow } from "./support/users";
+import { inZone } from "./support/zones";
 
 // SPEC-identity amendment 1, success criterion 20: a station-only user, added by an admin with a
 // generated PIN, unlocks a station the admin just registered and picks as themselves there.
@@ -85,7 +86,7 @@ test("tablet: an admin adds a station user who unlocks with the generated PIN an
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Begin Picking" })
     .click();
-  await expect(page).toHaveURL(`/pick/${order.id}`);
+  await expect(page).toHaveURL(inZone(`/pick/${order.id}`));
   const picked = page.waitForResponse(/\/rpc\/picking\/pickLine/);
   await page
     .getByTestId("pick-card")

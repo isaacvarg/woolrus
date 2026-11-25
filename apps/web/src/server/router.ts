@@ -170,6 +170,7 @@ import {
   setResponsible,
   setSecret,
   setServiceEnabled,
+  setUserZones,
   setVerified,
   setWeight,
   shipOrders,
@@ -333,7 +334,9 @@ export const router = implementer.router({
   },
   orders: {
     queue: api.orders.queue.handler(({ input, context }) => listQueue(db, context.actor, input)),
-    counts: api.orders.counts.handler(({ context }) => queueCounts(db, context.actor)),
+    counts: api.orders.counts.handler(({ input, context }) =>
+      queueCounts(db, context.actor, input),
+    ),
     dailyActivity: api.orders.dailyActivity.handler(({ input, context }) =>
       dailyOrderActivity(db, context.actor, input),
     ),
@@ -501,8 +504,8 @@ export const router = implementer.router({
     create: api.pickBatches.create.handler(({ input, context }) =>
       createBatch(db, context.actor, input),
     ),
-    suggestions: api.pickBatches.suggestions.handler(({ context }) =>
-      getBatchSuggestions(db, context.actor),
+    suggestions: api.pickBatches.suggestions.handler(({ input, context }) =>
+      getBatchSuggestions(db, context.actor, input),
     ),
     get: api.pickBatches.get.handler(({ input, context }) => getBatch(db, context.actor, input)),
     scan: api.pickBatches.scan.handler(({ input, context }) => scanBatch(db, context.actor, input)),
@@ -593,6 +596,9 @@ export const router = implementer.router({
     ),
     addEmail: api.users.addEmail.handler(({ input, context }) =>
       addUserEmail(db, context.actor, input, { appUrl: env().BETTER_AUTH_URL }),
+    ),
+    setZones: api.users.setZones.handler(({ input, context }) =>
+      setUserZones(db, context.actor, input),
     ),
     updateRoles: api.users.updateRoles.handler(({ input, context }) =>
       updateUserRoles(db, context.actor, input),

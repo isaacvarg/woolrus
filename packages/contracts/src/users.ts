@@ -17,6 +17,8 @@ export const UserSummary = z.object({
   pinLockedUntil: z.date().nullable(),
   /** Latest personal-session use or station unlock. */
   lastActiveAt: z.date().nullable(),
+  /** The zones they work in (SPEC-zones "Zone access"). Admins work in every zone whatever this says. */
+  zoneIds: z.array(Id),
 });
 export type UserSummary = z.infer<typeof UserSummary>;
 
@@ -28,6 +30,12 @@ export const UpdateUserRolesInput = z.object({
     .transform((roles) => [...new Set(roles)]),
 });
 export type UpdateUserRolesInput = z.infer<typeof UpdateUserRolesInput>;
+
+export const SetUserZonesInput = z.object({
+  id: Id,
+  zoneIds: z.array(Id).max(50),
+});
+export type SetUserZonesInput = z.infer<typeof SetUserZonesInput>;
 
 /** All the same digit (000000) or a straight run up or down (123456, 654321). */
 function isWeakPin(pin: string): boolean {
@@ -143,6 +151,16 @@ export const users = {
       summary: "Replace a user's roles",
     })
     .input(UpdateUserRolesInput)
+    .output(UserSummary),
+
+  setZones: base
+    .route({
+      method: "PUT",
+      path: "/users/{id}/zones",
+      tags: ["Users"],
+      summary: "Replace the zones a user works in",
+    })
+    .input(SetUserZonesInput)
     .output(UserSummary),
 
   deactivate: base

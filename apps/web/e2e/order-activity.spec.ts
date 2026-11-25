@@ -4,6 +4,7 @@ import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { ensureShipFrom, packAndFinish } from "./support/rates";
 import { withSettingsLock } from "./support/settings-lock";
+import { inZone } from "./support/zones";
 
 // SPEC-order-activity criterion 8: one order walked through pick (with a wrong scan), pack and QA;
 // its History shows the stage summary and the miss under Problems, and a role with `people` off
@@ -45,7 +46,7 @@ test("an order's History shows its stages, its wrong scan, and hides people from
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Begin Picking" })
     .click();
-  await expect(page).toHaveURL(`/pick/${order.id}`);
+  await expect(page).toHaveURL(inZone(`/pick/${order.id}`));
   // The scanner listens once the pick screen has rendered; a scan before that is lost.
   await expect(page.getByRole("heading", { name: `Pick #${order.number}` })).toBeVisible();
   await scanCode(page, "NOT-A-CODE-OA");
@@ -53,7 +54,7 @@ test("an order's History shows its stages, its wrong scan, and hides people from
   await scanCode(page, "E2E-SKU");
   await expect(page.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked");
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page).toHaveURL("/queue/pending");
+  await expect(page).toHaveURL(inZone("/queue/pending"));
 
   // Pack, then verify in QA.
   await packAndFinish(page, order, customerName);
@@ -65,7 +66,7 @@ test("an order's History shows its stages, its wrong scan, and hides people from
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Start QA" })
     .click();
-  await expect(page).toHaveURL(`/qa/${order.id}`, { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone(`/qa/${order.id}`), { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: `QA #${order.number}` })).toBeVisible();
   await page.getByTestId("qa-row").click();
   await expect(page.getByTestId("qa-package-count")).toHaveText("1 of 1 verified");

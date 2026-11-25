@@ -1811,7 +1811,11 @@
     "stationOnlyHelp": "Para alguien sin correo: desbloquea estaciones con un PIN o una credencial, y no puede iniciar sesión personalmente ni ser administrador.",
     "stationUserAdded": "{name} ya puede desbloquear cualquier estación con su PIN.",
     "duplicateNameWarning": "Ya hay un usuario activo llamado {name}. Añade este solo si es otra persona.",
-    "add": "Añadir"
+    "add": "Añadir",
+    "editZones": "Editar zonas",
+    "editZonesTitle": "Zonas de {name}",
+    "zones": "Zonas",
+    "adminAllZones": "Los administradores trabajan en todas las zonas, marque lo que marque aquí. Las marcas se aplican si dejan de ser administradores."
   },
   "invitations": {
     "tab": "Invitaciones",
@@ -2782,6 +2786,13 @@
     "archive": "Archivar",
     "archiveZone": "Archivar {name}",
     "archiveBody": "Una zona archivada conserva el historial de sus pedidos pero no puede recibir pedidos nuevos. Las zonas nunca se eliminan.",
-    "archivedToast": "Zona {name} archivada."
+    "archivedToast": "Zona {name} archivada.",
+    "switcher": {
+      "label": "Zona",
+      "filter": "Zona de los recuentos de las colas"
+    },
+    "access": {
+      "none": "Todavía no trabajas en ninguna zona. Pide a un administrador que te asigne una."
+    }
   }
 }

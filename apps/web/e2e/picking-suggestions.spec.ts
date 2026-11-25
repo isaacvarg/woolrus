@@ -3,6 +3,7 @@ import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { withSettingsLock } from "./support/settings-lock";
+import { inZone } from "./support/zones";
 
 // Suggested batches on the Pending queue (SPEC-picking A1, criterion 22; ticket #191).
 //
@@ -96,7 +97,7 @@ test("an order someone else took first is refused by name, and the cards refresh
     const alert = page.getByRole("alert").filter({ hasText: "couldn't" });
     await expect(alert).toContainText(`#${taken.number}`);
     await expect(alert).toContainText("E2E PICKER+PACKER");
-    await expect(page).toHaveURL("/queue/pending");
+    await expect(page).toHaveURL(inZone("/queue/pending"));
     await expect(card).toContainText(`#${third.number}`);
     await expect(card).not.toContainText(`#${taken.number}`);
   } finally {

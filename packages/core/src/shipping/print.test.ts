@@ -2,7 +2,7 @@ import { CreateLabelPrintInput } from "@woolrus/contracts";
 import type { Db } from "@woolrus/db";
 import { PDFDocument } from "pdf-lib";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createActor, resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import { AppError } from "../errors";
@@ -185,7 +185,9 @@ describe("Ready queue print columns", () => {
     const shipper = await createActor(db, ["SHIPPER"]);
     const a = await orderWithLabels("READY", [101, 102]);
     const row = async () =>
-      (await listQueue(db, shipper, { stage: "READY" })).rows.find((r) => r.id === a.order.id);
+      (
+        await listQueue(db, shipper, { zoneId: await standardZoneId(db), stage: "READY" })
+      ).rows.find((r) => r.id === a.order.id);
 
     expect(await row()).toMatchObject({
       packageCount: 2,

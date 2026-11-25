@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { inZone } from "./support/zones";
 
 const db = createDb();
 
@@ -349,7 +350,7 @@ test("a picker reports an issue from the pick screen and the queue row shows the
   const row = page.getByRole("row", { name: new RegExp(order.number) });
   await expect(row.getByTestId("queue-issue-badge")).toHaveCount(0);
   await row.getByRole("button", { name: "Begin Picking" }).click();
-  await expect(page).toHaveURL(`/pick/${order.id}`);
+  await expect(page).toHaveURL(inZone(`/pick/${order.id}`));
 
   const card = page.getByTestId("pick-card").first();
   await card.getByRole("button", { name: "More for E2E item" }).click();

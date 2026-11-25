@@ -1,6 +1,6 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createActor, resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { verifiedQaOrder } from "../../test/qa-fixtures";
 import { listQueue } from "../workflow/queries";
 import { completeQaWithLabels } from "./complete";
@@ -144,7 +144,7 @@ describe("reconcileLabels", () => {
 describe("QA queue labelState", () => {
   const stateOf = async (orderId: string) => {
     const actor = await createActor(db, ["QA"]);
-    const page = await listQueue(db, actor, { stage: "QA" });
+    const page = await listQueue(db, actor, { zoneId: await standardZoneId(db), stage: "QA" });
     return page.rows.find((r) => r.id === orderId)?.labelState;
   };
 

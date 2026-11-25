@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { createFakeShippingProvider, runRatesFetchJob } from "@woolrus/core";
 import { createDb, Prisma } from "@woolrus/db";
 import { signInAs } from "./auth";
+import { inZone } from "./zones";
 
 const db = createDb();
 
@@ -59,7 +60,7 @@ export async function packAndFinish(
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Start packing" })
     .click();
-  await expect(page).toHaveURL(`/pack/${order.id}`, { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone(`/pack/${order.id}`), { timeout: 20_000 });
   await page.getByRole("button", { name: "Add package" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose a box" });
   await dialog.getByLabel("Length").fill("5");
@@ -71,7 +72,7 @@ export async function packAndFinish(
   await pkg.getByLabel("oz", { exact: true }).fill("9");
   await pkg.getByRole("button", { name: "Save weight" }).click();
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page).toHaveURL("/queue/packing", { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone("/queue/packing"), { timeout: 20_000 });
 }
 
 export function rateRows(page: Page) {

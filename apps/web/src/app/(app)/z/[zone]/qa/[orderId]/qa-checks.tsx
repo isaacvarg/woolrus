@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
-import type { Unmet } from "../../orders/[id]/order-actions";
+import type { Unmet } from "../../../../orders/[id]/order-actions";
 import { TripMessage } from "../../pack/[orderId]/trips";
 
 // QA's side of the packing checks (SPEC-packing A1 "QA side"): the trips saved when the order left

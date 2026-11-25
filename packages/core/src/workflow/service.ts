@@ -2,7 +2,7 @@ import type { PackApprovalInput } from "@woolrus/contracts";
 import type { Db, DbTx, Order, WorkflowStatus } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { requestRateFetch } from "../carriers/rates";
-import { AppError } from "../errors";
+import { AppError, forbidden } from "../errors";
 import {
   assertApprovalCovers,
   recordPackApproval,
@@ -11,6 +11,7 @@ import {
 } from "../packing/approval";
 import { clearTrips, saveTrips } from "../packing/trips";
 import { type Actor, assertCan } from "../permissions";
+import { hasZoneAccess } from "../zones/access";
 import { claimExpiryMinutes, holdsClaim, isClaimLive } from "./claims";
 import { isFreight, orderFlow } from "./flow";
 import { evaluateGate, type GateSnapshot, loadGateSnapshot } from "./gates";
@@ -68,6 +69,11 @@ export async function transition(
   const move = transitionFor(order.status, to, kind, flow);
   if (kind === "resume" && to !== order.heldFromStatus) {
     throw new AppError("CONFLICT", "errors.workflow.illegalTransition");
+  }
+
+  // Starting stage work in a zone (beginPicking) needs access to it (SPEC-zones "Zone access").
+  if (move.claim === "claims" && !(await hasZoneAccess(tx, actor, order.zoneId))) {
+    throw forbidden();
   }
 
   if (move.claim !== "none") {
