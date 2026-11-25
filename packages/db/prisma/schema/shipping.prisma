@@ -70,6 +70,8 @@ model Package {
   orderId              String      @map("order_id") @db.Uuid
   /// 1-based position within the order ("Package 2 of 3").
   number               Int
+  /// A pallet (freight zones only) has no box; its dimensions and weight are typed. Hand-written CHECK.
+  kind                 PackageKind @default(BOX)
   boxId                String?     @map("box_id") @db.Uuid
   weightOz             Decimal?    @map("weight_oz") @db.Decimal(10, 2)
   weightOverrideReason String?     @map("weight_override_reason")
@@ -106,6 +108,14 @@ model Package {
 
   @@unique([orderId, number])
   @@map("packages")
+}
+
+/// What a package is (SPEC-zones "Pallets"): a parcel box, or a freight pallet.
+enum PackageKind {
+  BOX
+  PALLET
+
+  @@map("package_kind")
 }
 
 /// A packing check (SPEC-packing A1 "Packing checks").

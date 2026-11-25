@@ -134,6 +134,7 @@ export * from "./workflow/actions";
 export * from "./workflow/activity";
 export * from "./workflow/claims";
 export * from "./workflow/detail";
+export * from "./workflow/flow";
 export * from "./workflow/gates";
 export * from "./workflow/live";
 export * from "./workflow/lock";

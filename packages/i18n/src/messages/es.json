@@ -771,7 +771,17 @@
     "whichLineIntro": "Este lote puede ir en más de una línea del paquete {number}. Elige una.",
     "whichLineOption": "{name} ({count} en este paquete)",
     "lotsOf": "Lotes de {name}",
-    "lotScanned": "Lote {lot} en {name} del paquete {number}."
+    "lotScanned": "Lote {lot} en {name} del paquete {number}.",
+    "addPallet": "Agregar tarima",
+    "addPalletTitle": "Agregar una tarima",
+    "palletHint": "Escribe el tamaño de la tarima en pulgadas y su peso en libras, tal como quedó armada.",
+    "palletWeight": "Peso (lb)",
+    "palletAdded": "Tarima {number} agregada.",
+    "pallet": "Tarima {number} de {total}",
+    "palletKind": "Tarima",
+    "changeSize": "Cambiar tamaño",
+    "changeSizeTitle": "Tarima {number}: tamaño",
+    "saveSize": "Guardar tamaño"
   },
   "qa": {
     "title": "Control de calidad #{number}",
@@ -887,7 +897,10 @@
     "lotReplaceIntro": "Escanea el lote correcto de {name}. Recibe {count, plural, one {# unidad} other {# unidades}} de este lote.",
     "lotReplaceField": "Lote nuevo",
     "lotReplaceHint": "Escanea el código QR de la etiqueta del lote o escribe su número de lote.",
-    "lotReplaceSave": "Reemplazar"
+    "lotReplaceSave": "Reemplazar",
+    "pallet": "Tarima {number} de {total}",
+    "palletKind": "Tarima",
+    "palletTile": "Tarima {number}, {verified} de {total} verificados"
   },
   "pick": {
     "title": "Surtir #{number}",
@@ -1453,7 +1466,8 @@
       "overweight": "Ese peso supera el límite de la caja de {maxOz} oz. Indica un motivo para conservarlo.",
       "tooManyPackages": "Un pedido puede tener como máximo {max} paquetes.",
       "notInPackage": "Ese paquete no tiene tantas unidades.",
-      "tripsChanged": "Los controles cambiaron mientras se aprobaba. Revísalos y vuelve a aprobar."
+      "tripsChanged": "Los controles cambiaron mientras se aprobaba. Revísalos y vuelve a aprobar.",
+      "kindNotAllowed": "Esta zona no empaca ese tipo de paquete. Las zonas de carga usan tarimas; las demás, cajas."
     },
     "voids": {
       "liveLabels": "Este pedido tiene una etiqueta de envío. Reempaquétalo primero y luego anula.",
@@ -1499,7 +1513,9 @@
         "packageOverweight": "El paquete {package} supera el límite de su caja de {maxOz} oz y necesita un motivo.",
         "packCheckBlocked": "Paquete {package}: el control {check, select, OVER_MAX {de peso máximo} UNDER_MIN {de peso mínimo} WEIGHT_OFF {de peso estimado} WEIGHT_STALE {de volver a pesar} NO_FIT {de tamaño} BOX_NOT_SCANNED {de caja escaneada} CUSTOM_DIMENSIONS {de tamaño personalizado} other {de empaque}} necesita la aprobación de QA o de un administrador.",
         "lotMissing": "{line} en el paquete {package} necesita un lote.",
-        "lotWrongItem": "{line} en el paquete {package} tiene el lote {lotNumber}, que pertenece a otro artículo. Reemplázalo o quítalo."
+        "lotWrongItem": "{line} en el paquete {package} tiene el lote {lotNumber}, que pertenece a otro artículo. Reemplázalo o quítalo.",
+        "packageNotPallet": "El paquete {package} es una caja. Los pedidos de carga solo se envían en tarimas.",
+        "palletNoDimensions": "La tarima {package} necesita su largo, ancho y alto."
       }
     },
     "sync": {
@@ -1551,7 +1567,8 @@
       "packageIncomplete": "El paquete necesita un peso y una caja o medidas antes de cotizarlo.",
       "notInQa": "Las tarifas solo se pueden actualizar mientras el pedido está en QA.",
       "liveLabel": "Un paquete ya tiene etiqueta. Anúlala antes de actualizar las tarifas.",
-      "noShipTo": "Este pedido aún no tiene dirección de envío. Obtén sus tarifas primero."
+      "noShipTo": "Este pedido aún no tiene dirección de envío. Obtén sus tarifas primero.",
+      "freightNoRates": "Los pedidos de carga no se cotizan aquí: se reservan con la transportista de carga."
     },
     "email": {
       "unauthorized": "Resend rechazó la clave API. Revísala en Configuración → Integraciones.",
