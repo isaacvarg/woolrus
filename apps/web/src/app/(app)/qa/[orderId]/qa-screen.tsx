@@ -161,6 +161,8 @@ function QaLayout({
   const viewKey = orpc.qa.screen.queryKey({ input: { orderId: order.id } });
   const writeKey = ["qaWrite", order.id];
   const purchasing = view.purchase.kind === "purchasing";
+  // Freight zones verify items only: no rates, no labels, nothing to buy (SPEC-zones).
+  const freight = view.shippingMode === "FREIGHT";
   const [reporting, setReporting] = useState<{ orderItemId?: string; packageId?: string } | null>(
     null,
   );
@@ -320,13 +322,17 @@ function QaLayout({
           {t("qa.orderCritical", { count: view.orderIssueIds.length })}
         </div>
       )}
-      <PurchaseBanner view={view} />
-      <div className="flex justify-end">
-        <RefreshRatesButton
-          orderId={order.id}
-          disabled={!mayVerify || view.packages.every((p) => hasLiveLabel(p))}
-        />
-      </div>
+      {!freight && (
+        <>
+          <PurchaseBanner view={view} />
+          <div className="flex justify-end">
+            <RefreshRatesButton
+              orderId={order.id}
+              disabled={!mayVerify || view.packages.every((p) => hasLiveLabel(p))}
+            />
+          </div>
+        </>
+      )}
       {mayVerify && <ScanBanner outcome={scanned} linkTo={[]} linking={false} onLink={() => {}} />}
 
       {canPurchase && order.status === "QA" && order.claim?.userId === userId && !purchasing && (
@@ -341,6 +347,8 @@ function QaLayout({
           <PackageCard
             key={focused.id}
             pkg={focused}
+            total={view.packages.length}
+            freight={freight}
             orderId={order.id}
             orderNumber={order.number}
             canSettle={canSettle}
@@ -461,6 +469,8 @@ const labelKeys = {
 
 function PackageCard({
   pkg,
+  total,
+  freight,
   orderId,
   orderNumber,
   canSettle,
@@ -472,6 +482,10 @@ function PackageCard({
   onReport,
 }: {
   pkg: QaPackage;
+  /** Live packages on the order, for "Pallet 2 of 3". */
+  total: number;
+  /** A freight zone's order: the rate and label sections are hidden. */
+  freight: boolean;
   orderId: string;
   orderNumber: string;
   canSettle: boolean;
@@ -487,10 +501,14 @@ function PackageCard({
   const format = useFormatter();
   const verified = pkg.rows.filter((r) => r.verifiedQuantity === r.quantity).length;
   const { label } = pkg;
+  const title =
+    pkg.kind === "PALLET"
+      ? t("qa.pallet", { number: pkg.number, total })
+      : t("qa.package", { number: pkg.number });
   return (
     <section
       onPointerDown={onFocus}
-      aria-label={t("qa.package", { number: pkg.number })}
+      aria-label={title}
       className={`space-y-3 rounded-box p-4 shadow-sm ${pkg.trips.length > 0 ? trippedCard : "bg-base-100"}`}
       data-testid="qa-package"
       data-package={pkg.number}
@@ -498,7 +516,7 @@ function PackageCard({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-xl font-bold">
-          {t("qa.package", { number: pkg.number })}
+          {title}
           {scanning && <span className="badge badge-primary ms-2">{t("qa.scanningHere")}</span>}
           <ChecksBadge pkg={pkg} />
         </h2>
@@ -508,7 +526,11 @@ function PackageCard({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm opacity-70">
-          {pkg.boxName ? t("qa.box", { name: pkg.boxName }) : t("qa.customBox")}
+          {pkg.kind === "PALLET"
+            ? t("qa.palletKind")
+            : pkg.boxName
+              ? t("qa.box", { name: pkg.boxName })
+              : t("qa.customBox")}
         </p>
         <PackageWeight weightOz={pkg.weightOz} />
       </div>
@@ -525,8 +547,8 @@ function PackageCard({
           />
         ))}
       </ul>
-      <RatesTable orderId={orderId} pkg={pkg} disabled={disabled} />
-      {label && (
+      {!freight && <RatesTable orderId={orderId} pkg={pkg} disabled={disabled} />}
+      {!freight && label && (
         <div className="rounded-box bg-base-200 p-3 text-sm" data-testid="qa-label">
           <div className="font-semibold">{t(labelKeys[label.status])}</div>
           {label.trackingNumber && <div>{t("qa.tracking", { number: label.trackingNumber })}</div>}
@@ -574,7 +596,7 @@ function PackageTiles({
             <Button
               onPress={() => onSelect(pkg.id)}
               aria-pressed={selected}
-              aria-label={t("qa.packageTile", {
+              aria-label={t(pkg.kind === "PALLET" ? "qa.palletTile" : "qa.packageTile", {
                 number: pkg.number,
                 verified,
                 total: pkg.rows.length,

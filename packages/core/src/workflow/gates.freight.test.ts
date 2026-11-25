@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import { evaluateGate, type GatePackage, type GateSnapshot } from "./gates";
+import type { GateKind } from "./machine";
+
+// SPEC-zones criterion 6: the freight gates, on snapshots built by hand.
+
+const pallet = (overrides: Partial<GatePackage> = {}): GatePackage => ({
+  id: "pkg-1",
+  number: 1,
+  kind: "PALLET",
+  hasBox: false,
+  hasDimensions: true,
+  weightOz: 12_800,
+  maxWeightOz: null,
+  hasOverrideReason: false,
+  trips: [],
+  items: [{ orderItemId: "line-1", quantity: 2, qaVerified: true, lotUnits: 0, wrongItemLots: [] }],
+  unacknowledgedTrips: 0,
+  boxConfirmRequired: false,
+  boxConfirmed: false,
+  selectedRates: 0,
+  activeLabels: 0,
+  liveLabels: 0,
+  ...overrides,
+});
+
+const snapshot = (overrides: Partial<GateSnapshot> = {}): GateSnapshot => ({
+  status: "PACKING",
+  lines: [
+    {
+      id: "line-1",
+      name: "Drum",
+      quantity: 2,
+      voidedQuantity: 0,
+      physical: true,
+      pickStatus: "PICKED",
+      pickedQuantity: 2,
+      needsLot: false,
+    },
+  ],
+  packages: [pallet()],
+  openCriticalIssues: 0,
+  overMaxMode: "WARN",
+  shippingMode: "FREIGHT",
+  ...overrides,
+});
+
+const keys = (kind: GateKind, snap: GateSnapshot) =>
+  evaluateGate(kind, snap).map((u) => u.messageKey.replace("errors.workflow.gate.", ""));
+
+describe("palletsPacked gate", () => {
+  it("passes with every unit on complete pallets and no hook", () => {
+    expect(evaluateGate("palletsPacked", snapshot())).toEqual([]);
+  });
+
+  it("fails with a box", () => {
+    const snap = snapshot({ packages: [pallet({ kind: "BOX", hasBox: true })] });
+    expect(evaluateGate("palletsPacked", snap)).toEqual([
+      { messageKey: "errors.workflow.gate.packageNotPallet", params: { package: 1 } },
+    ]);
+  });
+
+  it("treats a package of no stated kind as a box", () => {
+    const { kind: _kind, ...untyped } = pallet();
+    expect(keys("palletsPacked", snapshot({ packages: [untyped] }))).toEqual(["packageNotPallet"]);
+  });
+
+  it("fails with a pallet missing a dimension", () => {
+    const snap = snapshot({ packages: [pallet({ hasDimensions: false })] });
+    expect(keys("palletsPacked", snap)).toEqual(["packageNoBox", "palletNoDimensions"]);
+  });
+
+  it("fails with a pallet missing its weight", () => {
+    expect(keys("palletsPacked", snapshot({ packages: [pallet({ weightOz: null })] }))).toEqual([
+      "packageNoWeight",
+    ]);
+  });
+
+  it("fails with an unassigned unit", () => {
+    const items = [
+      { orderItemId: "line-1", quantity: 1, qaVerified: false, lotUnits: 0, wrongItemLots: [] },
+    ];
+    expect(keys("palletsPacked", snapshot({ packages: [pallet({ items })] }))).toEqual([
+      "lineUnderPacked",
+    ]);
+  });
+
+  it("adds what the pallets packed hook reported", () => {
+    const placards = { messageKey: "errors.workflow.gate.palletNoDimensions" as const, params: {} };
+    expect(evaluateGate("palletsPacked", snapshot({ palletHookUnmet: [placards] }))).toEqual([
+      placards,
+    ]);
+  });
+});
+
+describe("verifiedNoLabels gate", () => {
+  it("passes without rates or labels once every item is verified", () => {
+    expect(evaluateGate("verifiedNoLabels", snapshot({ status: "QA" }))).toEqual([]);
+    // The carrier gate wants a rate and a label on the same snapshot.
+    expect(keys("verified", snapshot({ status: "QA" }))).toEqual([
+      "packageNoRate",
+      "packageNoLabel",
+    ]);
+  });
+
+  it("fails with an unverified item or an open Critical issue", () => {
+    const items = [
+      { orderItemId: "line-1", quantity: 2, qaVerified: false, lotUnits: 0, wrongItemLots: [] },
+    ];
+    const snap = snapshot({ status: "QA", packages: [pallet({ items })], openCriticalIssues: 1 });
+    expect(keys("verifiedNoLabels", snap)).toEqual(["packageNotVerified", "criticalIssueOpen"]);
+  });
+});
