@@ -1531,6 +1531,8 @@
         "criticalIssueOpen": "Resolve the {count} open critical issue(s) before the order can leave QA.",
         "notReady": "The order isn't Ready.",
         "noPackages": "The order has no packages.",
+        "freightNotBooked": "Book the freight with a carrier, cost and BOL first.",
+        "freightRequoteNeeded": "The pallets changed after booking. Book it again first.",
         "packageOverweight": "Package {package} is over its box's limit of {maxOz} oz and needs a reason.",
         "packCheckBlocked": "Package {package}: the {check, select, OVER_MAX {over max} UNDER_MIN {under min} WEIGHT_OFF {off the estimate} WEIGHT_STALE {re-weigh} NO_FIT {doesn't fit} BOX_NOT_SCANNED {box not scanned} CUSTOM_DIMENSIONS {custom size} other {packing}} check needs a QA or Admin approval.",
         "lotMissing": "{line} in package {package} needs a lot.",
@@ -3013,7 +3015,11 @@
     "cancel": "Cancel",
     "book": "Book",
     "saveBooking": "Save booking",
-    "booked": "Order {number} is booked."
+    "booked": "Order {number} is booked.",
+    "pickedUp": "Picked up",
+    "markPickedUp": "Mark picked up",
+    "pickedUpConfirm": "Did the carrier collect order {number}? WooCommerce is told right away: the order becomes Completed with the BOL as its tracking.",
+    "pickedUpDone": "Order {number} is picked up and Completed."
   },
   "paperwork": {
     "title": "Pallet paperwork",

@@ -49,6 +49,7 @@ const flows: { name: string; flow: ZoneFlow; moves: Move[] }[] = [
       ["PACKING", "QA", "completePacking", "palletsPacked"],
       ["QA", "READY", "completeQa", "verifiedNoLabels"],
       // No ship: `freight` completes these orders with its own pickedUp move.
+      ["READY", "COMPLETED", "pickedUp", "freightBooked"],
       ...corrections,
     ],
   },
@@ -60,6 +61,7 @@ const flows: { name: string; flow: ZoneFlow; moves: Move[] }[] = [
       ["PICKING", "QA", "completePicking", "picked"],
       ["QA", "PACKING", "completeQa", "itemsVerified"],
       ["PACKING", "READY", "completePacking", "palletsPacked"],
+      ["READY", "COMPLETED", "pickedUp", "freightBooked"],
       ...corrections,
     ],
   },

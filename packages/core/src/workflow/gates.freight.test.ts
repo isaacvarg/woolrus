@@ -158,3 +158,38 @@ describe("itemsVerified gate (QA before packing)", () => {
     ]);
   });
 });
+
+describe('freightBooked gate (SPEC-freight "Picked up")', () => {
+  const booked = { status: "BOOKED" as const, requoteNeeded: false, complete: true };
+  const ready = (freightBooking: GateSnapshot["freightBooking"]) =>
+    snapshot({ status: "READY", freightBooking });
+
+  it("passes when the booking is BOOKED with carrier, cost and BOL", () => {
+    expect(evaluateGate("freightBooked", ready(booked))).toEqual([]);
+  });
+
+  it("fails while the order needs a quote, or has no booking", () => {
+    expect(keys("freightBooked", ready({ ...booked, status: "NEEDS_QUOTE" }))).toEqual([
+      "freightNotBooked",
+    ]);
+    expect(keys("freightBooked", ready(null))).toEqual(["freightNotBooked"]);
+    expect(keys("freightBooked", ready({ ...booked, complete: false }))).toEqual([
+      "freightNotBooked",
+    ]);
+  });
+
+  it("fails while a re-quote is needed", () => {
+    const requote = { status: "NEEDS_QUOTE" as const, requoteNeeded: true, complete: true };
+    expect(keys("freightBooked", ready(requote))).toEqual(["freightRequoteNeeded"]);
+    // A booked row still flagged is refused too: the flag alone blocks pickup.
+    expect(keys("freightBooked", ready({ ...booked, requoteNeeded: true }))).toEqual([
+      "freightRequoteNeeded",
+    ]);
+  });
+
+  it("fails an order that isn't Ready", () => {
+    expect(keys("freightBooked", snapshot({ status: "QA", freightBooking: booked }))).toEqual([
+      "notReady",
+    ]);
+  });
+});

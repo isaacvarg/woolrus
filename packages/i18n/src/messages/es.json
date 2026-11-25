@@ -1531,6 +1531,8 @@
         "criticalIssueOpen": "Resuelve los {count} problemas críticos abiertos antes de que el pedido salga de QA.",
         "notReady": "El pedido no está Listo.",
         "noPackages": "El pedido no tiene paquetes.",
+        "freightNotBooked": "Primero reserva el flete con transportista, costo y BOL.",
+        "freightRequoteNeeded": "Las tarimas cambiaron después de reservar. Reserva de nuevo primero.",
         "packageOverweight": "El paquete {package} supera el límite de su caja de {maxOz} oz y necesita un motivo.",
         "packCheckBlocked": "Paquete {package}: el control {check, select, OVER_MAX {de peso máximo} UNDER_MIN {de peso mínimo} WEIGHT_OFF {de peso estimado} WEIGHT_STALE {de volver a pesar} NO_FIT {de tamaño} BOX_NOT_SCANNED {de caja escaneada} CUSTOM_DIMENSIONS {de tamaño personalizado} other {de empaque}} necesita la aprobación de QA o de un administrador.",
         "lotMissing": "{line} en el paquete {package} necesita un lote.",
@@ -3013,7 +3015,11 @@
     "cancel": "Cancelar",
     "book": "Reservar",
     "saveBooking": "Guardar reserva",
-    "booked": "El pedido {number} está reservado."
+    "booked": "El pedido {number} está reservado.",
+    "pickedUp": "Recogido",
+    "markPickedUp": "Marcar como recogido",
+    "pickedUpConfirm": "¿El transportista recogió el pedido {number}? WooCommerce se entera de inmediato: el pedido pasa a Completado con el BOL como rastreo.",
+    "pickedUpDone": "El pedido {number} fue recogido y está Completado."
   },
   "paperwork": {
     "title": "Documentos de tarimas",

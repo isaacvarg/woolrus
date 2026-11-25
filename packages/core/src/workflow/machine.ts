@@ -36,6 +36,7 @@ export const transitionKinds = [
   "resume",
   "cancel",
   "forceStatus",
+  "pickedUp",
 ] as const;
 export type TransitionKind = (typeof transitionKinds)[number];
 
@@ -47,7 +48,8 @@ export type GateKind =
   | "noLiveLabels"
   | "palletsPacked"
   | "verifiedNoLabels"
-  | "itemsVerified";
+  | "itemsVerified"
+  | "freightBooked";
 
 /** What a zone decides about its orders' flow (SPEC-zones "Zone-aware workflow"). */
 export type ZoneFlow = { stageOrder: StageOrder; shippingMode: ShippingMode };
@@ -162,11 +164,25 @@ export const transitions: readonly Transition[] = [
 ];
 
 /**
+ * Freight's Ready → Completed (SPEC-freight "Picked up"): an Admin records that the carrier
+ * collected the pallets. No claim; the booking must be booked with no re-quote pending.
+ */
+const pickedUp: Transition = {
+  kind: "pickedUp",
+  from: ["READY"],
+  to: ["COMPLETED"],
+  permission: "freight.pickup",
+  claim: "none",
+  gate: "freightBooked",
+  reasonRequired: false,
+};
+
+/**
  * Freight (pick → pack → QA): packing builds pallets and fetches no rates, QA verifies items and
- * buys nothing, and nothing ships from Ready here: `freight` adds its own `pickedUp` move.
+ * buys nothing, and nothing ships from Ready here: the carrier's pickup completes the order.
  */
 const freightTransitions: readonly Transition[] = transitions.flatMap((t): Transition[] => {
-  if (t.kind === "ship") return [];
+  if (t.kind === "ship") return [pickedUp];
   if (t.kind === "completePacking") return [{ ...t, gate: "palletsPacked" }];
   if (t.kind === "completeQa") return [{ ...t, gate: "verifiedNoLabels" }];
   return [t];
@@ -204,7 +220,7 @@ export function stageTarget(flow: ZoneFlow, kind: StageCompletion): WorkflowStat
  * order. Every flow asks the same permission for a kind.
  */
 export function ruleFor(kind: TransitionKind): Transition {
-  const rule = transitions.find((t) => t.kind === kind);
+  const rule = [...transitions, pickedUp].find((t) => t.kind === kind);
   if (!rule) throw new Error(`No transition rule for ${kind}`);
   return rule;
 }

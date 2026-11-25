@@ -10,13 +10,23 @@ import { Button, NumberField, SelectField, TextAreaField, TextField } from "@/co
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage, useFieldErrors } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
+import { PickedUp } from "./picked-up";
 import { useFreightUnits } from "./units";
 
 /**
  * A board row opened: its pallets, **Print invoice**, and the booking form. Booking needs a
- * carrier, the cost and the BOL; a booked order can be edited until it is picked up.
+ * carrier, the cost and the BOL; a booked order can be edited until it is picked up. An Admin
+ * also gets **Picked up** once it is booked.
  */
-export function BookingDialog({ row, onClose }: { row: FreightBoardRow; onClose: () => void }) {
+export function BookingDialog({
+  row,
+  canPickUp = false,
+  onClose,
+}: {
+  row: FreightBoardRow;
+  canPickUp?: boolean;
+  onClose: () => void;
+}) {
   const t = useTranslations("freightBoard");
   const errorMessage = useErrorMessage();
   const fieldErrors = useFieldErrors();
@@ -173,6 +183,7 @@ export function BookingDialog({ row, onClose }: { row: FreightBoardRow; onClose:
               </Button>
             </div>
           </Form>
+          {canPickUp && booked && <PickedUp row={row} onDone={onClose} />}
         </div>
       )}
     </Dialog>

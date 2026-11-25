@@ -18,7 +18,7 @@ export default async function FreightBoardPage({ params }: PageProps<"/z/[zone]/
     <section className="mx-auto max-w-7xl space-y-6">
       <h1 className="text-3xl font-bold">{t("freightBoard.title")}</h1>
       {actor && can(actor, "freight.book") ? (
-        <FreightBoardScreen zoneId={zoneId} />
+        <FreightBoardScreen zoneId={zoneId} canPickUp={can(actor, "freight.pickup")} />
       ) : (
         <p role="alert" className="alert alert-error">
           {t("errors.forbidden")}
