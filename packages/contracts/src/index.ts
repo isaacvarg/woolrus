@@ -21,7 +21,7 @@ import { station, stations } from "./stations";
 import { sync } from "./sync";
 import { users } from "./users";
 import { voids } from "./voids";
-import { zones } from "./zones";
+import { zoneRules, zones } from "./zones";
 
 export * from "./approvals";
 export * from "./base";
@@ -45,6 +45,7 @@ export * from "./rate-lab-real-orders";
 export * from "./rate-lab-run";
 export * from "./rate-lab-trends";
 export * from "./reports";
+export * from "./rule-conditions";
 export * from "./settings";
 export * from "./shipping";
 export * from "./stations";
@@ -69,6 +70,7 @@ export const contract = {
   qa,
   pickBatches,
   priorityRules,
+  zoneRules,
   sync,
   users,
   invitations,

@@ -212,6 +212,14 @@ export async function archiveZone(db: Db, actor: Actor, { id }: { id: string }):
         params: { count: open },
       });
     }
+    // Rules can't target an archived zone (SPEC-zones "Placing orders"); rule saves lock this row
+    // FOR SHARE, so none can be added meanwhile.
+    const rules = await tx.zoneRule.count({ where: { zoneId: id } });
+    if (rules > 0) {
+      throw new AppError("CONFLICT", "errors.zones.hasRules", undefined, {
+        params: { count: rules },
+      });
+    }
     const archived = toZoneDto(
       await tx.zone.update({ where: { id }, data: { archivedAt: new Date() } }),
       0,

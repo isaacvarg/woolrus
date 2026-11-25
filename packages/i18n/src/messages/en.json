@@ -1712,7 +1712,8 @@
       "hasOpenOrders": "This zone has {count, plural, one {# open order} other {# open orders}}. Finish, cancel or move them first.",
       "defaultFixed": "The default zone can't be archived, and its stage order and shipping mode can't change.",
       "nameTaken": "Another zone already has this name.",
-      "archived": "This zone is archived."
+      "archived": "This zone is archived.",
+      "hasRules": "{count, plural, one {# zone rule targets} other {# zone rules target}} this zone. Delete or change {count, plural, one {it} other {them}} first."
     }
   },
   "emails": {
@@ -2794,5 +2795,70 @@
     "access": {
       "none": "You don't work in any zone yet. Ask an Admin to give you one."
     }
+  },
+  "zoneRules": {
+    "title": "Zone rules",
+    "intro": "Rules place new orders when they're imported. Enabled rules are tried from the top, the first whose conditions all match wins, and orders no rule matches go to the default zone. Changing rules never moves an order that already exists.",
+    "add": "Add rule",
+    "edit": "Edit",
+    "editRule": "Edit rule “{name}”",
+    "delete": "Delete",
+    "deleteRule": "Delete rule “{name}”",
+    "deleteBody": "Orders this rule placed stay in their zone.",
+    "position": "Order",
+    "rule": "Rule",
+    "zone": "Sends to",
+    "name": "Name",
+    "enabled": "Enabled",
+    "actions": "Actions",
+    "enableRule": "Enable “{name}”",
+    "moveUp": "Move “{name}” up",
+    "moveDown": "Move “{name}” down",
+    "empty": "No rules yet: every new order goes to the default zone.",
+    "conditions": "Conditions (all must match)",
+    "conditionN": "Condition {n}",
+    "addCondition": "Add condition",
+    "removeCondition": "Remove condition {n}",
+    "maxConditions": "A rule can have up to 5 conditions.",
+    "type": "Matches on",
+    "types": {
+      "lineItem": "Line item",
+      "shippingMethod": "Shipping method",
+      "itemQuantity": "Item quantity",
+      "orderWeight": "Order weight"
+    },
+    "match": "Match by",
+    "matchBy": {
+      "sku": "SKU",
+      "name": "Item name"
+    },
+    "contains": "Shipping method contains",
+    "containsHint": "Ignores upper and lower case, e.g. Freight.",
+    "minItems": "At least (units)",
+    "minItemsHint": "Units still on the order, on lines that are handled on the floor.",
+    "minLb": "At least (lb)",
+    "minLbHint": "From the product weights in the catalog. Items without a weight count as 0.",
+    "summary": {
+      "lineItem": "Has a line with {match, select, sku {SKU} other {name}} {value}",
+      "shippingMethod": "Shipping method contains “{contains}”",
+      "itemQuantity": "{min, plural, one {# unit} other {# units}} or more",
+      "orderWeight": "Weighs {minLb} lb or more"
+    },
+    "and": "and",
+    "created": "Rule “{name}” added. It places new orders from now on.",
+    "updated": "Rule “{name}” saved. It places new orders from now on.",
+    "deleted": "Rule “{name}” deleted.",
+    "enabledToast": "Rule “{name}” enabled.",
+    "disabledToast": "Rule “{name}” disabled.",
+    "test": "Test rules",
+    "testTitle": "Test rules on the latest orders",
+    "testIntro": "Where each of the 20 latest orders would go under the enabled rules, from its items now. Nothing is moved.",
+    "testOrder": "Order",
+    "testCurrent": "Now in",
+    "testWouldGo": "Would go to",
+    "testRule": "By rule",
+    "testNoMatch": "No match (default zone)",
+    "testEmpty": "No orders yet.",
+    "close": "Close"
   }
 }
