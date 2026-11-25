@@ -1,0 +1,491 @@
+[
+  {
+    "id": 18,
+    "parent_id": 0,
+    "status": "processing",
+    "currency": "USD",
+    "version": "11.3.0",
+    "prices_include_tax": false,
+    "date_created": "2026-11-25T16:58:21",
+    "date_modified": "2026-11-25T16:58:21",
+    "discount_total": "0.00",
+    "discount_tax": "0.00",
+    "shipping_total": "25.94",
+    "shipping_tax": "0.00",
+    "cart_tax": "0.00",
+    "total": "128.16",
+    "total_tax": "0.00",
+    "customer_id": 0,
+    "order_key": "wc_order_zaVCayZ87rJpq",
+    "billing": {
+      "first_name": "Dana",
+      "last_name": "Reyes",
+      "company": "Harbor Bath Supply",
+      "address_1": "100 Example Way",
+      "address_2": "",
+      "city": "San Clemente",
+      "state": "CA",
+      "postcode": "92672",
+      "country": "US",
+      "email": "dana@example.test",
+      "phone": "555-555-0142"
+    },
+    "shipping": {
+      "first_name": "Dana",
+      "last_name": "Reyes",
+      "company": "Harbor Bath Supply",
+      "address_1": "100 Example Way",
+      "address_2": "",
+      "city": "San Clemente",
+      "state": "CA",
+      "postcode": "92672",
+      "country": "US",
+      "phone": "555-555-0142"
+    },
+    "payment_method": "stripe",
+    "payment_method_title": "Visa ending in 2268",
+    "transaction_id": "",
+    "customer_ip_address": "",
+    "customer_user_agent": "",
+    "created_via": "rest-api",
+    "customer_note": "",
+    "date_completed": null,
+    "date_paid": "2026-11-25T16:58:21",
+    "cart_hash": "",
+    "number": "18",
+    "meta_data": [],
+    "line_items": [
+      {
+        "id": 7,
+        "name": "Vitamin C Serum 1oz",
+        "product_id": 11,
+        "variation_id": 0,
+        "quantity": 2,
+        "tax_class": "",
+        "subtotal": "110.00",
+        "subtotal_tax": "0.00",
+        "total": "110.00",
+        "total_tax": "0.00",
+        "taxes": [],
+        "meta_data": [
+          {
+            "id": 71,
+            "key": "_reduced_stock",
+            "value": "2",
+            "display_key": "_reduced_stock",
+            "display_value": "2"
+          }
+        ],
+        "sku": "SERUM-VC-1",
+        "global_unique_id": "",
+        "price": 55,
+        "image": {
+          "id": "",
+          "src": ""
+        },
+        "parent_name": null
+      }
+    ],
+    "tax_lines": [],
+    "shipping_lines": [
+      {
+        "id": 8,
+        "method_title": "UPS Ground",
+        "method_id": "flat_rate",
+        "instance_id": "",
+        "total": "25.94",
+        "total_tax": "0.00",
+        "taxes": [],
+        "tax_status": "taxable",
+        "meta_data": []
+      }
+    ],
+    "fee_lines": [
+      {
+        "id": 9,
+        "name": "Courtesy Shipping Discount",
+        "tax_class": "",
+        "tax_status": "none",
+        "amount": "",
+        "total": "-7.78",
+        "total_tax": "0.00",
+        "taxes": [],
+        "meta_data": []
+      }
+    ],
+    "coupon_lines": [],
+    "refunds": [],
+    "payment_url": "https://localhost:8090/checkout/order-pay/18/?pay_for_order=true&key=wc_order_zaVCayZ87rJpq",
+    "is_editable": false,
+    "needs_payment": false,
+    "needs_processing": true,
+    "date_created_gmt": "2026-11-25T16:58:21",
+    "date_modified_gmt": "2026-11-25T16:58:21",
+    "date_completed_gmt": null,
+    "date_paid_gmt": "2026-11-25T16:58:21",
+    "currency_symbol": "$",
+    "_links": {
+      "self": [
+        {
+          "href": "https://localhost:8090/wp-json/wc/v3/orders/18",
+          "targetHints": {
+            "allow": ["GET", "POST", "PUT", "PATCH", "DELETE"]
+          }
+        }
+      ],
+      "collection": [
+        {
+          "href": "https://localhost:8090/wp-json/wc/v3/orders"
+        }
+      ],
+      "email_templates": [
+        {
+          "embeddable": true,
+          "href": "https://localhost:8090/wp-json/wc/v3/orders/18/actions/email_templates"
+        }
+      ]
+    }
+  },
+  {
+    "id": 19,
+    "parent_id": 0,
+    "status": "processing",
+    "currency": "USD",
+    "version": "11.3.0",
+    "prices_include_tax": false,
+    "date_created": "2026-11-25T16:58:22",
+    "date_modified": "2026-11-25T16:58:22",
+    "discount_total": "0.00",
+    "discount_tax": "0.00",
+    "shipping_total": "0.00",
+    "shipping_tax": "0.00",
+    "cart_tax": "0.00",
+    "total": "99.00",
+    "total_tax": "0.00",
+    "customer_id": 0,
+    "order_key": "wc_order_0geZaZVLS1j7w",
+    "billing": {
+      "first_name": "Sam",
+      "last_name": "Ortiz",
+      "company": "",
+      "address_1": "9 Test Rd",
+      "address_2": "Suite 4",
+      "city": "Austin",
+      "state": "TX",
+      "postcode": "78701",
+      "country": "US",
+      "email": "sam@example.test",
+      "phone": "555-555-0177"
+    },
+    "shipping": {
+      "first_name": "Sam",
+      "last_name": "Ortiz",
+      "company": "Ortiz Spa",
+      "address_1": "200 Dock St",
+      "address_2": "",
+      "city": "Houston",
+      "state": "TX",
+      "postcode": "77002",
+      "country": "US",
+      "phone": ""
+    },
+    "payment_method": "cheque",
+    "payment_method_title": "Check payments",
+    "transaction_id": "",
+    "customer_ip_address": "",
+    "customer_user_agent": "",
+    "created_via": "rest-api",
+    "customer_note": "",
+    "date_completed": null,
+    "date_paid": "2026-11-25T16:58:22",
+    "cart_hash": "",
+    "number": "19",
+    "meta_data": [],
+    "line_items": [
+      {
+        "id": 10,
+        "name": "Lavender Bar Soap",
+        "product_id": 10,
+        "variation_id": 0,
+        "quantity": 3,
+        "tax_class": "",
+        "subtotal": "24.00",
+        "subtotal_tax": "0.00",
+        "total": "24.00",
+        "total_tax": "0.00",
+        "taxes": [],
+        "meta_data": [
+          {
+            "id": 92,
+            "key": "_reduced_stock",
+            "value": "3",
+            "display_key": "_reduced_stock",
+            "display_value": "3"
+          }
+        ],
+        "sku": "SOAP-LAV",
+        "global_unique_id": "",
+        "price": 8,
+        "image": {
+          "id": "",
+          "src": ""
+        },
+        "parent_name": null
+      }
+    ],
+    "tax_lines": [],
+    "shipping_lines": [
+      {
+        "id": 11,
+        "method_title": "LTL Freight",
+        "method_id": "flat_rate",
+        "instance_id": "",
+        "total": "0.00",
+        "total_tax": "0.00",
+        "taxes": [],
+        "tax_status": "taxable",
+        "meta_data": []
+      }
+    ],
+    "fee_lines": [
+      {
+        "id": 12,
+        "name": "Liftgate fee",
+        "tax_class": "",
+        "tax_status": "none",
+        "amount": "",
+        "total": "75.00",
+        "total_tax": "0.00",
+        "taxes": [],
+        "meta_data": []
+      }
+    ],
+    "coupon_lines": [],
+    "refunds": [],
+    "payment_url": "https://localhost:8090/checkout/order-pay/19/?pay_for_order=true&key=wc_order_0geZaZVLS1j7w",
+    "is_editable": false,
+    "needs_payment": false,
+    "needs_processing": true,
+    "date_created_gmt": "2026-11-25T16:58:22",
+    "date_modified_gmt": "2026-11-25T16:58:22",
+    "date_completed_gmt": null,
+    "date_paid_gmt": "2026-11-25T16:58:22",
+    "currency_symbol": "$",
+    "_links": {
+      "self": [
+        {
+          "href": "https://localhost:8090/wp-json/wc/v3/orders/19",
+          "targetHints": {
+            "allow": ["GET", "POST", "PUT", "PATCH", "DELETE"]
+          }
+        }
+      ],
+      "collection": [
+        {
+          "href": "https://localhost:8090/wp-json/wc/v3/orders"
+        }
+      ],
+      "email_templates": [
+        {
+          "embeddable": true,
+          "href": "https://localhost:8090/wp-json/wc/v3/orders/19/actions/email_templates"
+        }
+      ]
+    }
+  },
+  {
+    "id": 20,
+    "parent_id": 0,
+    "status": "processing",
+    "currency": "USD",
+    "version": "11.3.0",
+    "prices_include_tax": false,
+    "date_created": "2026-11-25T16:58:29",
+    "date_modified": "2026-11-25T16:58:29",
+    "discount_total": "0.00",
+    "discount_tax": "0.00",
+    "shipping_total": "9.50",
+    "shipping_tax": "0.00",
+    "cart_tax": "0.00",
+    "total": "109.50",
+    "total_tax": "0.00",
+    "customer_id": 0,
+    "order_key": "wc_order_8wSomyYRDC4S1",
+    "billing": {
+      "first_name": "Lee",
+      "last_name": "Park",
+      "company": "",
+      "address_1": "55 Sample Ave",
+      "address_2": "",
+      "city": "Portland",
+      "state": "OR",
+      "postcode": "97201",
+      "country": "US",
+      "email": "lee@example.test",
+      "phone": ""
+    },
+    "shipping": {
+      "first_name": "Lee",
+      "last_name": "Park",
+      "company": "",
+      "address_1": "55 Sample Ave",
+      "address_2": "",
+      "city": "Portland",
+      "state": "OR",
+      "postcode": "97201",
+      "country": "US",
+      "phone": ""
+    },
+    "payment_method": "stripe",
+    "payment_method_title": "Mastercard ending in 4444",
+    "transaction_id": "",
+    "customer_ip_address": "",
+    "customer_user_agent": "",
+    "created_via": "rest-api",
+    "customer_note": "",
+    "date_completed": null,
+    "date_paid": "2026-11-25T16:58:29",
+    "cart_hash": "",
+    "number": "20",
+    "meta_data": [],
+    "line_items": [
+      {
+        "id": 13,
+        "name": "Lavender Bar Soap",
+        "product_id": 10,
+        "variation_id": 0,
+        "quantity": 4,
+        "tax_class": "",
+        "subtotal": "32.00",
+        "subtotal_tax": "0.00",
+        "total": "32.00",
+        "total_tax": "0.00",
+        "taxes": [],
+        "meta_data": [
+          {
+            "id": 126,
+            "key": "_reduced_stock",
+            "value": "4",
+            "display_key": "_reduced_stock",
+            "display_value": "4"
+          }
+        ],
+        "sku": "SOAP-LAV",
+        "global_unique_id": "",
+        "price": 8,
+        "image": {
+          "id": "",
+          "src": ""
+        },
+        "parent_name": null
+      },
+      {
+        "id": 14,
+        "name": "Vitamin C Serum 1oz",
+        "product_id": 11,
+        "variation_id": 0,
+        "quantity": 1,
+        "tax_class": "",
+        "subtotal": "24.00",
+        "subtotal_tax": "0.00",
+        "total": "24.00",
+        "total_tax": "0.00",
+        "taxes": [],
+        "meta_data": [
+          {
+            "id": 127,
+            "key": "_reduced_stock",
+            "value": "1",
+            "display_key": "_reduced_stock",
+            "display_value": "1"
+          }
+        ],
+        "sku": "SERUM-VC-1",
+        "global_unique_id": "",
+        "price": 24,
+        "image": {
+          "id": "",
+          "src": ""
+        },
+        "parent_name": null
+      },
+      {
+        "id": 15,
+        "name": "Body Lotion - 16oz",
+        "product_id": 12,
+        "variation_id": 14,
+        "quantity": 2,
+        "tax_class": "",
+        "subtotal": "44.00",
+        "subtotal_tax": "0.00",
+        "total": "44.00",
+        "total_tax": "0.00",
+        "taxes": [],
+        "meta_data": [
+          {
+            "id": 120,
+            "key": "size",
+            "value": "16oz",
+            "display_key": "Size",
+            "display_value": "16oz"
+          }
+        ],
+        "sku": "LOTION-16",
+        "global_unique_id": "",
+        "price": 22,
+        "image": {
+          "id": 0,
+          "src": ""
+        },
+        "parent_name": "Body Lotion"
+      }
+    ],
+    "tax_lines": [],
+    "shipping_lines": [
+      {
+        "id": 16,
+        "method_title": "USPS Ground Advantage",
+        "method_id": "flat_rate",
+        "instance_id": "",
+        "total": "9.50",
+        "total_tax": "0.00",
+        "taxes": [],
+        "tax_status": "taxable",
+        "meta_data": []
+      }
+    ],
+    "fee_lines": [],
+    "coupon_lines": [],
+    "refunds": [],
+    "payment_url": "https://localhost:8090/checkout/order-pay/20/?pay_for_order=true&key=wc_order_8wSomyYRDC4S1",
+    "is_editable": false,
+    "needs_payment": false,
+    "needs_processing": true,
+    "date_created_gmt": "2026-11-25T16:58:29",
+    "date_modified_gmt": "2026-11-25T16:58:29",
+    "date_completed_gmt": null,
+    "date_paid_gmt": "2026-11-25T16:58:29",
+    "currency_symbol": "$",
+    "_links": {
+      "self": [
+        {
+          "href": "https://localhost:8090/wp-json/wc/v3/orders/20",
+          "targetHints": {
+            "allow": ["GET", "POST", "PUT", "PATCH", "DELETE"]
+          }
+        }
+      ],
+      "collection": [
+        {
+          "href": "https://localhost:8090/wp-json/wc/v3/orders"
+        }
+      ],
+      "email_templates": [
+        {
+          "embeddable": true,
+          "href": "https://localhost:8090/wp-json/wc/v3/orders/20/actions/email_templates"
+        }
+      ]
+    }
+  }
+]
