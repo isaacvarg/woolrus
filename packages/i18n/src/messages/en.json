@@ -47,7 +47,8 @@
     "configs": "Configs",
     "reports": "Reports",
     "zones": "Zones",
-    "freightSettings": "Freight"
+    "freightSettings": "Freight",
+    "freightBoard": "Freight board"
   },
   "navFooter": {
     "preferences": "Preferences",
@@ -1737,7 +1738,10 @@
       "unknownPlaceholder": "{placeholder} isn't a placeholder. Use one from the list.",
       "carrierNameTaken": "Another carrier already has this name.",
       "carrierArchived": "This carrier is archived.",
-      "trackingUrlInvalid": "Enter an http or https web address."
+      "trackingUrlInvalid": "Enter an http or https web address.",
+      "bookingStale": "Someone changed this booking. Reload it and try again.",
+      "bookingClosed": "This booking is closed: the order was picked up or cancelled.",
+      "notReady": "This order isn't ready yet. Book it once packing is done."
     }
   },
   "emails": {
@@ -2957,5 +2961,55 @@
     "total": "Total",
     "customerRemoved": "Customer details removed",
     "notKnown": "—"
+  },
+  "freightBoard": {
+    "title": "Freight board",
+    "loading": "Loading…",
+    "empty": "No packed freight orders are waiting.",
+    "recentlyPickedUp": "Recently picked up ({count})",
+    "recentlyPickedUpTable": "Recently picked up",
+    "noneRecently": "Nothing was picked up in the last 7 days.",
+    "order": "Order",
+    "customer": "Customer",
+    "shipTo": "Ship to",
+    "pallets": "Pallets",
+    "totalWeight": "Total weight",
+    "statusLabel": "Status",
+    "carrier": "Carrier",
+    "cost": "Cost",
+    "bol": "BOL number",
+    "pickupDate": "Pickup date",
+    "note": "Customer note",
+    "open": "Open order {number}",
+    "palletCount": "{count, plural, one {# pallet} other {# pallets}}",
+    "palletLine": "Pallet {number}: {dims}, {weight}",
+    "pounds": "{weight} lb",
+    "dimensions": "{length} × {width} × {height} in",
+    "status": {
+      "REQUOTE": "Re-quote needed",
+      "NEEDS_QUOTE": "Needs quote",
+      "BOOKED": "Booked",
+      "PICKED_UP": "Picked up",
+      "CANCELLED": "Cancelled"
+    },
+    "noteStatus": {
+      "DRAFT": "Draft",
+      "SENT": "Sent",
+      "NONE": "None"
+    },
+    "needsQuoteBadge": "Orders that need a quote",
+    "dialogTitle": "Freight for order {number}",
+    "printInvoice": "Print invoice",
+    "chooseCarrier": "Choose a carrier",
+    "archivedCarrier": "{name} (archived)",
+    "costLabel": "Cost ({currency})",
+    "pickupDateOptional": "Pickup date (optional)",
+    "quoteRef": "Quote reference (optional)",
+    "schedulerNotes": "Notes (optional)",
+    "schedulerNotesHint": "For the warehouse only. The customer never sees them.",
+    "cancel": "Cancel",
+    "book": "Book",
+    "saveBooking": "Save booking",
+    "booked": "Order {number} is booked."
   }
 }

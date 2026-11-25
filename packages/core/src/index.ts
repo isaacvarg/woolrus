@@ -38,6 +38,8 @@ export * from "./exceptions/queries";
 export * from "./exceptions/stage";
 export * from "./exceptions/voids";
 export * from "./exceptions/voids-queries";
+export * from "./freight/board";
+export * from "./freight/booking";
 export * from "./freight/carriers";
 export * from "./freight/invoice";
 export * from "./idempotency";

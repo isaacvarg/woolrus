@@ -3,6 +3,7 @@ import type { Db, DbTx, Order, WorkflowStatus } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { requestRateFetch } from "../carriers/rates";
 import { AppError, forbidden } from "../errors";
+import { followFreightOrder } from "../freight/booking";
 import {
   assertApprovalCovers,
   recordPackApproval,
@@ -170,6 +171,8 @@ export async function transition(
       data: { qaVerifiedQuantity: 0, qaVerifiedAt: null, qaVerifiedById: null },
     });
   }
+  // A freight order gets its booking on reaching Ready, and loses it with a cancel (SPEC-freight).
+  if (isFreight(flow)) await followFreightOrder(tx, actor, updated, to);
   await notifyOrderChanged(tx, { id: orderId, status: to });
 
   // FR-PACK-07: rates for every package, on this transaction so a rolled-back move asks for none.
