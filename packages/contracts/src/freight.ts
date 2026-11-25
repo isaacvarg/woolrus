@@ -245,6 +245,13 @@ export const BookFreightInput = z.object({
 });
 export type BookFreightInput = z.infer<typeof BookFreightInput>;
 
+export const MarkFreightPickedUpInput = z.object({
+  orderId: Id,
+  /** The booking's version as the board saw it. */
+  expectedVersion: z.number().int().positive(),
+});
+export type MarkFreightPickedUpInput = z.infer<typeof MarkFreightPickedUpInput>;
+
 const ZoneInput = z.object({ zoneId: Id });
 
 // Reading the board and booking need freight.book and access to the order's zone.
@@ -272,5 +279,16 @@ export const freight = {
       summary: "Book freight for an order, or edit its booking",
     })
     .input(BookFreightInput)
+    .output(FreightBooking),
+
+  // freight.pickup (Admin) and the order's zone.
+  markPickedUp: base
+    .route({
+      method: "POST",
+      path: "/freight/bookings/{orderId}/picked-up",
+      tags,
+      summary: "Mark a booked freight order picked up: it completes and Woo is told",
+    })
+    .input(MarkFreightPickedUpInput)
     .output(FreightBooking),
 };

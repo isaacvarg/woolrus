@@ -13,7 +13,14 @@ import { BookingDialog } from "./booking-dialog";
 import { useFreightUnits } from "./units";
 
 /** The board's rows and, collapsed, the last week's pickups. Live: it follows order events. */
-export function FreightBoardScreen({ zoneId }: { zoneId: string }) {
+export function FreightBoardScreen({
+  zoneId,
+  canPickUp = false,
+}: {
+  zoneId: string;
+  /** `freight.pickup`: the dialog offers **Picked up** on a booked order. */
+  canPickUp?: boolean;
+}) {
   const t = useTranslations("freightBoard");
   const errorMessage = useErrorMessage();
   const board = useQuery(orpc.freight.board.queryOptions({ input: { zoneId } }));
@@ -47,7 +54,7 @@ export function FreightBoardScreen({ zoneId }: { zoneId: string }) {
           )}
         </div>
       </details>
-      {open && <BookingDialog row={open} onClose={() => setOpenId(null)} />}
+      {open && <BookingDialog row={open} canPickUp={canPickUp} onClose={() => setOpenId(null)} />}
     </>
   );
 }

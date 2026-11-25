@@ -115,6 +115,7 @@ import {
   markLabelNotBought,
   markOutOfStock,
   markPaperworkPrinted,
+  markPickedUp,
   myPicks,
   orderCustoms,
   orderMutations,
@@ -625,6 +626,9 @@ export const router = implementer.router({
       freightCounts(db, context.actor, input),
     ),
     book: api.freight.book.handler(({ input, context }) => bookFreight(db, context.actor, input)),
+    markPickedUp: api.freight.markPickedUp.handler(({ input, context }) =>
+      markPickedUp(db, context.actor, input),
+    ),
   },
   freightCarriers: {
     list: api.freightCarriers.list.handler(({ input, context }) =>

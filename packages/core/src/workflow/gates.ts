@@ -1,6 +1,7 @@
 import type { PackCheckMode, Trip } from "@woolrus/contracts";
 import type {
   DbTx,
+  FreightBookingStatus,
   LabelStatus,
   PackageKind,
   PickStatus,
@@ -96,6 +97,15 @@ export type GateSnapshot = {
    * order is in Packing, the one place the gate is asked; empty otherwise and by default.
    */
   palletHookUnmet?: UnmetCondition[];
+  /**
+   * The freight booking, read only while a freight order is Ready (the one place `freightBooked`
+   * is asked); null when it has none. `complete`: carrier, cost and BOL are all set.
+   */
+  freightBooking?: {
+    status: FreightBookingStatus;
+    requoteNeeded: boolean;
+    complete: boolean;
+  } | null;
 };
 
 // Clamped: a store-sync quantity cut below the voided total mustn't read as a negative.
@@ -270,6 +280,15 @@ function shippable(snap: GateSnapshot): UnmetCondition[] {
   ];
 }
 
+/** SPEC-freight "Picked up": booked with carrier, cost and BOL, and no re-quote pending. */
+function freightBooked(snap: GateSnapshot): UnmetCondition[] {
+  if (snap.status !== "READY") return [unmet("notReady")];
+  const booking = snap.freightBooking;
+  if (booking?.requoteNeeded) return [unmet("freightRequoteNeeded")];
+  if (booking?.status !== "BOOKED" || !booking.complete) return [unmet("freightNotBooked")];
+  return [];
+}
+
 function noLiveLabels(snap: GateSnapshot): UnmetCondition[] {
   return snap.packages
     .filter((p) => p.liveLabels > 0)
@@ -293,6 +312,7 @@ const gates: Record<GateKind, (snap: GateSnapshot, options: GateOptions) => Unme
   palletsPacked,
   verifiedNoLabels,
   itemsVerified,
+  freightBooked,
 };
 
 /**
@@ -410,14 +430,28 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
   if (!order) throw notFound();
   const shippingMode = order.zone.shippingMode;
   const hook = order.status === "PACKING" && shippingMode === "FREIGHT" ? palletsPackedHook : null;
-  const [openCriticalIssues, settings, checkSettings, trips, palletHookUnmet] = await Promise.all([
-    tx.qualityIssue.count({ where: { orderId, status: "OPEN", severity: "CRITICAL" } }),
-    gateSettings(tx),
-    loadCheckSettings(tx),
-    // Only Packing asks the packed gate, so other stages skip the extra reads.
-    order.status === "PACKING" ? evaluateOrderTrips(tx, orderId) : [],
-    hook ? hook(tx, orderId) : [],
-  ]);
+  const readsBooking = order.status === "READY" && shippingMode === "FREIGHT";
+  const [openCriticalIssues, settings, checkSettings, trips, palletHookUnmet, booking] =
+    await Promise.all([
+      tx.qualityIssue.count({ where: { orderId, status: "OPEN", severity: "CRITICAL" } }),
+      gateSettings(tx),
+      loadCheckSettings(tx),
+      // Only Packing asks the packed gate, so other stages skip the extra reads.
+      order.status === "PACKING" ? evaluateOrderTrips(tx, orderId) : [],
+      hook ? hook(tx, orderId) : [],
+      readsBooking
+        ? tx.freightBooking.findUnique({
+            where: { orderId },
+            select: {
+              status: true,
+              requoteNeeded: true,
+              carrierId: true,
+              costCents: true,
+              bolNumber: true,
+            },
+          })
+        : null,
+    ]);
   const tripsOf = new Map(trips.map((p) => [p.packageId, p.trips]));
 
   return {
@@ -426,6 +460,16 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
     overMaxMode: checkSettings.packCheckOverMax,
     shippingMode,
     palletHookUnmet,
+    ...(readsBooking
+      ? {
+          freightBooking: booking && {
+            status: booking.status,
+            requoteNeeded: booking.requoteNeeded,
+            complete:
+              booking.carrierId !== null && booking.costCents !== null && !!booking.bolNumber,
+          },
+        }
+      : {}),
     lines: order.items.map((it) => ({
       id: it.id,
       name: it.name,

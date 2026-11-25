@@ -1,3 +1,4 @@
+import { freightTrackingUrl } from "@woolrus/contracts";
 import type { Db } from "@woolrus/db";
 import type { ErrorCode } from "@woolrus/i18n";
 import type { StoreAdapter } from "../adapters/woocommerce/adapter";
@@ -19,6 +20,10 @@ import { trackingProvider } from "./tracking-provider";
 // Tracking switched on (Settings.wooTrackingEnabled): one AST tracking item per label instead of the
 // note, matched by tracking number so a retry adds nothing twice; the switch is read when the job
 // reaches that step.
+
+// Freight (SPEC-freight "Picked up"): a picked-up booking stands in for the labels. Its BOL is the
+// tracking number: one AST item when tracking is on and the carrier has an AST provider, otherwise
+// one tracking note with the carrier, the BOL and its tracking link.
 
 /** Kinds worth another try: the store may be back soon. Everything else needs a person. */
 const transientKinds: readonly StoreErrorKind[] = ["unreachable", "rateLimited", "badResponse"];
@@ -119,10 +124,14 @@ async function push(db: Db, store: StoreAdapter, orderId: string): Promise<void>
   };
 
   if (order.wooTrackingNoteId !== null) claimed.add(order.wooTrackingNoteId);
-  if ((await loadSettings(db)).wooTrackingEnabled) {
+  const trackingOn = (await loadSettings(db)).wooTrackingEnabled;
+  const freight = await pickedUpBooking(db, orderId);
+  if (freight && trackingOn && freight.carrier.astProvider) {
+    await pushFreightTrackingItem(store, wooId, freight);
+  } else if (!freight && trackingOn) {
     await pushTrackingItems(db, store, orderId, wooId);
   } else if (order.wooTrackingNoteId === null) {
-    const text = await trackingNoteText(db, orderId);
+    const text = freight ? freightNoteText(freight) : await trackingNoteText(db, orderId);
     if (text) {
       const noteId = await post(text, true);
       await db.order.update({ where: { id: orderId }, data: { wooTrackingNoteId: noteId } });
@@ -222,6 +231,55 @@ async function trackingNoteText(db: Db, orderId: string): Promise<string | null>
     return `Package ${label.package?.number}: ${provider.name} ${label.trackingNumber}${provider.link ? `, ${provider.link}` : ""}`;
   });
   return `Your order has shipped:\n${lines.join("\n")}`;
+}
+
+type PickedUpBooking = {
+  bolNumber: string;
+  pickedUpAt: Date;
+  carrier: { name: string; trackingUrl: string | null; astProvider: string | null };
+};
+
+/** The order's picked-up freight booking with its carrier and BOL; null for a parcel order. */
+async function pickedUpBooking(db: Db, orderId: string): Promise<PickedUpBooking | null> {
+  const booking = await db.freightBooking.findUnique({
+    where: { orderId },
+    select: {
+      status: true,
+      bolNumber: true,
+      pickedUpAt: true,
+      carrier: { select: { name: true, trackingUrl: true, astProvider: true } },
+    },
+  });
+  if (booking?.status !== "PICKED_UP" || !booking.carrier || !booking.bolNumber) return null;
+  return {
+    bolNumber: booking.bolNumber,
+    pickedUpAt: booking.pickedUpAt ?? new Date(),
+    carrier: booking.carrier,
+  };
+}
+
+/**
+ * One AST item for the BOL under the carrier's provider. The store is read first, so an add whose
+ * response was lost is found by its number and not added again.
+ */
+async function pushFreightTrackingItem(
+  store: StoreAdapter,
+  wooId: number,
+  booking: PickedUpBooking,
+): Promise<void> {
+  const items = await store.listShipmentTrackings(wooId);
+  if (items.some((i) => i.trackingNumber === booking.bolNumber)) return;
+  await store.addShipmentTracking(wooId, {
+    trackingNumber: booking.bolNumber,
+    dateShipped: booking.pickedUpAt.toISOString().slice(0, 10),
+    provider: { name: booking.carrier.astProvider ?? booking.carrier.name, custom: false },
+  });
+}
+
+/** The freight tracking note: carrier, BOL and the carrier's tracking link when it has one. */
+function freightNoteText({ carrier, bolNumber }: PickedUpBooking): string {
+  const link = carrier.trackingUrl ? `, ${freightTrackingUrl(carrier.trackingUrl, bolNumber)}` : "";
+  return `Your order has shipped by freight:\n${carrier.name}, BOL ${bolNumber}${link}`;
 }
 
 /** The worker's handler: the configured store, then `pushToWoo`. */
