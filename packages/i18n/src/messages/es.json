@@ -521,7 +521,8 @@
       "release": "Liberar",
       "takeOver": "Tomar el pedido",
       "applyExternalChange": "Aplicar cambios",
-      "dismissExternalChange": "Descartar"
+      "dismissExternalChange": "Descartar",
+      "moveZone": "Mover a zona"
     },
     "moved": "El pedido {number} está ahora en {status}.",
     "claimed": "Reclamaste el pedido {number}.",
@@ -561,7 +562,11 @@
     "pickedBy": "{name}, {time}",
     "openPickScreen": "Abrir pantalla de surtido",
     "openPackScreen": "Abrir pantalla de empaque",
-    "zone": "Zona"
+    "zone": "Zona",
+    "moveZoneTitle": "Mover a zona",
+    "moveZoneHint": "Se conserva lo ya recolectado, empacado y revisado. El pedido pasa a la primera etapa de la nueva zona que aún no ha hecho.",
+    "newZone": "Nueva zona",
+    "movedZone": "El pedido {number} pasó a {zone}, en {status}."
   },
   "pushErrors": {
     "title": "Errores de envío a Woo",
@@ -1722,7 +1727,11 @@
       "defaultFixed": "La zona predeterminada no se puede archivar, y su orden de etapas y modo de envío no pueden cambiar.",
       "nameTaken": "Ya existe otra zona con este nombre.",
       "archived": "Esta zona está archivada.",
-      "hasRules": "{count, plural, one {# regla de zona apunta} other {# reglas de zona apuntan}} a esta zona. {count, plural, one {Elimínala o cámbiala} other {Elimínalas o cámbialas}} primero."
+      "hasRules": "{count, plural, one {# regla de zona apunta} other {# reglas de zona apuntan}} a esta zona. {count, plural, one {Elimínala o cámbiala} other {Elimínalas o cámbialas}} primero.",
+      "orderClosed": "Los pedidos completados y cancelados se quedan en su zona.",
+      "sameZone": "El pedido ya está en esta zona.",
+      "liveLabels": "Este pedido tiene una etiqueta de envío. Reempaquétalo para anular la etiqueta y luego muévelo.",
+      "freightBooked": "La carga de este pedido está reservada. Cancela la reserva primero y luego muévelo."
     },
     "freight": {
       "unknownPlaceholder": "{placeholder} no es un marcador. Usa uno de la lista.",

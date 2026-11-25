@@ -74,6 +74,8 @@ export const permissions = [
   "order.hold",
   "order.cancel",
   "order.forceStatus",
+  /** Move an order to another fulfillment zone (SPEC-zones "Moving an order"). */
+  "order.moveZone",
   "order.resolveExternalChange",
   "label.purchase",
   "label.print",

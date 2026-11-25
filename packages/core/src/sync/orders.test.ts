@@ -1,8 +1,9 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, testDb } from "../../test/db";
 import { StoreError } from "../adapters/woocommerce/errors";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
+import { moveOrderToZone } from "../zones/move";
 import { withSyncLock } from "./lock";
 import { type SyncOrdersOptions, syncOrders } from "./orders";
 
@@ -344,9 +345,12 @@ describe("syncOrders: first import (SC 1)", () => {
       const { freight } = await freightRule();
       const woo = store.addOrder();
       await poll(store.now());
-      await db.order.update({
-        where: { wooOrderId: woo.id },
-        data: { zoneId: freight.id, zoneSource: "MANUAL" },
+      const order = await db.order.findUniqueOrThrow({ where: { wooOrderId: woo.id } });
+      await moveOrderToZone(db, await createActor(db, ["ADMIN"]), {
+        orderId: order.id,
+        zoneId: freight.id,
+        reason: "freight after all",
+        expectedVersion: order.version,
       });
       store.editOrder(woo.id, { customer_note: "edited" });
 

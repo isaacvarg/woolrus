@@ -273,3 +273,53 @@ test("an admin sets a user's zones on the users page", async ({ page }) => {
     )
     .toEqual([freight.id]);
 });
+
+// #237: an Admin moves an order to another zone from the order page. It leaves Standard's
+// queues and appears in the new zone's, on the first stage it hasn't done.
+test("an admin moves an order to a freight zone from the order page", async ({ page }) => {
+  const tag = tagged();
+  const freight = await db.zone.create({
+    data: {
+      name: `${tag} Freight`,
+      position: 1000,
+      stageOrder: "PICK_QA_PACK",
+      shippingMode: "FREIGHT",
+    },
+  });
+  const order = await createOrder({ customerName: `${tag} pallet` });
+  const standard = await db.zone.findFirstOrThrow({ where: { isDefault: true } });
+  await signInAs(page, ["ADMIN"]);
+
+  await page.goto(`/orders/${order.id}`);
+  await expect(page.getByTestId("order-zone")).toHaveText("Standard", slowRender);
+  await page.getByRole("button", { name: "Move to zone" }).click();
+  const dialog = page.getByRole("dialog", { name: "Move to zone" });
+  await dialog.getByText(`${tag} Freight`, { exact: true }).click();
+  await dialog.getByRole("textbox", { name: "Reason" }).fill("customer asked for a pallet");
+  await dialog.getByRole("button", { name: "Move to zone" }).click();
+
+  await expect(
+    toasts(page).getByText(`Order ${order.number} moved to ${tag} Freight, in Pending.`),
+  ).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("order-zone")).toHaveText(`${tag} Freight`);
+  expect(
+    await db.order.findUniqueOrThrow({ where: { id: order.id }, select: { zoneSource: true } }),
+  ).toEqual({ zoneSource: "MANUAL" });
+
+  await page.goto(`/z/${freight.id}/queue/pending`);
+  await page.getByRole("searchbox", { name: "Search orders" }).fill(tag);
+  await expect(page.getByRole("row", { name: new RegExp(order.number) })).toBeVisible(slowRender);
+  await page.goto(`/z/${standard.id}/queue/pending`);
+  await page.getByRole("searchbox", { name: "Search orders" }).fill(tag);
+  await expect(page.getByRole("heading", { name: "Pending" })).toBeVisible(slowRender);
+  await expect(page.getByRole("row", { name: new RegExp(order.number) })).toHaveCount(0);
+});
+
+test("only an admin is offered Move to zone", async ({ page }) => {
+  const order = await createOrder({ customerName: "Move to zone check" });
+  await signInAs(page, ["PICKER", "PACKER", "QA"]);
+  await page.goto(`/orders/${order.id}`);
+  await expect(page.getByTestId("order-zone")).toHaveText("Standard", slowRender);
+  await expect(page.getByRole("button", { name: "Move to zone" })).toHaveCount(0);
+});

@@ -26,5 +26,13 @@ export const statusActions = defineActions({
     },
   },
   "order.release": { category: "status", groups: false },
+  /** SPEC-zones "Moving an order": its stage event, if any, shows the status change. */
+  "order.moveZone": {
+    category: "status",
+    groups: false,
+    describe: (row) => ({
+      params: { from: field(row.before, "zone") ?? "", to: field(row.after, "zone") ?? "" },
+    }),
+  },
   ...moves,
 });

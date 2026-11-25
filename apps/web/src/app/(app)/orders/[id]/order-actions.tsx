@@ -19,6 +19,7 @@ import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { useReasonText } from "@/lib/reasons";
+import { MoveZoneDialog } from "./move-zone-dialog";
 
 export type Unmet = { messageKey: string; params: Record<string, string | number> };
 
@@ -267,6 +268,27 @@ export function OrderActions({ order, userId }: { order: OrderView; userId: stri
                   action: "forceStatus",
                   call: () => client.orders.forceStatus({ ...versioned, reason, to }),
                   done: moved,
+                },
+                close,
+              )
+            }
+          />
+        )}
+        {can("moveZone") && (
+          <MoveZoneDialog
+            currentZoneId={order.zone.id}
+            isPending={pending("moveZone")}
+            onSubmit={({ zoneId, zoneName, reason }, close) =>
+              runAndClose(
+                {
+                  action: "moveZone",
+                  call: () => client.orders.moveZone({ ...versioned, zoneId, reason }),
+                  done: (o) =>
+                    t("order.movedZone", {
+                      number: o.number,
+                      zone: zoneName,
+                      status: t(`status.${o.status}`),
+                    }),
                 },
                 close,
               )

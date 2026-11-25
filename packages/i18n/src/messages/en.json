@@ -521,7 +521,8 @@
       "release": "Release",
       "takeOver": "Take over",
       "applyExternalChange": "Apply changes",
-      "dismissExternalChange": "Dismiss"
+      "dismissExternalChange": "Dismiss",
+      "moveZone": "Move to zone"
     },
     "moved": "Order {number} is now in {status}.",
     "claimed": "You claimed order {number}.",
@@ -561,7 +562,11 @@
     "pickedBy": "{name}, {time}",
     "openPickScreen": "Open pick screen",
     "openPackScreen": "Open pack screen",
-    "zone": "Zone"
+    "zone": "Zone",
+    "moveZoneTitle": "Move to zone",
+    "moveZoneHint": "Finished picking, packing and QA are kept. The order goes to the first stage of the new zone it hasn't done.",
+    "newZone": "New zone",
+    "movedZone": "Order {number} moved to {zone}, in {status}."
   },
   "pushErrors": {
     "title": "Push errors",
@@ -1722,7 +1727,11 @@
       "defaultFixed": "The default zone can't be archived, and its stage order and shipping mode can't change.",
       "nameTaken": "Another zone already has this name.",
       "archived": "This zone is archived.",
-      "hasRules": "{count, plural, one {# zone rule targets} other {# zone rules target}} this zone. Delete or change {count, plural, one {it} other {them}} first."
+      "hasRules": "{count, plural, one {# zone rule targets} other {# zone rules target}} this zone. Delete or change {count, plural, one {it} other {them}} first.",
+      "orderClosed": "Completed and cancelled orders stay in their zone.",
+      "sameZone": "The order is already in this zone.",
+      "liveLabels": "This order has a shipping label. Repack it to void the label, then move it.",
+      "freightBooked": "This order's freight is booked. Cancel the booking first, then move it."
     },
     "freight": {
       "unknownPlaceholder": "{placeholder} isn't a placeholder. Use one from the list.",

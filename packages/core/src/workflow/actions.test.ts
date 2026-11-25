@@ -68,12 +68,16 @@ describe("allowedActions", () => {
     }
   });
 
-  it("gives an Admin cancel and force, and release of someone else's claim", () => {
+  it("gives an Admin cancel, force, move to zone, and release of someone else's claim", () => {
     expect(actions(["ADMIN"], "PACKING", "other")).toEqual(
-      sorted("takeOver", "release", "hold", "cancel", "forceStatus"),
+      sorted("takeOver", "release", "hold", "cancel", "forceStatus", "moveZone"),
     );
-    expect(actions(["ADMIN"], "ON_HOLD")).toEqual(sorted("resume", "cancel", "forceStatus"));
-    expect(actions(["ADMIN"], "READY")).toEqual(sorted("hold", "cancel", "forceStatus"));
+    expect(actions(["ADMIN"], "ON_HOLD")).toEqual(
+      sorted("resume", "cancel", "forceStatus", "moveZone"),
+    );
+    expect(actions(["ADMIN"], "READY")).toEqual(
+      sorted("hold", "cancel", "forceStatus", "moveZone"),
+    );
   });
 
   it("combines roles", () => {
