@@ -63,6 +63,10 @@ export function allowedActions(actor: Actor, order: ActionSubject): OrderAction[
   if (allowed("cancel", "CANCELLED")) actions.push("cancel");
   // Force can reach any other status; the dialog picks which.
   if (can(actor, "order.forceStatus")) actions.push("forceStatus");
+  // Completed and cancelled orders stay in their zone (SPEC-zones "Moving an order").
+  if (can(actor, "order.moveZone") && status !== "COMPLETED" && status !== "CANCELLED") {
+    actions.push("moveZone");
+  }
   if (order.externalChange && can(actor, "order.resolveExternalChange")) {
     actions.push("resolveExternalChange");
   }

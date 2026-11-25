@@ -3,6 +3,7 @@ import type {
   CompletePackingOrderInput,
   DismissExternalChangeInput,
   ForceStatusInput,
+  MoveZoneInput,
   OrderDetail,
   OrderReasonInput,
   OrderVersionInput,
@@ -11,6 +12,7 @@ import type {
 import type { Db, DbTx, Order } from "@woolrus/db";
 import type { Actor } from "../permissions";
 import { applyExternalChange, dismissExternalChange } from "../sync/review";
+import { moveOrderToZone } from "../zones/move";
 import { claim, claimExpiryMinutes, claimMany, isClaimLive, release, takeOver } from "./claims";
 import { isAllVoided } from "./gates";
 import { displayName, nameFields } from "./people";
@@ -124,6 +126,8 @@ export const orderMutations = {
     detailOf(db, cancel(db, actor, { orderId: id, ...input })),
   forceStatus: (db: Db, actor: Actor, { id, ...input }: ForceStatusInput) =>
     detailOf(db, forceStatus(db, actor, { orderId: id, ...input })),
+  moveZone: (db: Db, actor: Actor, { id, ...input }: MoveZoneInput) =>
+    detailOf(db, moveOrderToZone(db, actor, { orderId: id, ...input })),
   claim: (db: Db, actor: Actor, { id, expectedVersion }: OrderVersionInput) =>
     detailOf(db, claim(db, actor, { orderId: id, expectedVersion })),
   release: (db: Db, actor: Actor, { id }: { id: string }) =>

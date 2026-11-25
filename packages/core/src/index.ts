@@ -148,5 +148,6 @@ export * from "./workflow/priority-rules";
 export * from "./workflow/queries";
 export * from "./workflow/service";
 export * from "./zones/access";
+export * from "./zones/move";
 export * from "./zones/rule-service";
 export * from "./zones/service";

@@ -383,6 +383,9 @@ export const router = implementer.router({
     forceStatus: api.orders.forceStatus.handler(({ input, context }) =>
       orderMutations.forceStatus(db, context.actor, input),
     ),
+    moveZone: api.orders.moveZone.handler(({ input, context }) =>
+      orderMutations.moveZone(db, context.actor, input),
+    ),
     claim: api.orders.claim.handler(({ input, context }) =>
       orderMutations.claim(db, context.actor, input),
     ),

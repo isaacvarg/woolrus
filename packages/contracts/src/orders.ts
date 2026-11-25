@@ -80,6 +80,10 @@ export type DismissExternalChangeInput = z.infer<typeof DismissExternalChangeInp
 export const ForceStatusInput = OrderReasonInput.extend({ to: WorkflowStatus });
 export type ForceStatusInput = z.infer<typeof ForceStatusInput>;
 
+/** The zone to move the order to (SPEC-zones "Moving an order"). */
+export const MoveZoneInput = OrderReasonInput.extend({ zoneId: Id });
+export type MoveZoneInput = z.infer<typeof MoveZoneInput>;
+
 /** `confirm` must be true: the UI asks first, naming the current holder. */
 export const TakeOverInput = OrderVersionInput.extend({
   confirm: z.literal(true, "errors.workflow.takeOverConfirm"),
@@ -239,6 +243,8 @@ export const OrderAction = z.enum([
   "resume",
   "cancel",
   "forceStatus",
+  /** Move the order to another fulfillment zone (SPEC-zones "Moving an order"). */
+  "moveZone",
   "claim",
   "release",
   "takeOver",
@@ -664,6 +670,15 @@ export const orders = {
       summary: "Move an order to any status, skipping gates (admin)",
     })
     .input(ForceStatusInput)
+    .output(OrderDetail),
+  moveZone: base
+    .route({
+      method: "POST",
+      path: "/orders/{id}/move-zone",
+      tags,
+      summary: "Move an order to another zone, keeping its finished work (admin)",
+    })
+    .input(MoveZoneInput)
     .output(OrderDetail),
 
   externalChange: {
