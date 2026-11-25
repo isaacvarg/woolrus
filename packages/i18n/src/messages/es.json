@@ -789,6 +789,10 @@
     "palletKind": "Tarima",
     "changeSize": "Cambiar tamaño",
     "changeSizeTitle": "Tarima {number}: tamaño",
+    "placardWaiting": "Esperando la impresión del rótulo",
+    "placardPrinted": "Impreso: márcalo como colocado",
+    "placardApplied": "Rótulo colocado",
+    "placardAppliedLabel": "Tarima {number}: rótulo colocado",
     "saveSize": "Guardar tamaño",
     "lotChoose": "Elegir un lote para {name}",
     "lotPickTitle": "Lote de {name}",
@@ -1744,7 +1748,9 @@
       "bookingClosed": "Esta reserva está cerrada: el pedido se recogió o se canceló.",
       "notReady": "Este pedido aún no está listo. Resérvalo cuando termine el empaque.",
       "notFreight": "Este pedido no está en una zona de carga.",
-      "palletsChanged": "Las tarimas cambiaron mientras esta página estaba abierta. Recárgala e imprime de nuevo."
+      "palletsChanged": "Las tarimas cambiaron mientras esta página estaba abierta. Recárgala e imprime de nuevo.",
+      "placardsMissing": "La tarima {package} necesita su rótulo impreso y marcado como colocado.",
+      "placardNotPrinted": "El rótulo de esta tarima aún no está impreso. Pide a Admin o QA que lo impriman."
     }
   },
   "emails": {

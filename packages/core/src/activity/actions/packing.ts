@@ -80,6 +80,10 @@ function lots(json: Json): LotEntry[] {
   });
 }
 
+/** A placard row's `placardApplied` (a boolean, which `field` doesn't read). */
+const applied = (json: Json) =>
+  !!json && typeof json === "object" && !Array.isArray(json) && json.placardApplied === true;
+
 /** A lot row's box line: its box and line names. */
 function boxLine(row: ActivityRow, ctx: DescribeContext) {
   const item = ctx.packageItem(row.entityId);
@@ -119,6 +123,16 @@ export const packingActions = defineActions({
     groups: false,
     describe: (row, ctx) => ({
       params: { box: boxOf(row, ctx, row.entityId), weightOz: field(row.after, "weightOz") },
+    }),
+  },
+  "package.setPlacardApplied": {
+    category: "packing",
+    groups: false,
+    describe: (row, ctx) => ({
+      params: {
+        box: boxOf(row, ctx, row.entityId),
+        applied: applied(row.after) ? "yes" : "no",
+      },
     }),
   },
   "package.scan": unitsSpec(true),

@@ -178,6 +178,7 @@ import {
   setLotRules,
   setPackageBox,
   setPin,
+  setPlacardApplied,
   setProviderCredentials,
   setProviderEnabled,
   setRateSelectionReason,
@@ -499,6 +500,9 @@ export const router = implementer.router({
     ),
     setWeight: api.packing.setWeight.handler(({ input, context }) =>
       setWeight(db, context.actor, input),
+    ),
+    setPlacardApplied: api.packing.setPlacardApplied.handler(({ input, context }) =>
+      setPlacardApplied(db, context.actor, input),
     ),
     packUnits: api.packing.packUnits.handler(({ input, context }) =>
       packUnits(db, context.actor, input),

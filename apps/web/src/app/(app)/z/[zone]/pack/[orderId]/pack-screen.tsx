@@ -27,7 +27,7 @@ import { VoidDialog } from "@/components/exceptions/void-dialog";
 import { LotStatus, useLotText } from "@/components/lots/lot-status";
 import { CustomsNotice } from "@/components/shipping/customs-notice";
 import { Dialog } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/fields";
+import { Button, Checkbox } from "@/components/ui/fields";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
@@ -497,6 +497,15 @@ function PackLayout({
       setDialog({ kind: "overweight", pkg, weightOz, maxOz });
     },
   });
+  // Require placards (SPEC-freight): the packer ticks each printed placard Applied.
+  const placard = useMutation({
+    mutationKey: writeKey,
+    scope: { id: writeScope },
+    mutationFn: ({ pkg, applied }: { pkg: PackPackage; applied: boolean }) =>
+      client.packing.setPlacardApplied({ packageId: pkg.id, applied }),
+    onSuccess: accept,
+    onError: refuse,
+  });
   const settings = useQuery(orpc.settings.public.queryOptions());
   // Until settings load, use the schema default so the screen isn't held back.
   const weightDisplay = settings.data?.weightDisplay ?? "LB_OZ";
@@ -625,6 +634,8 @@ function PackLayout({
                     onWeigh={(weightOz, overrideReason) =>
                       weigh.mutate({ pkg, weightOz, overrideReason })
                     }
+                    placardPending={placard.isPending && placard.variables?.pkg.id === pkg.id}
+                    onPlacardApplied={(applied) => placard.mutate({ pkg, applied })}
                   />
                 ))}
             </ul>
@@ -1060,6 +1071,45 @@ function ItemCard({
   );
 }
 
+/**
+ * A pallet's placard when placards are required (SPEC-freight "Require placards"): waiting for
+ * Admin or QA to print it, then an Applied tick for the packer.
+ */
+function PlacardRow({
+  placard,
+  number,
+  disabled,
+  onApplied,
+}: {
+  placard: NonNullable<PackPackage["placard"]>;
+  number: number;
+  disabled: boolean;
+  onApplied: (applied: boolean) => void;
+}) {
+  const t = useTranslations();
+  const applied = placard.appliedAt !== null;
+  return (
+    <div className="border-t border-base-300 px-4 py-2" data-testid="pack-placard">
+      {placard.printedAt === null ? (
+        <p className="flex items-center gap-2 py-2 text-sm">
+          <span className="badge badge-warning">{t("pack.placardWaiting")}</span>
+        </p>
+      ) : (
+        <Checkbox
+          isSelected={applied}
+          isDisabled={disabled}
+          onChange={onApplied}
+          aria-label={t("pack.placardAppliedLabel", { number })}
+        >
+          <span className={applied ? "text-success" : "font-semibold"}>
+            {t(applied ? "pack.placardApplied" : "pack.placardPrinted")}
+          </span>
+        </Checkbox>
+      )}
+    </div>
+  );
+}
+
 function PackageCard({
   pkg,
   total,
@@ -1079,8 +1129,12 @@ function PackageCard({
   weightDisplay,
   weighing,
   onWeigh,
+  placardPending,
+  onPlacardApplied,
 }: {
   onReport?: () => void;
+  placardPending: boolean;
+  onPlacardApplied: (applied: boolean) => void;
   weightDisplay: WeightDisplay;
   weighing: boolean;
   onWeigh: (weightOz: number, overrideReason?: string) => void;
@@ -1182,6 +1236,14 @@ function PackageCard({
         }
         weightDisplay={weightDisplay}
       />
+      {pkg.placard && (
+        <PlacardRow
+          placard={pkg.placard}
+          number={pkg.number}
+          disabled={disabled || placardPending}
+          onApplied={onPlacardApplied}
+        />
+      )}
       {isSelected && (
         <>
           <div className="space-y-2 border-t border-base-300 p-4">
