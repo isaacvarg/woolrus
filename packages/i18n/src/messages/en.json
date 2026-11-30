@@ -399,14 +399,15 @@
     "match": "Match by",
     "matchBy": {
       "sku": "SKU",
-      "name": "Item name"
+      "name": "Item name",
+      "nameContains": "Item name contains"
     },
     "contains": "Shipping method contains",
     "containsHint": "Ignores upper and lower case, e.g. Express.",
     "minHours": "Ordered at least (hours ago)",
     "minHoursHint": "From 1 to 720 hours (30 days).",
     "summary": {
-      "lineItem": "Has a line with {match, select, sku {SKU} other {name}} {value}",
+      "lineItem": "Has a line with {match, select, sku {SKU} nameContains {name containing} other {name}} {value}",
       "shippingMethod": "Shipping method contains “{contains}”",
       "orderAge": "Ordered {hours, plural, one {# hour} other {# hours}} ago or more"
     },
@@ -2901,7 +2902,8 @@
     "match": "Match by",
     "matchBy": {
       "sku": "SKU",
-      "name": "Item name"
+      "name": "Item name",
+      "nameContains": "Item name contains"
     },
     "contains": "Shipping method contains",
     "containsHint": "Ignores upper and lower case, e.g. Freight.",
@@ -2910,7 +2912,7 @@
     "minLb": "At least (lb)",
     "minLbHint": "From the product weights in the catalog. Items without a weight count as 0.",
     "summary": {
-      "lineItem": "Has a line with {match, select, sku {SKU} other {name}} {value}",
+      "lineItem": "Has a line with {match, select, sku {SKU} nameContains {name containing} other {name}} {value}",
       "shippingMethod": "Shipping method contains “{contains}”",
       "itemQuantity": "{min, plural, one {# unit} other {# units}} or more",
       "orderWeight": "Weighs {minLb} lb or more"

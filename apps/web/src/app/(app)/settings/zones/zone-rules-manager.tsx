@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ZoneRule, ZoneRuleCondition } from "@woolrus/contracts";
+import type { LineItemCondition, ZoneRule, ZoneRuleCondition } from "@woolrus/contracts";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
@@ -33,7 +33,7 @@ const MAX_CONDITIONS = 5;
 type ConditionForm = {
   key: string;
   type: ConditionType;
-  match: "sku" | "name";
+  match: LineItemCondition["match"];
   value: string;
   contains: string;
   min: number;
@@ -406,6 +406,7 @@ function ConditionFields({
           >
             <Radio value="sku">{t("zoneRules.matchBy.sku")}</Radio>
             <Radio value="name">{t("zoneRules.matchBy.name")}</Radio>
+            <Radio value="nameContains">{t("zoneRules.matchBy.nameContains")}</Radio>
           </RadioGroup>
           <TextField
             label={t(`zoneRules.matchBy.${condition.match}`)}

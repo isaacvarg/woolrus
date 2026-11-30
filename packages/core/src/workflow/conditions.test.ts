@@ -18,6 +18,17 @@ describe("matchesLineItem", () => {
     );
     expect(matchesLineItem({ type: "lineItem", match: "name", value: "Gift" }, items)).toBe(false);
   });
+
+  it("matches part of a name ignoring case with nameContains", () => {
+    const drums = [
+      { sku: "BASE1630D", name: "Creamy Milk Face & Body Wash Base | 55 Gallon Drum" },
+    ];
+    const contains = (value: string) =>
+      matchesLineItem({ type: "lineItem", match: "nameContains", value }, drums);
+    expect(contains("drum")).toBe(true);
+    expect(contains("Gallon Drum")).toBe(true);
+    expect(contains("Pail")).toBe(false);
+  });
 });
 
 describe("matchesShippingMethod", () => {

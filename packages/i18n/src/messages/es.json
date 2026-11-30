@@ -399,14 +399,15 @@
     "match": "Comparar por",
     "matchBy": {
       "sku": "SKU",
-      "name": "Nombre del artículo"
+      "name": "Nombre del artículo",
+      "nameContains": "El nombre del artículo contiene"
     },
     "contains": "El método de envío contiene",
     "containsHint": "No distingue mayúsculas y minúsculas, p. ej. Express.",
     "minHours": "Pedido hace al menos (horas)",
     "minHoursHint": "De 1 a 720 horas (30 días).",
     "summary": {
-      "lineItem": "Tiene un artículo con {match, select, sku {SKU} other {nombre}} {value}",
+      "lineItem": "Tiene un artículo con {match, select, sku {SKU} nameContains {nombre que contiene} other {nombre}} {value}",
       "shippingMethod": "El método de envío contiene «{contains}»",
       "orderAge": "Pedido hace {hours, plural, one {# hora} other {# horas}} o más"
     },
@@ -2901,7 +2902,8 @@
     "match": "Buscar por",
     "matchBy": {
       "sku": "SKU",
-      "name": "Nombre del artículo"
+      "name": "Nombre del artículo",
+      "nameContains": "El nombre del artículo contiene"
     },
     "contains": "El método de envío contiene",
     "containsHint": "No distingue mayúsculas de minúsculas, p. ej. Freight.",
@@ -2910,7 +2912,7 @@
     "minLb": "Al menos (lb)",
     "minLbHint": "Según los pesos de los productos del catálogo. Los artículos sin peso cuentan como 0.",
     "summary": {
-      "lineItem": "Tiene una línea con {match, select, sku {SKU} other {nombre}} {value}",
+      "lineItem": "Tiene una línea con {match, select, sku {SKU} nameContains {nombre que contiene} other {nombre}} {value}",
       "shippingMethod": "El método de envío contiene «{contains}»",
       "itemQuantity": "{min, plural, one {# unidad} other {# unidades}} o más",
       "orderWeight": "Pesa {minLb} lb o más"

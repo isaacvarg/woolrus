@@ -98,7 +98,7 @@ Condition types, a Zod union in `packages/contracts/src/zones.ts`:
 
 | Type | Matches when |
 |---|---|
-| `lineItem` | Any active line has this exact SKU, or this name ignoring case (the same as priority rules) |
+| `lineItem` | Any active line has this exact SKU, this name ignoring case, or a name containing this text ignoring case (the same as priority rules) |
 | `shippingMethod` | The order's shipping method contains the text, ignoring case (the same as priority rules) |
 | `itemQuantity` | The total active units across physical lines is ≥ N |
 | `orderWeight` | The total line weight from the stored product weights is ≥ X lb. Lines with no weight count as 0. |

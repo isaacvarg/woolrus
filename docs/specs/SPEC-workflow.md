@@ -170,7 +170,7 @@ Levels: `0` Normal, `1` High, `2` Urgent. `Order.priority` stores the level; the
 
 | `type` | Fields | Matches when |
 |---|---|---|
-| `lineItem` | `match: "sku" \| "name"`, `value` | Any `OrderItem` with active quantity left has that SKU (exact) or name (case-insensitive exact). Covers the store's **Rush Order** product; a fully voided Rush Order line no longer counts. |
+| `lineItem` | `match: "sku" \| "name" \| "nameContains"`, `value` | Any `OrderItem` with active quantity left has that SKU (exact), that name (case-insensitive exact), or a name containing `value` (case-insensitive, e.g. `Drum` for every drum variation). Covers the store's **Rush Order** product; a fully voided Rush Order line no longer counts. |
 | `shippingMethod` | `contains` | `Order.shippingMethod` contains the text (case-insensitive) |
 | `orderAge` | `minHours` (1–720) | `now − orderedAt ≥ minHours` |
 

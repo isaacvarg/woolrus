@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { PriorityRule, PriorityRuleCondition } from "@woolrus/contracts";
+import type { LineItemCondition, PriorityRule, PriorityRuleCondition } from "@woolrus/contracts";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
@@ -21,7 +21,7 @@ const levels: Level[] = [0, 1, 2];
 type FormState = {
   name: string;
   type: ConditionType;
-  match: "sku" | "name";
+  match: LineItemCondition["match"];
   value: string;
   contains: string;
   minHours: number;
@@ -290,6 +290,7 @@ function RuleDialog({ rule }: { rule?: PriorityRule }) {
                 >
                   <Radio value="sku">{t("priorityRules.matchBy.sku")}</Radio>
                   <Radio value="name">{t("priorityRules.matchBy.name")}</Radio>
+                  <Radio value="nameContains">{t("priorityRules.matchBy.nameContains")}</Radio>
                 </RadioGroup>
                 <TextField
                   label={t(`priorityRules.matchBy.${form.match}`)}

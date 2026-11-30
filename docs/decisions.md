@@ -128,6 +128,10 @@ Full model in `packages/db/prisma/schema/*.prisma`. Changes from the SRS's secti
   nothing between Packing and Ready checks it there. In a pick → pack → QA freight zone it lands in Packing.
   This replaces the spec's first draft ("already packed for parcels → back to Packing"). A claim moves with the
   order only while the order keeps its stage and the claim's holder works in the new zone.
+- **Line item rules can match part of a name** (2026-11-30): the `lineItem` condition, shared by zone rules
+  and priority rules, gains `match: "nameContains"` (case-insensitive substring) beside exact SKU and exact
+  name. Every product has a `Drum` variation, and exact names would need one rule per variation (a rule holds
+  at most 5 conditions, all ANDed). Exact `sku` and `name` matching are unchanged.
 - **WooCommerce payloads** are stored raw (`rawPayload` jsonb) so fields can be promoted to columns later.
 - **Settings** is a single row; secrets are stored AES-GCM-encrypted with `SETTINGS_ENCRYPTION_KEY`.
 - **Returns** (`ReturnRequest`, `ReturnItem`), **manifests**, **priority rules**, **webhook inbox** and

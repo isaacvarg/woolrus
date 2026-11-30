@@ -18,6 +18,7 @@ describe("PriorityRuleCondition", () => {
     for (const condition of [
       { type: "lineItem", match: "sku", value: "RUSH-ORDER" },
       { type: "lineItem", match: "name", value: "Rush Order" },
+      { type: "lineItem", match: "nameContains", value: "Drum" },
       { type: "shippingMethod", contains: "Express" },
       { type: "orderAge", minHours: 48 },
     ]) {
