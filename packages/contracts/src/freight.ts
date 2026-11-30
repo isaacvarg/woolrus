@@ -195,6 +195,14 @@ export const FreightBooking = z.object({
   bookedByName: z.string().nullable(),
   bookedAt: z.date().nullable(),
   pickedUpAt: z.date().nullable(),
+  /** The customer note draft from the carrier's template; null when the carrier has none. */
+  noteDraft: z.string().nullable(),
+  /** An Admin edited the draft: booking changes no longer re-render it. */
+  noteDraftEdited: z.boolean(),
+  /** The customer note was sent (early or at pickup), so it isn't sent again. */
+  noteSent: z.boolean(),
+  /** The draft was edited and the booking changed since: the template would now render differently. */
+  noteChangedSinceEdit: z.boolean(),
   version: z.number().int(),
 });
 export type FreightBooking = z.infer<typeof FreightBooking>;
@@ -225,6 +233,8 @@ export const FreightBoard = z.object({
   rows: z.array(FreightBoardRow),
   /** Picked up in the last 7 days, newest first. Read-only. */
   recentlyPickedUp: z.array(FreightBoardRow),
+  /** `Settings.freightNoteMode`: what the Picked up dialog offers. */
+  noteMode: FreightNoteMode,
 });
 export type FreightBoard = z.infer<typeof FreightBoard>;
 
@@ -245,12 +255,42 @@ export const BookFreightInput = z.object({
 });
 export type BookFreightInput = z.infer<typeof BookFreightInput>;
 
-export const MarkFreightPickedUpInput = z.object({
+/** The customer note as an Admin sends it. */
+export const FreightNoteText = z.string().trim().min(1).max(5000);
+
+const BookingVersion = z.object({
   orderId: Id,
-  /** The booking's version as the board saw it. */
+  /** The booking's version as the board or order page saw it. */
   expectedVersion: z.number().int().positive(),
 });
+
+export const MarkFreightPickedUpInput = BookingVersion.extend({
+  /**
+   * `ASK`: `send` with the edited `text` (the draft when omitted), or not at all. `AUTO` ignores this
+   * and sends the draft. Nothing is sent without a draft, or when the note already went early.
+   */
+  note: z.object({ send: z.boolean(), text: FreightNoteText.optional() }),
+});
 export type MarkFreightPickedUpInput = z.infer<typeof MarkFreightPickedUpInput>;
+
+export const UpdateFreightNoteDraftInput = BookingVersion.extend({ text: FreightNoteText });
+export type UpdateFreightNoteDraftInput = z.infer<typeof UpdateFreightNoteDraftInput>;
+
+export const ResetFreightNoteDraftInput = BookingVersion;
+export type ResetFreightNoteDraftInput = z.infer<typeof ResetFreightNoteDraftInput>;
+
+/** `text` is the draft as edited on the order page; omitted sends the draft as it is. */
+export const SendFreightNoteEarlyInput = BookingVersion.extend({
+  text: FreightNoteText.optional(),
+});
+export type SendFreightNoteEarlyInput = z.infer<typeof SendFreightNoteEarlyInput>;
+
+/** An order's booking for the order page; null when it has none. */
+export const OrderFreightBooking = z.object({
+  booking: FreightBooking.nullable(),
+  noteMode: FreightNoteMode,
+});
+export type OrderFreightBooking = z.infer<typeof OrderFreightBooking>;
 
 const ZoneInput = z.object({ zoneId: Id });
 
@@ -290,5 +330,47 @@ export const freight = {
       summary: "Mark a booked freight order picked up: it completes and Woo is told",
     })
     .input(MarkFreightPickedUpInput)
+    .output(FreightBooking),
+
+  // freight.book or freight.pickup, and the order's zone. Schedulers see the draft read-only.
+  orderBooking: base
+    .route({
+      method: "GET",
+      path: "/freight/bookings/{orderId}",
+      tags,
+      summary: "An order's freight booking and customer note draft",
+    })
+    .input(z.object({ orderId: Id }))
+    .output(OrderFreightBooking),
+
+  // The customer note draft: freight.pickup (Admin) and the order's zone. Each is audited.
+  updateNoteDraft: base
+    .route({
+      method: "PUT",
+      path: "/freight/bookings/{orderId}/note-draft",
+      tags,
+      summary: "Edit the customer note draft; booking changes stop re-rendering it",
+    })
+    .input(UpdateFreightNoteDraftInput)
+    .output(FreightBooking),
+
+  resetNoteDraft: base
+    .route({
+      method: "POST",
+      path: "/freight/bookings/{orderId}/note-draft/reset",
+      tags,
+      summary: "Render the customer note draft from the carrier's template again",
+    })
+    .input(ResetFreightNoteDraftInput)
+    .output(FreightBooking),
+
+  sendNoteEarly: base
+    .route({
+      method: "POST",
+      path: "/freight/bookings/{orderId}/note/send",
+      tags,
+      summary: "Send the customer note to WooCommerce now, before pickup",
+    })
+    .input(SendFreightNoteEarlyInput)
     .output(FreightBooking),
 };

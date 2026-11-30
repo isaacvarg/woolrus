@@ -34,6 +34,8 @@ export const queues = {
   labelsReconcile: "labels.reconcile",
   /** Push a shipped order's tracking and Completed status to WooCommerce (SPEC-shipping "Woo push"). */
   wooPush: "woo.push",
+  /** Post a freight customer note sent early, before pickup (SPEC-freight "The customer note draft"). */
+  wooPushNotes: "woo.pushNotes",
   /** Quote a Rate Lab suite run's addresses × parcels (SPEC-rate-lab "Runs"). */
   rateLabRun: "rateLab.run",
   /** Daily: re-read linked Lumexia items' reference codes and type ids (SPEC-lumexia "Lot rules and linking"). */
@@ -72,6 +74,7 @@ export type JobPayloads = {
   [queues.labelsPurchase]: { orderId: string; requestedById: string };
   [queues.labelsReconcile]: Record<string, never>;
   [queues.wooPush]: { orderId: string };
+  [queues.wooPushNotes]: { orderId: string; noteId: string };
   [queues.rateLabRun]: { runId: string };
   [queues.lumexiaRefreshItems]: Record<string, never>;
   [queues.lumexiaValidateLots]: { packageItemLotIds: string[] };
@@ -123,6 +126,8 @@ export const queueOptions: Record<QueueName, QueueSettings> = {
   [queues.labelsPurchase]: { ...keep, retryLimit: 4, retryDelay: 15, retryBackoff: true },
   // WooCommerce down or rate-limiting: 9 attempts over several hours; then the order shows a push error.
   [queues.wooPush]: { ...keep, retryLimit: 8, retryDelay: 60, retryBackoff: true },
+  // The same, for a note sent early. One that never gets through goes with the order's woo.push.
+  [queues.wooPushNotes]: { ...keep, retryLimit: 8, retryDelay: 60, retryBackoff: true },
   // A run never retries itself: a re-run is a new run (SPEC-rate-lab decision 7). It can take hours,
   // well past pg-boss's 15-minute default expiry.
   [queues.rateLabRun]: { ...keep, retryLimit: 0, expireInSeconds: RATE_LAB_RUN_EXPIRE_SECONDS },

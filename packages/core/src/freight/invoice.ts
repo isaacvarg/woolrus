@@ -171,7 +171,7 @@ export function toInvoice(order: InvoiceOrder, storeName: string | null): Invoic
 }
 
 /** The store's name for the heading: the ship-from company, else its name (Settings → General). */
-function storeNameOf(shipFrom: unknown): string | null {
+export function storeNameOf(shipFrom: unknown): string | null {
   if (!shipFrom || typeof shipFrom !== "object") return null;
   const { company, name } = shipFrom as { company?: unknown; name?: unknown };
   if (typeof company === "string" && company.trim()) return company.trim();

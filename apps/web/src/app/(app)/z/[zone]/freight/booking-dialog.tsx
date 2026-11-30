@@ -1,10 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { FreightBoardRow } from "@woolrus/contracts";
+import type { FreightBoardRow, FreightNoteMode } from "@woolrus/contracts";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
+import { NoteText } from "@/components/freight/customer-note";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, NumberField, SelectField, TextAreaField, TextField } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
@@ -16,14 +17,16 @@ import { useFreightUnits } from "./units";
 /**
  * A board row opened: its pallets, **Print invoice**, and the booking form. Booking needs a
  * carrier, the cost and the BOL; a booked order can be edited until it is picked up. An Admin
- * also gets **Picked up** once it is booked.
+ * also gets **Picked up** once it is booked; a Scheduler sees the customer note draft read-only.
  */
 export function BookingDialog({
   row,
+  noteMode,
   canPickUp = false,
   onClose,
 }: {
   row: FreightBoardRow;
+  noteMode: FreightNoteMode;
   canPickUp?: boolean;
   onClose: () => void;
 }) {
@@ -183,7 +186,18 @@ export function BookingDialog({
               </Button>
             </div>
           </Form>
-          {canPickUp && booked && <PickedUp row={row} onDone={onClose} />}
+          {!canPickUp && booking.noteDraft !== null && (
+            <section aria-labelledby="booking-note" className="space-y-1">
+              <h3 id="booking-note" className="font-semibold">
+                {t("noteTitle")}
+              </h3>
+              <NoteText text={booking.noteDraft} labelledBy="booking-note" />
+              {!booking.noteSent && (
+                <p className="text-sm text-base-content/70">{t("noteAdminSends")}</p>
+              )}
+            </section>
+          )}
+          {canPickUp && booked && <PickedUp row={row} noteMode={noteMode} onDone={onClose} />}
         </div>
       )}
     </Dialog>

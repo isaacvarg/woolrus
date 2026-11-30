@@ -1752,7 +1752,9 @@
       "notFreight": "This order isn't in a freight zone.",
       "palletsChanged": "The pallets changed while this page was open. Reload it and print again.",
       "placardsMissing": "Pallet {package} needs its placard printed and marked applied.",
-      "placardNotPrinted": "This pallet's placard isn't printed yet. Ask Admin or QA to print it."
+      "placardNotPrinted": "This pallet's placard isn't printed yet. Ask Admin or QA to print it.",
+      "noteAlreadySent": "The customer note was already sent.",
+      "noNoteDraft": "This carrier has no note template, so there's no customer note to send."
     }
   },
   "emails": {
@@ -3027,7 +3029,20 @@
     "pickedUp": "Picked up",
     "markPickedUp": "Mark picked up",
     "pickedUpConfirm": "Did the carrier collect order {number}? WooCommerce is told right away: the order becomes Completed with the BOL as its tracking.",
-    "pickedUpDone": "Order {number} is picked up and Completed."
+    "pickedUpDone": "Order {number} is picked up and Completed.",
+    "noteTitle": "Customer note",
+    "noteNone": "This carrier has no note template, so no customer note is sent.",
+    "noteAlreadySent": "The customer note was already sent.",
+    "noteChanged": "The booking changed since this note was edited. Check it, or reset it to the carrier's template.",
+    "resetNote": "Reset to template",
+    "noteAutoHint": "This note is sent to the customer when you mark the order picked up.",
+    "noteAdminSends": "An Admin reviews this note and sends it at pickup.",
+    "markPickedUpAndSend": "Mark picked up and send",
+    "markPickedUpWithoutNote": "Mark picked up without a note",
+    "saveNote": "Save note",
+    "noteSaved": "Customer note saved.",
+    "sendEarly": "Send to customer now",
+    "sentEarly": "The customer note is on its way to the customer."
   },
   "paperwork": {
     "title": "Pallet paperwork",
