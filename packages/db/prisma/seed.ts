@@ -1,5 +1,6 @@
 import { createDb } from "../src/index";
 import { seedFreightCarriers } from "./seed-freight";
+import { seedDemoFreight } from "./seed-freight-demo";
 import { seedDemoOrders } from "./seed-orders";
 import { seedRateLab } from "./seed-rate-lab";
 import { seedReportingHistory } from "./seed-reporting";
@@ -60,6 +61,8 @@ async function main() {
     console.log(`Seeded ${await seedDemoOrders(db, { fakeShipping })} demo orders`);
     // A Freight zone, its rule, its crew and orders (SPEC-zones, #238).
     console.log(`Seeded the Freight zone and ${await seedDemoZones(db)} freight orders`);
+    // A Scheduler and freight orders in each booking state, for the Freight board (SPEC-freight, #251).
+    console.log(`Seeded ${await seedDemoFreight(db)} freight orders for the Freight board`);
     console.log(`Seeded Rate Lab data and ${await seedRateLab(db, { fakeShipping })} lab runs`);
     // 30 days of shipped orders, so every report has something to show (SPEC-reporting "Dev data").
     console.log(`Seeded ${await seedReportingHistory(db)} shipped orders of report history`);

@@ -2,7 +2,7 @@
 
 **Milestone:** M6 · **Depends on:** `zones` (freight-mode zones, pallets, the zone area), `workflow`, `packing`,
 `qa`, `shipping` (the Woo push), `notes` (customer notes), `identity` (the new role), `settings` · **Used by:**
-`rate-lab` (freight cost in Real orders spend) · **State:** in progress (spec approved 2026-11-24; tickets #242–#251; #242–#250 merged) · **Issue:** [#230](https://github.com/isaacvarg/woolrus/issues/230)
+`rate-lab` (freight cost in Real orders spend) · **State:** in progress (spec approved 2026-11-24; tickets #242–#251, all built; review next) · **Issue:** [#230](https://github.com/isaacvarg/woolrus/issues/230)
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `freight`.
@@ -262,7 +262,7 @@ orders}.ts`, `apps/web/src/server/router.ts`, `apps/web/src/app/(app)/z/[zone]/{
 `apps/web/src/app/(app)/settings/freight/**`, `apps/web/src/app/(report)/print/orders/[id]/{invoice,placards}/**`,
 `apps/web/src/app/(app)/orders/**` (send note early, print invoice), `packages/db/prisma/schema/{freight,auth,
 shipping,system}.prisma` + migrations, `packages/db/prisma/seed*.ts`, `packages/i18n/src/messages/{en,es}.json`,
-`apps/web/e2e/freight.spec.ts`.
+`apps/web/e2e/freight-*.spec.ts`.
 
 ## Success criteria
 
@@ -293,6 +293,30 @@ shipping,system}.prisma` + migrations, `packages/db/prisma/seed*.ts`, `packages/
     and invoice pages render). The Scheduler books DDS with a BOL. A pallet change brings back Re-quote needed,
     and the Scheduler re-books. An Admin marks it picked up, edits and sends the note. The fake store shows
     Completed, the BOL and the note.
+
+Where each is tested (core in `packages/core/src`, contracts in `packages/contracts/src`, e2e in `apps/web/e2e`):
+
+| # | Tests |
+|---|---|
+| 1 | `permissions.test.ts` (the freight permission table), the forbidden cases in `freight/{carriers,board,booking,note,pickup,paperwork,placards}.test.ts`; e2e `freight-board.spec.ts`, `freight-pickup.spec.ts`, `freight-paperwork.spec.ts`, `freight-settings.spec.ts`, `invoice.spec.ts` |
+| 2 | `freight/carriers.test.ts`; contracts `freight.test.ts` (`renderFreightNote`, the DDS text); e2e `freight-settings.spec.ts` |
+| 3 | `freight/board.test.ts`; e2e `freight-board.spec.ts` |
+| 4 | `freight/booking.test.ts`, `freight/requote.test.ts` (re-quote, and the booked order's zone move); e2e `freight-board.spec.ts` |
+| 5 | `freight/note.test.ts` (send early and its `woo.pushNotes` job included); e2e `freight-pickup.spec.ts` |
+| 6 | `freight/pickup.test.ts`, `freight/note.test.ts`, `shipping/woo-push.freight.test.ts` (replays, fake store), `workflow/gates.freight.test.ts`; e2e `freight-pickup.spec.ts` |
+| 7 | `freight/paperwork.test.ts`; e2e `freight-paperwork.spec.ts` |
+| 8 | `freight/placards.test.ts`; e2e `freight-placards.spec.ts` |
+| 9 | `freight/invoice.test.ts`; e2e `invoice.spec.ts` |
+| 10 | `rate-lab/real-orders.test.ts` ("realOrders with freight"), `rate-lab/exports.test.ts` |
+| 11 | e2e `freight-journey.spec.ts` (desktop and tablet) |
+
+### Dev data
+
+`packages/db/prisma/seed-freight-demo.ts` (`seedDemoFreight`, run by the dev seed after the zones demo data) adds
+Sasha Scheduler (`demo-scheduler@example.test`: Scheduler, Freight only) and four packed freight orders on pallets in
+the Freight zone: one needing a quote, one re-quote (DDS, cost and BOL kept), one booked with its paperwork printed,
+and one picked up yesterday with its customer note sent. `freight/demo-freight.test.ts` checks it against the board,
+the packed gate and the paperwork list.
 
 ## Assumptions
 
