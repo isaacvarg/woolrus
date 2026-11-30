@@ -57,7 +57,7 @@ function Loaded({ data }: { data: RealOrders }) {
   const tr = useTranslations("rateLab.realOrders");
   const colors = useChartColors();
   const { cents, percent } = useFigures();
-  if (data.choice.packages === 0) return <p>{tr("empty")}</p>;
+  if (data.byCarrier.length === 0) return <p>{tr("empty")}</p>;
   return (
     <>
       <Summary data={data} narrow />

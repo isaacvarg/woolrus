@@ -15,7 +15,8 @@ import { byName, DAY_MS, groupBy } from "./shared";
 // Rate Lab's Real orders dashboard (SPEC-rate-lab "Real orders"): bought, not voided labels that
 // link to their logged quote, compared with the other quotes of the same fetch. One query loads a
 // row per label in the range; the filters and figures are plain sums over those rows, except label
-// cost vs. charged, which costs each listed order with all its active labels.
+// cost vs. charged, which costs each listed order with all its active labels. Picked-up freight
+// bookings (SPEC-freight "Spend") add to carrier share only: there is no quote to compare them with.
 
 const DEFAULT_DAYS = 30;
 const OVER_MAX = 50;
@@ -45,6 +46,20 @@ export type RealOrderRow = {
   orderNumber: string;
   packageNumber: number;
   chargedCents: number;
+};
+
+/** One picked-up freight booking in the range, on its pickup date. */
+export type FreightSpendRow = {
+  bookingId: string;
+  pickedUpAt: Date;
+  carrierId: string;
+  costCents: number;
+  currency: string;
+  pallets: number;
+  country: string;
+  state: string | null;
+  orderId: string;
+  orderNumber: string;
 };
 
 export type RealOrderNames = {
@@ -87,11 +102,35 @@ async function loadRows(
       ${includeFake ? Prisma.empty : Prisma.sql`AND NOT f.fake`}`;
 }
 
-async function loadNames(db: DbTx, rows: RealOrderRow[]): Promise<RealOrderNames> {
-  const [carriers, services, boxes] = await Promise.all([
+/** Picked up in the range; the lane is the order's ship-to, else its Woo shipping address. */
+async function loadFreight(db: DbTx, { from, to }: Range): Promise<FreightSpendRow[]> {
+  return db.$queryRaw<FreightSpendRow[]>`
+    SELECT b.id AS "bookingId", b.picked_up_at AS "pickedUpAt", b.carrier_id AS "carrierId",
+           b.cost_cents AS "costCents", b.currency,
+           (SELECT COUNT(*) FROM packages p
+             WHERE p.order_id = o.id AND p.kind = 'PALLET' AND p.discarded_at IS NULL)::int AS "pallets",
+           UPPER(COALESCE(o.ship_to, o.shipping_address)->>'country') AS "country",
+           NULLIF(UPPER(COALESCE(o.ship_to, o.shipping_address)->>'state'), '') AS "state",
+           o.id AS "orderId", o.number AS "orderNumber"
+    FROM freight_bookings b
+    JOIN orders o ON o.id = b.order_id
+    WHERE b.status = 'PICKED_UP'
+      AND b.picked_up_at >= ${from} AND b.picked_up_at < ${to}`;
+}
+
+async function loadNames(
+  db: DbTx,
+  rows: RealOrderRow[],
+  freight: FreightSpendRow[],
+): Promise<RealOrderNames> {
+  const [carriers, freightCarriers, services, boxes] = await Promise.all([
     db.shippingCarrier.findMany({
       where: { id: { in: [...new Set(rows.map((r) => r.carrierId))] } },
       select: { id: true, name: true, label: true },
+    }),
+    db.freightCarrier.findMany({
+      where: { id: { in: [...new Set(freight.map((f) => f.carrierId))] } },
+      select: { id: true, name: true },
     }),
     db.carrierService.findMany({
       where: { id: { in: [...new Set(rows.map((r) => r.serviceId))] } },
@@ -103,7 +142,10 @@ async function loadNames(db: DbTx, rows: RealOrderRow[]): Promise<RealOrderNames
     }),
   ]);
   return {
-    carriers: new Map(carriers.map((c) => [c.id, c.label ?? c.name])),
+    carriers: new Map([
+      ...carriers.map((c) => [c.id, c.label ?? c.name] as const),
+      ...freightCarriers.map((c) => [c.id, c.name] as const),
+    ]),
     services: new Map(services.map((s) => [s.id, { name: s.name, carrierId: s.carrierId }])),
     boxes: new Map(boxes.map((b) => [b.id, b.name])),
   };
@@ -270,7 +312,10 @@ async function alternatives(
   }));
 }
 
-function options(rows: RealOrderRow[], names: RealOrderNames): RealOrders["options"] {
+function options(
+  rows: { country: string; state: string | null }[],
+  names: RealOrderNames,
+): RealOrders["options"] {
   const lanes = new Map(
     rows.flatMap((r) =>
       r.state ? [[`${r.country}|${r.state}`, { country: r.country, state: r.state }]] : [],
@@ -290,22 +335,57 @@ function options(rows: RealOrderRow[], names: RealOrderNames): RealOrders["optio
 }
 
 /**
- * The labels the dashboard reads, before (`all`) and after (`rows`) its filters, with their names.
- * Callers check `report.read`; the CSV export shares it so both read the same packages.
+ * The labels and picked-up freight bookings the dashboard reads, before (`all`, `allFreight`) and
+ * after (`rows`, `freight`) its filters, with their names. Callers check `report.read`; the CSV
+ * export shares it so both read the same shipments. A freight booking has no service or box, so
+ * either filter leaves freight out.
  */
 export async function realOrderRows(db: DbTx, filters: RealOrdersFilters, now: Date) {
   const { from, to } = range(filters, now);
-  const all = await loadRows(db, { from, to }, filters.includeFake);
-  const names = await loadNames(db, all);
+  const [all, allFreight] = await Promise.all([
+    loadRows(db, { from, to }, filters.includeFake),
+    loadFreight(db, { from, to }),
+  ]);
+  const names = await loadNames(db, all, allFreight);
+  const onLane = (r: { carrierId: string; country: string; state: string | null }) =>
+    (!filters.carrierId || r.carrierId === filters.carrierId) &&
+    (!filters.country || r.country === filters.country) &&
+    (!filters.state || r.state === filters.state);
   const rows = all.filter(
     (r) =>
-      (!filters.carrierId || r.carrierId === filters.carrierId) &&
+      onLane(r) &&
       (!filters.serviceId || r.serviceId === filters.serviceId) &&
-      (!filters.country || r.country === filters.country) &&
-      (!filters.state || r.state === filters.state) &&
       (!filters.boxId || r.boxId === filters.boxId),
   );
-  return { from, to, all, rows, names };
+  const freight = filters.serviceId || filters.boxId ? [] : allFreight.filter(onLane);
+  return { from, to, all, rows, allFreight, freight, names };
+}
+
+/** Parcel carriers by their labels, freight carriers by their bookings, largest spend first. */
+function byCarrier(
+  rows: RealOrderRow[],
+  freight: FreightSpendRow[],
+  names: RealOrderNames,
+): RealOrders["byCarrier"] {
+  const parcels = [...groupBy(rows, (r) => r.carrierId)].map(([carrierId, group]) => ({
+    carrierId,
+    name: names.carriers.get(carrierId) ?? "",
+    freight: false,
+    shipments: group.length,
+    packages: group.length,
+    pallets: 0,
+    spendCents: sum(group.map((r) => r.costCents)),
+  }));
+  const pallets = [...groupBy(freight, (f) => f.carrierId)].map(([carrierId, group]) => ({
+    carrierId,
+    name: names.carriers.get(carrierId) ?? "",
+    freight: true,
+    shipments: group.length,
+    packages: 0,
+    pallets: sum(group.map((f) => f.pallets)),
+    spendCents: sum(group.map((f) => f.costCents)),
+  }));
+  return [...parcels, ...pallets].sort(bySpend);
 }
 
 /**
@@ -321,27 +401,16 @@ export async function realOrders(
   // `report.read` alone (SPEC-rate-lab "Permissions"), as the CSV export and the PDF report check it.
   assertCan(actor, "report.read");
   const filters = RealOrdersInput.parse(input);
-  const { from, to, all, rows, names } = await realOrderRows(db, filters, now);
-  const share = <K extends "carrierId" | "serviceId">(key: K) =>
-    [...groupBy(rows, (r) => r[key])].map(([id, group]) => ({
-      id,
-      packages: group.length,
-      spendCents: sum(group.map((r) => r.costCents)),
-    }));
+  const { from, to, all, rows, allFreight, freight, names } = await realOrderRows(db, filters, now);
 
   return {
     from,
     to,
     choice: choice(rows),
-    byCarrier: share("carrierId")
-      .map(({ id, ...counts }) => ({
-        carrierId: id,
-        name: names.carriers.get(id) ?? "",
-        ...counts,
-      }))
-      .sort(bySpend),
-    byService: share("serviceId")
-      .map(({ id, ...counts }) => {
+    byCarrier: byCarrier(rows, freight, names),
+    byService: [...groupBy(rows, (r) => r.serviceId)]
+      .map(([id, group]) => {
+        const counts = { packages: group.length, spendCents: sum(group.map((r) => r.costCents)) };
         const service = names.services.get(id);
         return {
           serviceId: id,
@@ -360,6 +429,6 @@ export async function realOrders(
       total: rows.length,
       packages: await alternatives(db, rows, names, filters.alternativesLimit),
     },
-    options: options(all, names),
+    options: options([...all, ...allFreight], names),
   };
 }

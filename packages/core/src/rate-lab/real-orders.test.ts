@@ -1,4 +1,4 @@
-import type { Db, LabelStatus, RateSelectionReason } from "@woolrus/db";
+import type { Db, FreightBookingStatus, LabelStatus, RateSelectionReason } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
@@ -227,8 +227,24 @@ describe("realOrders", () => {
       ],
     });
     expect(result.byCarrier).toEqual([
-      { carrierId: upsId, name: "UPS main", packages: 2, spendCents: 1450 },
-      { carrierId: uspsId, name: "USPS", packages: 2, spendCents: 1410 },
+      {
+        carrierId: upsId,
+        name: "UPS main",
+        freight: false,
+        shipments: 2,
+        packages: 2,
+        pallets: 0,
+        spendCents: 1450,
+      },
+      {
+        carrierId: uspsId,
+        name: "USPS",
+        freight: false,
+        shipments: 2,
+        packages: 2,
+        pallets: 0,
+        spendCents: 1410,
+      },
     ]);
     expect(result.byService).toEqual([
       {
@@ -420,5 +436,160 @@ describe("medianCents", () => {
   it("takes the middle value, or the rounded mean of the two middle ones", () => {
     expect(medianCents([600, 100, 200])).toBe(200);
     expect(medianCents([100, 200, 301, 400])).toBe(251);
+  });
+});
+
+// SPEC-freight "Spend" (#250): picked-up freight bookings count in spend under their carrier, on
+// their pickup date, with pallets in place of packages, and stay out of the parcel comparisons.
+describe("realOrders with freight", () => {
+  /** A freight order with `pallets` pallets (and a discarded one) and a booking in `status`. */
+  async function freight(
+    carrierId: string,
+    {
+      status = "PICKED_UP",
+      pickedUpAt = "2026-11-01T18:00:00Z",
+      costCents = 25_000,
+      pallets = 2,
+      state = "TX",
+    }: {
+      status?: FreightBookingStatus;
+      pickedUpAt?: string | null;
+      costCents?: number;
+      pallets?: number;
+      state?: string;
+    } = {},
+  ) {
+    const built = await createOrder(db, {
+      status: status === "PICKED_UP" ? "COMPLETED" : "READY",
+      packages: [
+        ...Array.from({ length: pallets }, () => ({ pallet: true, weightOz: 8000 })),
+        { pallet: true, weightOz: 8000 },
+      ],
+    });
+    const discarded = built.packages.at(-1);
+    await db.package.update({
+      where: { id: discarded?.id ?? "" },
+      data: { discardedAt: new Date("2026-10-30T10:00:00Z") },
+    });
+    await db.order.update({
+      where: { id: built.order.id },
+      data: {
+        shippingChargedCents: 1000,
+        shippingAddress: { country: "US", state, city: "X", address1: "1 St", postalCode: "1" },
+      },
+    });
+    await db.freightBooking.create({
+      data: {
+        orderId: built.order.id,
+        currency: "USD",
+        status,
+        ...(status === "NEEDS_QUOTE" ? {} : { carrierId, costCents, bolNumber: "BOL-1" }),
+        pickedUpAt: pickedUpAt ? new Date(pickedUpAt) : null,
+      },
+    });
+    return built.order;
+  }
+
+  async function addFreight() {
+    const dds = await db.freightCarrier.create({ data: { name: "DDS" } });
+    const ltl = await db.freightCarrier.create({ data: { name: "LTL Co" } });
+    await freight(dds.id, { costCents: 25_000, pallets: 2 });
+    await freight(dds.id, { costCents: 15_000, pallets: 1, state: "CA" });
+    await freight(ltl.id, { costCents: 900, pallets: 3, pickedUpAt: "2026-11-02T09:00:00Z" });
+    // Left out: booked but not picked up, waiting for a quote, cancelled, picked up too long ago.
+    await freight(ltl.id, { status: "BOOKED", pickedUpAt: null });
+    await freight(ltl.id, { status: "NEEDS_QUOTE", pickedUpAt: null });
+    await freight(ltl.id, { status: "CANCELLED", pickedUpAt: "2026-11-01T10:00:00Z" });
+    await freight(ltl.id, { pickedUpAt: "2026-09-01T10:00:00Z" });
+    return { dds, ltl };
+  }
+
+  const seedFreight = async () => ({ ...(await seed()), ...(await addFreight()) });
+
+  it("adds picked-up bookings to carrier spend, and nothing else", async () => {
+    const { admin, ups, usps } = await seed();
+    const parcelsOnly = await realOrders(db, admin, {}, { now });
+    const { dds, ltl } = await addFreight();
+
+    const result = await realOrders(db, admin, {}, { now });
+    expect(result.byCarrier).toEqual([
+      {
+        carrierId: dds.id,
+        name: "DDS",
+        freight: true,
+        shipments: 2,
+        packages: 0,
+        pallets: 3,
+        spendCents: 40_000,
+      },
+      {
+        carrierId: ups.carrier.id,
+        name: "UPS main",
+        freight: false,
+        shipments: 2,
+        packages: 2,
+        pallets: 0,
+        spendCents: 1450,
+      },
+      {
+        carrierId: usps.carrier.id,
+        name: "USPS",
+        freight: false,
+        shipments: 2,
+        packages: 2,
+        pallets: 0,
+        spendCents: 1410,
+      },
+      {
+        carrierId: ltl.id,
+        name: "LTL Co",
+        freight: true,
+        shipments: 1,
+        packages: 0,
+        pallets: 3,
+        spendCents: 900,
+      },
+    ]);
+    // The parcel comparisons read the labels alone.
+    expect(result.choice).toEqual(parcelsOnly.choice);
+    expect(result.choice.packages).toBe(4);
+    expect(result.byService).toHaveLength(3);
+    expect(result.laneCost).toEqual(parcelsOnly.laneCost);
+    expect(result.costVsCharged).toEqual(parcelsOnly.costVsCharged);
+    expect(result.alternatives.total).toBe(4);
+    expect(result.options.carriers.map((c) => c.name)).toEqual([
+      "DDS",
+      "LTL Co",
+      "UPS main",
+      "USPS",
+    ]);
+  });
+
+  it("filters freight by carrier and lane, and leaves it out for a service or a box", async () => {
+    const { admin, a, usps, dds } = await seedFreight();
+    const byFreightCarrier = await realOrders(db, admin, { carrierId: dds.id }, { now });
+    expect(byFreightCarrier.byCarrier).toMatchObject([
+      { carrierId: dds.id, shipments: 2, pallets: 3, spendCents: 40_000 },
+    ]);
+    expect(byFreightCarrier.choice.packages).toBe(0);
+
+    const byState = await realOrders(db, admin, { country: "US", state: "CA" }, { now });
+    expect(byState.byCarrier.filter((c) => c.freight)).toMatchObject([
+      { carrierId: dds.id, shipments: 1, pallets: 1, spendCents: 15_000 },
+    ]);
+
+    const byService = await realOrders(db, admin, { serviceId: usps.services[0]?.id }, { now });
+    expect(byService.byCarrier.filter((c) => c.freight)).toEqual([]);
+    const byBox = await realOrders(db, admin, { boxId: a.boxIds[0] ?? undefined }, { now });
+    expect(byBox.byCarrier.filter((c) => c.freight)).toEqual([]);
+  });
+
+  it("counts a booking on its pickup day, whole UTC days inclusive", async () => {
+    const dds = await db.freightCarrier.create({ data: { name: "DDS" } });
+    await freight(dds.id, { pickedUpAt: "2026-11-01T23:59:59.999Z" });
+    await freight(dds.id, { pickedUpAt: "2026-11-02T00:00:00.000Z" });
+    const admin = await createActor(db, ["ADMIN"]);
+    const result = await realOrders(db, admin, { from: "2026-10-01", to: "2026-11-01" }, { now });
+    expect(result.byCarrier).toMatchObject([{ carrierId: dds.id, shipments: 1 }]);
   });
 });

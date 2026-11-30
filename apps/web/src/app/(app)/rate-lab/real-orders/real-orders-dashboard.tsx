@@ -194,7 +194,7 @@ export function RealOrdersDashboard() {
         </p>
       )}
       {data &&
-        (data.choice.packages === 0 ? (
+        (data.byCarrier.length === 0 ? (
           <p className="rounded-box bg-base-100 p-4 shadow-sm">{t("empty")}</p>
         ) : (
           <Dashboard data={data} />
@@ -412,10 +412,18 @@ export function CarrierChart({
           </thead>
           <tbody>
             {data.byCarrier.map((c) => (
+              // A freight carrier's bookings count pallets, not packages, so they have no share.
               <tr key={c.carrierId}>
-                <td>{c.name}</td>
-                <td className="text-end">{format.number(c.packages)}</td>
-                <td className="text-end">{percent(c.packages, total)}</td>
+                <td>
+                  {c.name}
+                  {c.freight && (
+                    <span className="badge badge-ghost badge-sm ms-2">{t("freightBadge")}</span>
+                  )}
+                </td>
+                <td className="text-end">
+                  {c.freight ? t("pallets", { count: c.pallets }) : format.number(c.packages)}
+                </td>
+                <td className="text-end">{c.freight ? "—" : percent(c.packages, total)}</td>
                 <td className="text-end">{cents(c.spendCents)}</td>
               </tr>
             ))}

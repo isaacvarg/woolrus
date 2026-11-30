@@ -42,6 +42,7 @@ vi.mock("@woolrus/db", async (original) => ({
   db: {
     $queryRaw: mocks.queryRaw,
     shippingCarrier: { findMany: mocks.findMany },
+    freightCarrier: { findMany: mocks.findMany },
     carrierService: { findMany: mocks.findMany },
     box: { findMany: mocks.findMany },
     rateLabRun: { findUnique: mocks.findUnique },
@@ -128,7 +129,7 @@ describe("GET /api/rate-lab/real-orders/export.csv", () => {
     );
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
-    expect(new TextDecoder().decode(bytes.slice(3))).toMatch(/^Order,Package,.*,Reason\r\n$/);
+    expect(new TextDecoder().decode(bytes.slice(3))).toMatch(/^Order,Package,.*,Reason,Pallets\r\n$/);
     const values = mocks.queryRaw.mock.calls[0]?.slice(1);
     expect(values).toEqual(
       expect.arrayContaining([new Date("2026-10-01"), new Date("2026-11-01")]),

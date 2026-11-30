@@ -220,16 +220,59 @@ describe("realOrdersCsv", () => {
     );
     expect(csv.filename).toBe("real-orders-2026-10-01-2026-11-03.csv");
     expect((await text(csv)).split("\r\n")).toEqual([
-      "Order,Package,Purchased at,Lane,Parcel,Provider,Carrier,Service,Amount,Currency,Delivery days,Cheapest,Bought,Reason",
-      '1002,1,2026-11-02T10:00:00.000Z,US-TX,Box 1002,SHIPSTATION,"UPS, main",Ground,6.5,USD,5,yes,yes,',
-      '1001,1,2026-11-01T10:00:00.000Z,US-TX,Box 1001,SHIPSTATION,"UPS, main",Ground,7,USD,5,yes,no,',
-      '1001,1,2026-11-01T10:00:00.000Z,US-TX,Box 1001,SHIPSTATION,"UPS, main","Next ""Day"" Air",20,USD,1,no,yes,FASTER_DELIVERY',
+      "Order,Package,Purchased at,Lane,Parcel,Provider,Carrier,Service,Amount,Currency,Delivery days,Cheapest,Bought,Reason,Pallets",
+      '1002,1,2026-11-02T10:00:00.000Z,US-TX,Box 1002,SHIPSTATION,"UPS, main",Ground,6.5,USD,5,yes,yes,,',
+      '1001,1,2026-11-01T10:00:00.000Z,US-TX,Box 1001,SHIPSTATION,"UPS, main",Ground,7,USD,5,yes,no,,',
+      '1001,1,2026-11-01T10:00:00.000Z,US-TX,Box 1001,SHIPSTATION,"UPS, main","Next ""Day"" Air",20,USD,1,no,yes,FASTER_DELIVERY,',
       "",
     ]);
 
     // Without filters, the last 30 days and every lane.
     const all = await text(await realOrdersCsv(db, admin, {}, { now }));
     expect(all.split("\r\n").filter((line) => line.startsWith("1003,"))).toHaveLength(1);
+  });
+
+  it("writes a picked-up freight booking as one row on its pickup date, with its pallets", async () => {
+    const { ground } = await services();
+    await bought("1001", "TX", [quote(ground, 700, 5)], 0, null, "2026-11-01T10:00:00Z");
+    await bought("1002", "TX", [quote(ground, 650, 5)], 0, null, "2026-11-02T10:00:00Z");
+    const carrier = await db.freightCarrier.create({ data: { name: "DDS, Inc" } });
+    for (const [number, status, pickedUpAt] of [
+      ["2001", "PICKED_UP", "2026-11-01T18:00:00Z"],
+      ["2002", "BOOKED", null],
+      ["2003", "CANCELLED", "2026-11-01T18:00:00Z"],
+    ] as const) {
+      const { order } = await createOrder(db, {
+        number,
+        packages: [
+          { pallet: true, weightOz: 8000 },
+          { pallet: true, weightOz: 8000 },
+        ],
+      });
+      await db.freightBooking.create({
+        data: {
+          orderId: order.id,
+          currency: "USD",
+          status,
+          carrierId: carrier.id,
+          costCents: 31_050,
+          bolNumber: "BOL-1",
+          pickedUpAt: pickedUpAt ? new Date(pickedUpAt) : null,
+        },
+      });
+    }
+
+    const admin = await createActor(db, ["ADMIN"]);
+    const csv = await realOrdersCsv(db, admin, { from: "2026-10-01", to: "2026-11-03" }, { now });
+    expect((await text(csv)).split("\r\n").slice(1)).toEqual([
+      '1002,1,2026-11-02T10:00:00.000Z,US-TX,Box 1002,SHIPSTATION,"UPS, main",Ground,6.5,USD,5,yes,yes,,',
+      '2001,,2026-11-01T18:00:00.000Z,US-TX,,FREIGHT,"DDS, Inc",,310.5,USD,,,yes,,2',
+      '1001,1,2026-11-01T10:00:00.000Z,US-TX,Box 1001,SHIPSTATION,"UPS, main",Ground,7,USD,5,yes,yes,,',
+      "",
+    ]);
+    // A service or box filter is about parcels: no freight.
+    const byService = await text(await realOrdersCsv(db, admin, { serviceId: ground.id }, { now }));
+    expect(byService).not.toContain("FREIGHT");
   });
 
   it("needs report.read, which a Rate Lab user doesn't have, and refuses bad filters", async () => {

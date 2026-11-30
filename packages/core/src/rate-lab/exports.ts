@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { CsvCell } from "../csv";
 import { AppError } from "../errors";
 import { type Actor, assertCan } from "../permissions";
-import { realOrderRows } from "./real-orders";
+import { type FreightSpendRow, realOrderRows } from "./real-orders";
 import { getLabRun } from "./run-detail";
 import { groupBy } from "./shared";
 
@@ -40,6 +40,7 @@ export const REAL_ORDERS_CSV_HEADER = [
   "Lane",
   "Parcel",
   ...QUOTE_COLUMNS,
+  "Pallets",
 ] as const;
 
 const yesNo = (value: boolean) => (value ? "yes" : "no");
@@ -83,7 +84,8 @@ export async function labRunCsv(db: Db, actor: Actor, input: { id: string }): Pr
 
 /**
  * Every quote of each package the Real orders dashboard reads with these filters, newest package
- * first; `report.read`. QA's reason is on the bought quote's row.
+ * first; `report.read`. QA's reason is on the bought quote's row. A picked-up freight booking
+ * (SPEC-freight "Spend") is one row on its pickup date, with its cost and pallets and no quote.
  */
 export async function realOrdersCsv(
   db: DbTx,
@@ -94,11 +96,41 @@ export async function realOrdersCsv(
   assertCan(actor, "report.read");
   const parsed = RealOrdersInput.safeParse(input);
   if (!parsed.success) throw new AppError("BAD_REQUEST", "errors.validation");
-  const { from, to, rows: labels, names } = await realOrderRows(db, parsed.data, now);
+  const { from, to, rows: labels, freight, names } = await realOrderRows(db, parsed.data, now);
   const newest = [...labels].sort(
     (a, b) =>
       b.purchasedAt.getTime() - a.purchasedAt.getTime() || b.labelId.localeCompare(a.labelId),
   );
+
+  const bookings = [...freight].sort(
+    (a, b) =>
+      b.pickedUpAt.getTime() - a.pickedUpAt.getTime() || b.bookingId.localeCompare(a.bookingId),
+  );
+  let nextBooking = 0;
+  /** The bookings picked up after `at` (all that are left without it) not yet written. */
+  function* bookingsAfter(at?: Date) {
+    for (; nextBooking < bookings.length; nextBooking++) {
+      const f = bookings[nextBooking] as FreightSpendRow;
+      if (at && f.pickedUpAt <= at) return;
+      yield [
+        f.orderNumber,
+        null,
+        f.pickedUpAt.toISOString(),
+        laneName(f.country, f.state),
+        null,
+        "FREIGHT",
+        names.carriers.get(f.carrierId) ?? null,
+        null,
+        amount(f.costCents),
+        f.currency,
+        null,
+        null,
+        yesNo(true),
+        null,
+        f.pallets,
+      ];
+    }
+  }
 
   async function* rows() {
     for (let i = 0; i < newest.length; i += PACKAGE_BATCH) {
@@ -121,6 +153,7 @@ export async function realOrdersCsv(
       });
       const byFetch = groupBy(quotes, (q) => q.fetchId);
       for (const label of batch) {
+        yield* bookingsAfter(label.purchasedAt);
         for (const q of byFetch.get(label.fetchId) ?? []) {
           const bought = q.id === label.quoteId;
           yield [
@@ -138,10 +171,12 @@ export async function realOrdersCsv(
             yesNo(q.cheapest),
             yesNo(bought),
             bought ? label.reason : null,
+            null,
           ];
         }
       }
     }
+    yield* bookingsAfter();
   }
   const last = new Date(to.getTime() - 1);
   return {

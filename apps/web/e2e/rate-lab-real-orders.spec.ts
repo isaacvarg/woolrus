@@ -13,8 +13,14 @@ const prefix = `E2E real ${crypto.randomUUID().slice(0, 8)}`;
 const labelIds: string[] = [];
 const fetchIds: string[] = [];
 const carrierIds: string[] = [];
+const freightCarrierIds: string[] = [];
 
 test.afterAll(async () => {
+  // Bookings go with their orders; freight carriers are never deleted, only archived.
+  await db.freightCarrier.updateMany({
+    where: { id: { in: freightCarrierIds } },
+    data: { archivedAt: new Date() },
+  });
   await db.shippingLabel.deleteMany({ where: { id: { in: labelIds } } });
   await db.rateFetch.deleteMany({ where: { id: { in: fetchIds } } });
   await db.carrierService.deleteMany({ where: { carrierId: { in: carrierIds } } });
@@ -270,4 +276,47 @@ test("Real orders filters by carrier, service and lane; a new carrier or country
   // Fake data travels as 1, like the PDF report's link.
   await page.getByText("Include fake data").click();
   await expect(csv).toHaveAttribute("href", /includeFake=1/);
+});
+
+test("a picked-up freight booking counts in carrier spend with its pallets", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Rate Lab users are on desktops (assumption 5)");
+  // SPEC-freight "Spend" (#250).
+  const carrier = await db.freightCarrier.create({ data: { name: `${prefix} Freight` } });
+  freightCarrierIds.push(carrier.id);
+  const order = await createOrder({ status: "COMPLETED", quantity: 1 });
+  const pallet = { orderId: order.id, kind: "PALLET" as const, lengthIn: 48, widthIn: 40 };
+  await db.package.createMany({
+    data: [
+      { ...pallet, number: 1, heightIn: 50, weightOz: 8000 },
+      { ...pallet, number: 2, heightIn: 36, weightOz: 6400 },
+    ],
+  });
+  await db.freightBooking.create({
+    data: {
+      orderId: order.id,
+      currency: "USD",
+      status: "PICKED_UP",
+      carrierId: carrier.id,
+      costCents: 31_050,
+      bolNumber: "BOL-E2E",
+      pickedUpAt: new Date(Date.now() - 60 * 60 * 1000),
+    },
+  });
+
+  await signInAs(page, ["ADMIN"]);
+  await page.goto("/rate-lab/real-orders");
+  const spend = page.getByRole("figure", { name: "Spend by carrier" });
+  await spend.getByRole("button", { name: "Show the data" }).click({ timeout: 30_000 });
+  const row = spend.getByRole("row").filter({ hasText: carrier.name });
+  await expect(row).toContainText("Freight");
+  await expect(row).toContainText("2 pallets");
+  await expect(row).toContainText("$310.50");
+
+  // The carrier filter offers freight carriers too, and picks the booking alone.
+  await page.getByRole("button", { name: /Carrier/ }).click();
+  await page.getByRole("option", { name: carrier.name, exact: true }).click();
+  await expect(spend.getByRole("row").filter({ hasText: carrier.name })).toBeVisible();
+  await expect(spend.getByRole("row")).toHaveCount(2);
 });
