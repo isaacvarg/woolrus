@@ -15,7 +15,7 @@ import { fakeStoreFor } from "./support/shipping";
 // The freight journey end to end (SPEC-freight success criterion 11, #251). A zone rule places an
 // imported order in a pick → QA → pack freight zone; the crew picks it, QA verifies it and the
 // packer builds two pallets. QA prints the placards and invoice. The Scheduler books it with a BOL.
-// A repack adds a third pallet, which brings back Re-quote needed, and the Scheduler books it
+// Packing reopens and a third pallet is added, which brings back Re-quote needed; the Scheduler books it
 // again. An Admin marks it picked up, editing the customer note; the woo.push job then completes
 // it in the (fake) store with the BOL and the note, and its cost shows in Real orders spend.
 //
@@ -268,16 +268,17 @@ test("a freight order goes from import to picked up, booked twice, and is comple
     noteDraft: "Your pallets are on their way. BOL BOL-251-A.",
   });
 
-  // An Admin reopens packing from the Ready queue, and the packer adds a third pallet.
+  // An Admin sends it back to Packing from the order page (a freight zone has no Ready queue),
+  // and the packer adds a third pallet.
   await signInAs(page, ["ADMIN"]);
-  await openInQueue(page, `/z/${zone.id}/queue/ready`, tag, order.number);
-  const select = page.getByRole("checkbox", { name: `Select #${order.number}` });
-  await page.locator("label", { has: select }).click(slowRender);
-  await page.getByRole("button", { name: "Repack (1)" }).click();
-  const repack = page.getByRole("dialog", { name: "Repack orders" });
-  await repack.getByLabel("Reason").fill("a pallet was too tall for the truck");
-  await repack.getByRole("button", { name: /repack/i }).click();
-  await expect(page.getByText("1 order is back in Packing.")).toBeVisible(slowRender);
+  await page.goto(`/orders/${order.id}`);
+  await page.getByRole("button", { name: "Force status" }).click(slowRender);
+  const force = page.getByRole("dialog", { name: "Force status" });
+  // React Aria keeps the input visually hidden; people tap the label.
+  await force.getByText("Packing", { exact: true }).click();
+  await force.getByRole("textbox", { name: "Reason" }).fill("a pallet was too tall for the truck");
+  await force.getByRole("button", { name: "Force status" }).click();
+  await expect(page.getByTestId("order-status")).toHaveText("Packing", slowRender);
   expect(await bookingOf(order.id)).toMatchObject({ status: "NEEDS_QUOTE", requoteNeeded: true });
 
   await crew(page, "PACKER", zone.id);
