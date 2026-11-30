@@ -11,7 +11,13 @@ import type { LotRuleSettings } from "./needs-lot";
 // Lot rules (SPEC-lumexia "Lot rules and linking", decision 3): admins switch on the Lumexia item,
 // procurement and inventory types whose items need a lot. Types are matched by id, never by name.
 
-export { type LotRuleProduct, type LotRuleSettings, needsLot } from "./needs-lot";
+export {
+  isSample,
+  type LotRuleProduct,
+  type LotRuleSettings,
+  lotRuleProductSelect,
+  needsLot,
+} from "./needs-lot";
 
 const kinds = [
   { kind: "item", group: "itemTypes", input: "itemTypeIds", column: "lumexiaLotItemTypeIds" },

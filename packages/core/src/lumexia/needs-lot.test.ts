@@ -10,6 +10,7 @@ const OTHER = "0190a000-0000-7000-8000-000000000009";
 
 const linked: LotRuleProduct = {
   physical: true,
+  sku: "BASE1480",
   lumexiaItemId: "item-1",
   lumexiaItemTypeId: ITEM,
   lumexiaProcurementTypeId: PROCUREMENT,
@@ -66,6 +67,20 @@ describe("needsLot", () => {
       false,
     ],
     ["non-physical, override true", { physical: false, lotOverride: true }, none, false],
+    [
+      "sample (SKU ends in S), its type switched on",
+      { sku: "BASE1480S" },
+      only("lumexiaLotItemTypeIds", [ITEM]),
+      false,
+    ],
+    [
+      "sample, lowercase s suffix",
+      { sku: "base1480s" },
+      only("lumexiaLotItemTypeIds", [ITEM]),
+      false,
+    ],
+    ["sample, override true", { sku: "BASE1480S", lotOverride: true }, none, true],
+    ["no SKU, its type switched on", { sku: null }, only("lumexiaLotItemTypeIds", [ITEM]), true],
     [
       "linked with null type ids",
       {

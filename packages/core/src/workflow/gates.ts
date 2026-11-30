@@ -13,7 +13,7 @@ import type {
 import type { ErrorCode } from "@woolrus/i18n";
 import { notFound, type UnmetCondition } from "../errors";
 import { placardsUnmet } from "../freight/gates";
-import { type LotRuleSettings, needsLot } from "../lumexia/needs-lot";
+import { type LotRuleSettings, lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
 import { loadCheckSettings } from "../packing/check-inputs";
 import { evaluateOrderTrips } from "../packing/trips";
 import { boxConfirmRequired } from "../qa/box-confirm";
@@ -381,16 +381,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
           pickStatus: true,
           pickedQuantity: true,
           qaVerifiedQuantity: true,
-          product: {
-            select: {
-              physical: true,
-              lumexiaItemId: true,
-              lumexiaItemTypeId: true,
-              lumexiaProcurementTypeId: true,
-              lumexiaInventoryTypeId: true,
-              lotOverride: true,
-            },
-          },
+          product: { select: lotRuleProductSelect },
           voids: { where: { undoneAt: null }, select: { quantity: true } },
         },
       },

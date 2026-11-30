@@ -228,8 +228,10 @@ All need `lumexia.manage` (Admin). The ones that call Lumexia also need a config
 | `setLotOverride({ productId, lotOverride: true \| false \| null })` | Requires a link (`errors.lumexia.notLinked`). Audited. |
 
 A line **needs a lot** when it is physical, its product is linked, and either `lotOverride` is `true`, or
-`lotOverride` is `null` and **any** of the product's item type, procurement type or inventory type is in the
-matching Settings list (`needsLot(product, settings)`, pure, in `rules.ts`). Rules and overrides are read live, so a change affects
+`lotOverride` is `null`, the product isn't a **sample** (its SKU ends in `S`, e.g. `BASE1480S`; `isSample`), and
+**any** of the product's item type, procurement type or inventory type is in the matching Settings list
+(`needsLot(product, settings)`, pure, in `rules.ts`). A sample links to its full size's Lumexia item, so without
+that check it would inherit the full size's rule; its override can still turn lots on (#240). Rules and overrides are read live, so a change affects
 orders still in Packing; orders past Packing aren't re-gated (QA's gate doesn't check `lotMissing`).
 
 Variations have no link of their own: a line for any variation uses its parent product's link (decision 4).
@@ -348,7 +350,7 @@ lookup uses `order.read`.
 2. **Health:** `/api/health` reports `lumexia` as `unconfigured`, `ok` or `down`, and `down` doesn't fail the
    endpoint. **Test connection** reports the same.
 3. **Lot rules:** `needsLot` is true for a linked physical product when any of its three types is switched on,
-   or its override is `true`, and false for an override of `false` or an unlinked product (unit tests over the
+   or its override is `true`, and false for an override of `false`, a sample with no override, or an unlinked product (unit tests over the
    table of cases). Switching a type on makes an order already in Packing need lots. `getLotRules` lists all three
    kinds with their switches and `isTracked`, reports unknown ids, and works read-only when Lumexia is down.
 4. **Linking:** `suggestLinks` matches SKUs to reference codes and aliases case-insensitively, resolves
