@@ -54,7 +54,14 @@ export function FreightBoardScreen({
           )}
         </div>
       </details>
-      {open && <BookingDialog row={open} canPickUp={canPickUp} onClose={() => setOpenId(null)} />}
+      {open && (
+        <BookingDialog
+          row={open}
+          noteMode={board.data.noteMode}
+          canPickUp={canPickUp}
+          onClose={() => setOpenId(null)}
+        />
+      )}
     </>
   );
 }

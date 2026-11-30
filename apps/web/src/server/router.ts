@@ -118,6 +118,7 @@ import {
   markPickedUp,
   myPicks,
   orderCustoms,
+  orderFreightBooking,
   orderMutations,
   orderPrintableLabels,
   packCheckStats,
@@ -153,6 +154,7 @@ import {
   reportsToday,
   requestSync,
   resendInvitation,
+  resetNoteDraft,
   resolveIssue,
   resolveVoids,
   restoreBox,
@@ -171,6 +173,7 @@ import {
   scanVerify,
   searchLumexiaItems,
   selectRate,
+  sendNoteEarly,
   sendTestEmail,
   setCarrierEnabled,
   setCarrierLabel,
@@ -216,6 +219,7 @@ import {
   updateLabAddress,
   updateLabParcel,
   updateNote,
+  updateNoteDraft,
   updatePreferences,
   updatePriorityRule,
   updateProductCustoms,
@@ -628,6 +632,18 @@ export const router = implementer.router({
     book: api.freight.book.handler(({ input, context }) => bookFreight(db, context.actor, input)),
     markPickedUp: api.freight.markPickedUp.handler(({ input, context }) =>
       markPickedUp(db, context.actor, input),
+    ),
+    orderBooking: api.freight.orderBooking.handler(({ input, context }) =>
+      orderFreightBooking(db, context.actor, input),
+    ),
+    updateNoteDraft: api.freight.updateNoteDraft.handler(({ input, context }) =>
+      updateNoteDraft(db, context.actor, input),
+    ),
+    resetNoteDraft: api.freight.resetNoteDraft.handler(({ input, context }) =>
+      resetNoteDraft(db, context.actor, input),
+    ),
+    sendNoteEarly: api.freight.sendNoteEarly.handler(({ input, context }) =>
+      sendNoteEarly(db, context.actor, input),
     ),
   },
   freightCarriers: {

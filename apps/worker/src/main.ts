@@ -23,6 +23,7 @@ import {
   runStorageDeleteJob,
   runValidateLotsJob,
   runWooPushJob,
+  runWooPushNotesJob,
   s3ConfigFromEnv,
   sweepLots,
   sweepOrphanFiles,
@@ -286,6 +287,16 @@ await boss.work(
   { ...META, localConcurrency: 2 },
   runJob<JobPayloads[typeof queues.wooPush]>(queues.wooPush, async (job) => ({
     ...(await runWooPushJob(db, job.data, { finalAttempt: isFinalAttempt(job) })),
+  })),
+);
+
+// A freight customer note sent early (SPEC-freight "Send early"): the same retries as woo.push. One
+// that never gets through is posted by the order's woo.push at pickup.
+await boss.work(
+  queues.wooPushNotes,
+  META,
+  runJob<JobPayloads[typeof queues.wooPushNotes]>(queues.wooPushNotes, async (job) => ({
+    ...(await runWooPushNotesJob(db, job.data, { finalAttempt: isFinalAttempt(job) })),
   })),
 );
 

@@ -2,9 +2,11 @@ import type { FreightBoard, FreightBoardRow, FreightNoteStatus } from "@woolrus/
 import type { DbTx, Prisma } from "@woolrus/db";
 import { forbidden } from "../errors";
 import { type Actor, assertCan } from "../permissions";
+import { loadSettings } from "../settings/service";
 import { toNumber } from "../units";
 import { hasZoneAccess } from "../zones/access";
 import { bookingInclude, toFreightBookingDto } from "./booking";
+import { noteChangedSinceEdit } from "./note";
 import { paperworkPrintedAt } from "./paperwork";
 
 // The Freight board (SPEC-freight "Freight board"): a freight zone's orders whose packing is done
@@ -43,7 +45,7 @@ function noteStatus(booking: {
   return booking.noteDraft ? "DRAFT" : "NONE";
 }
 
-function toRow(order: BoardOrder): FreightBoardRow {
+function toRow(order: BoardOrder, changedSinceEdit = false): FreightBoardRow {
   const booking = order.freightBooking;
   if (!booking) throw new Error(`freight board: order ${order.id} has no booking`);
   const address = (order.shippingAddress ?? {}) as Record<string, unknown>;
@@ -71,7 +73,7 @@ function toRow(order: BoardOrder): FreightBoardRow {
       order.freightPaperwork?.invoicePrintedAt,
     ),
     noteStatus: noteStatus(booking),
-    booking: toFreightBookingDto(booking),
+    booking: toFreightBookingDto(booking, { noteChangedSinceEdit: changedSinceEdit }),
   };
 }
 
@@ -109,8 +111,19 @@ export async function freightBoard(
     orderBy: [{ freightBooking: { pickedUpAt: "desc" } }, { id: "asc" }],
   });
   // `sort` is stable, so the oldest-first order holds within each group.
-  const rows = open.map(toRow).sort((a, b) => rank(a) - rank(b));
-  return { rows, recentlyPickedUp: pickedUp.map(toRow) };
+  // The edit warning needs a render; only edited, unsent drafts (rare) pay for it.
+  const rows: FreightBoardRow[] = [];
+  for (const order of open) {
+    const booking = order.freightBooking;
+    rows.push(toRow(order, booking ? await noteChangedSinceEdit(db, booking) : false));
+  }
+  rows.sort((a, b) => rank(a) - rank(b));
+  const { freightNoteMode } = await loadSettings(db);
+  return {
+    rows,
+    recentlyPickedUp: pickedUp.map((order) => toRow(order)),
+    noteMode: freightNoteMode,
+  };
 }
 
 /** The nav badge: board rows still waiting for a quote, re-quotes included. */

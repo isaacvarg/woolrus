@@ -8,6 +8,7 @@ import { notifyOrderChanged } from "../workflow/notify";
 import { hasZoneAccess } from "../zones/access";
 import { setFreightBookedHook } from "../zones/move";
 import { bookableFreightCarrier } from "./carriers";
+import { bookingDto, refreshNoteDraft } from "./note";
 
 // Freight booking (SPEC-freight "Booking"): one per freight order, made when it first reaches
 // Ready. The Scheduler books it outside Woolrus and records the carrier, cost and BOL here. Woo
@@ -24,7 +25,14 @@ type BookingRow = Prisma.FreightBookingGetPayload<{ include: typeof bookingInclu
 const toDay = (date: Date | null) => (date ? date.toISOString().slice(0, 10) : null);
 const fromDay = (day: string | null | undefined) => (day ? new Date(`${day}T00:00:00Z`) : null);
 
-export function toFreightBookingDto(row: BookingRow): FreightBookingDto {
+/**
+ * `noteChangedSinceEdit` needs a query (`freight/note.ts`), so callers that show the Picked up
+ * dialog pass it; elsewhere it reads false.
+ */
+export function toFreightBookingDto(
+  row: BookingRow,
+  { noteChangedSinceEdit = false }: { noteChangedSinceEdit?: boolean } = {},
+): FreightBookingDto {
   return {
     id: row.id,
     orderId: row.orderId,
@@ -42,6 +50,10 @@ export function toFreightBookingDto(row: BookingRow): FreightBookingDto {
     bookedByName: row.bookedBy?.name ?? null,
     bookedAt: row.bookedAt,
     pickedUpAt: row.pickedUpAt,
+    noteDraft: row.noteDraft,
+    noteDraftEdited: row.noteDraftEdited,
+    noteSent: row.noteId !== null,
+    noteChangedSinceEdit,
     version: row.version,
   };
 }
@@ -124,6 +136,8 @@ export async function requoteFreight(tx: DbTx, actor: Actor, orderId: string): P
     where: { id: existing.id },
     data: { status: "NEEDS_QUOTE", requoteNeeded: true, version: { increment: 1 } },
   });
+  // The pallet count may change, and the draft says how many.
+  await refreshNoteDraft(tx, orderId);
   await recordAudit(tx, actor, {
     entityType: "FreightBooking",
     entityId: booking.id,
@@ -191,10 +205,8 @@ export async function bookFreight(
       },
     });
     if (updated.count === 0) throw stale();
-    const booking = await tx.freightBooking.findUniqueOrThrow({
-      where: { id: existing.id },
-      include: bookingInclude,
-    });
+    await refreshNoteDraft(tx, order.id);
+    const booking = await tx.freightBooking.findUniqueOrThrow({ where: { id: existing.id } });
 
     await recordAudit(tx, actor, {
       entityType: "FreightBooking",
@@ -206,6 +218,6 @@ export async function bookFreight(
     });
     // The board and its badge follow the order event stream.
     await notifyOrderChanged(tx, { id: order.id, status: order.status });
-    return toFreightBookingDto(booking);
+    return bookingDto(tx, booking.id);
   });
 }

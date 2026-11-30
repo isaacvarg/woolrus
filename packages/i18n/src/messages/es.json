@@ -1752,7 +1752,9 @@
       "notFreight": "Este pedido no está en una zona de carga.",
       "palletsChanged": "Las tarimas cambiaron mientras esta página estaba abierta. Recárgala e imprime de nuevo.",
       "placardsMissing": "La tarima {package} necesita su rótulo impreso y marcado como colocado.",
-      "placardNotPrinted": "El rótulo de esta tarima aún no está impreso. Pide a Admin o QA que lo impriman."
+      "placardNotPrinted": "El rótulo de esta tarima aún no está impreso. Pide a Admin o QA que lo impriman.",
+      "noteAlreadySent": "La nota para el cliente ya se envió.",
+      "noNoteDraft": "Este transportista no tiene plantilla de nota, así que no hay nota para el cliente que enviar."
     }
   },
   "emails": {
@@ -3027,7 +3029,20 @@
     "pickedUp": "Recogido",
     "markPickedUp": "Marcar como recogido",
     "pickedUpConfirm": "¿El transportista recogió el pedido {number}? WooCommerce se entera de inmediato: el pedido pasa a Completado con el BOL como rastreo.",
-    "pickedUpDone": "El pedido {number} fue recogido y está Completado."
+    "pickedUpDone": "El pedido {number} fue recogido y está Completado.",
+    "noteTitle": "Nota para el cliente",
+    "noteNone": "Este transportista no tiene plantilla de nota, así que no se envía nota al cliente.",
+    "noteAlreadySent": "La nota para el cliente ya se envió.",
+    "noteChanged": "La reserva cambió después de editar esta nota. Revísala o vuelve a la plantilla del transportista.",
+    "resetNote": "Volver a la plantilla",
+    "noteAutoHint": "Esta nota se envía al cliente cuando marcas el pedido como recogido.",
+    "noteAdminSends": "Un Admin revisa esta nota y la envía al recoger el pedido.",
+    "markPickedUpAndSend": "Marcar como recogido y enviar",
+    "markPickedUpWithoutNote": "Marcar como recogido sin nota",
+    "saveNote": "Guardar nota",
+    "noteSaved": "Nota para el cliente guardada.",
+    "sendEarly": "Enviar al cliente ahora",
+    "sentEarly": "La nota va en camino al cliente."
   },
   "paperwork": {
     "title": "Documentos de tarimas",

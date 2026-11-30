@@ -70,7 +70,7 @@ describe("markPickedUp", () => {
     const result = await markPickedUp(
       db,
       admin,
-      { orderId, expectedVersion: booking.version },
+      { orderId, expectedVersion: booking.version, note: { send: false } },
       { now },
     );
 
@@ -100,7 +100,9 @@ describe("markPickedUp", () => {
 
   it("fails the freightBooked gate while the order needs a quote, touching nothing", async () => {
     const { orderId, admin } = await readyFreightOrder();
-    await expect(markPickedUp(db, admin, { orderId, expectedVersion: 1 })).rejects.toMatchObject({
+    await expect(
+      markPickedUp(db, admin, { orderId, expectedVersion: 1, note: { send: false } }),
+    ).rejects.toMatchObject({
       kind: "CONFLICT",
       messageKey: "errors.workflow.gateFailed",
       unmet: [{ messageKey: "errors.workflow.gate.freightNotBooked" }],
@@ -118,7 +120,7 @@ describe("markPickedUp", () => {
       data: { status: "NEEDS_QUOTE", requoteNeeded: true },
     });
     await expect(
-      markPickedUp(db, admin, { orderId, expectedVersion: booking.version }),
+      markPickedUp(db, admin, { orderId, expectedVersion: booking.version, note: { send: false } }),
     ).rejects.toMatchObject({
       messageKey: "errors.workflow.gateFailed",
       unmet: [{ messageKey: "errors.workflow.gate.freightRequoteNeeded" }],
@@ -129,7 +131,11 @@ describe("markPickedUp", () => {
   it("forbids a Scheduler before reading the order", async () => {
     const { orderId, scheduler, booking } = await bookedFreightOrder();
     await expect(
-      markPickedUp(db, scheduler, { orderId, expectedVersion: booking.version }),
+      markPickedUp(db, scheduler, {
+        orderId,
+        expectedVersion: booking.version,
+        note: { send: false },
+      }),
     ).rejects.toMatchObject({ kind: "FORBIDDEN" });
     expect(await bookingOf(orderId)).toMatchObject({ status: "BOOKED" });
   });
@@ -137,12 +143,24 @@ describe("markPickedUp", () => {
   it("refuses a stale booking version and a second pickup", async () => {
     const { orderId, admin, booking } = await bookedFreightOrder();
     await expect(
-      markPickedUp(db, admin, { orderId, expectedVersion: booking.version - 1 }),
+      markPickedUp(db, admin, {
+        orderId,
+        expectedVersion: booking.version - 1,
+        note: { send: false },
+      }),
     ).rejects.toMatchObject({ kind: "CONFLICT", messageKey: "errors.freight.bookingStale" });
 
-    await markPickedUp(db, admin, { orderId, expectedVersion: booking.version });
+    await markPickedUp(db, admin, {
+      orderId,
+      expectedVersion: booking.version,
+      note: { send: false },
+    });
     await expect(
-      markPickedUp(db, admin, { orderId, expectedVersion: booking.version + 1 }),
+      markPickedUp(db, admin, {
+        orderId,
+        expectedVersion: booking.version + 1,
+        note: { send: false },
+      }),
     ).rejects.toMatchObject({ kind: "CONFLICT", messageKey: "errors.freight.bookingClosed" });
     expect(await jobs()).toHaveLength(1);
   });
@@ -151,7 +169,7 @@ describe("markPickedUp", () => {
     const admin = await createActor(db, ["ADMIN"]);
     const { order } = await createOrder(db, { status: "READY" });
     await expect(
-      markPickedUp(db, admin, { orderId: order.id, expectedVersion: 1 }),
+      markPickedUp(db, admin, { orderId: order.id, expectedVersion: 1, note: { send: false } }),
     ).rejects.toMatchObject({ kind: "NOT_FOUND" });
     await expect(
       db.$transaction((tx) =>

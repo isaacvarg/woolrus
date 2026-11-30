@@ -8,18 +8,22 @@ import { enqueue } from "../enqueue";
 import { AppError, forbidden, notFound } from "../errors";
 import { queues } from "../jobs";
 import { type Actor, assertCan } from "../permissions";
+import { loadSettings } from "../settings/service";
 import { lockOrder } from "../workflow/lock";
 import { transition } from "../workflow/service";
 import { hasZoneAccess } from "../zones/access";
-import { bookingInclude, toFreightBookingDto } from "./booking";
+import { bookingDto, createCustomerNote } from "./note";
 
 // Picked up (SPEC-freight "Picked up"): the carrier collected the pallets. The order becomes
 // Completed and only now is WooCommerce told, through the same woo.push job parcels use.
 
 /**
  * Runs the `pickedUp` transition (`freight.pickup`, the order's zone, the `freightBooked` gate),
- * marks the booking `PICKED_UP` and queues `woo.push`, all in one transaction. `expectedVersion`
- * is the booking's, as the board showed it.
+ * marks the booking `PICKED_UP`, sends the customer note and queues `woo.push`, all in one
+ * transaction. `expectedVersion` is the booking's, as the board showed it.
+ *
+ * The note (`Settings.freightNoteMode`): `ASK` sends `note.text` (the draft when omitted) when
+ * `note.send`, `AUTO` always sends the draft. There's none without a draft, or once sent early.
  */
 export async function markPickedUp(
   db: Db,
@@ -56,7 +60,6 @@ export async function markPickedUp(
         pickedUpAt: now,
         version: { increment: 1 },
       },
-      include: bookingInclude,
     });
     await recordAudit(tx, actor, {
       entityType: "FreightBooking",
@@ -67,12 +70,34 @@ export async function markPickedUp(
       at: now,
     });
 
+    if (booking.noteDraft !== null && booking.noteId === null) {
+      const { freightNoteMode } = await loadSettings(tx);
+      const text =
+        freightNoteMode === "AUTO"
+          ? booking.noteDraft
+          : input.note.send
+            ? (input.note.text ?? booking.noteDraft)
+            : null;
+      if (text !== null) {
+        await createCustomerNote(tx, actor, booking, text, { at: "pickup", now });
+      } else {
+        await recordAudit(tx, actor, {
+          entityType: "FreightBooking",
+          entityId: booking.id,
+          action: "note.skip",
+          orderId: order.id,
+          after: { noteDraft: booking.noteDraft },
+          at: now,
+        });
+      }
+    }
+
     // As `shipOrders` does for parcels: the job commits (or rolls back) with the status change.
     await tx.order.update({
       where: { id: order.id },
       data: { wooPushStatus: "PENDING", wooPushAttempts: 0, wooPushError: null },
     });
     await enqueue(tx, queues.wooPush, { orderId: order.id }, { singletonKey: order.id });
-    return toFreightBookingDto(booking);
+    return bookingDto(tx, booking.id);
   });
 }
