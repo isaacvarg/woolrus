@@ -6,6 +6,7 @@ import type {
   PackView,
 } from "@woolrus/contracts";
 import type { DbTx, Prisma } from "@woolrus/db";
+import { readBoxGroups } from "../boxes/groups";
 import { type BoxWithUse, toBoxDto, toBoxDtoWithUse, withUse } from "../boxes/service";
 import { notFound } from "../errors";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
@@ -211,9 +212,11 @@ export async function getPackView(
   });
   if (!order) throw notFound();
 
-  const [[detail], result] = await Promise.all([
+  const [[detail], result, boxGroups] = await Promise.all([
     toOrderDetails(db, [order], { now }),
     readPack(db, orderId, { boxCounts: true }),
+    // The picker's sections (SPEC-packing A2), so the dialog needs no extra request.
+    readBoxGroups(db),
   ]);
   if (!detail) throw notFound();
   return {
@@ -221,5 +224,6 @@ export async function getPackView(
     customerNote: order.customerNote,
     shippingMode: order.zone.shippingMode,
     ...result,
+    boxGroups,
   };
 }

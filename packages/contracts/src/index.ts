@@ -1,5 +1,5 @@
 import { approvers } from "./approvals";
-import { boxes } from "./boxes";
+import { boxes, boxGroups } from "./boxes";
 import { carriers } from "./carriers";
 import { freight, freightCarriers } from "./freight";
 import { freightPaperwork } from "./freight-paperwork";
@@ -65,6 +65,7 @@ export * from "./zones";
 export const contract = {
   me,
   boxes,
+  boxGroups,
   settings,
   orders,
   notes,
