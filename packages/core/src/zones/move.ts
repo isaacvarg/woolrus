@@ -1,6 +1,7 @@
-import type { Db, DbTx, Order, WorkflowStatus } from "@woolrus/db";
+import type { Db, Order, WorkflowStatus } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
+import { cancelOpenBooking, isFreightBooked } from "../freight/gates";
 import { clearTrips } from "../packing/trips";
 import { type Actor, assertCan } from "../permissions";
 import { orderFlow } from "../workflow/flow";
@@ -60,19 +61,6 @@ export function landingStatus(
   return "READY";
 }
 
-/**
- * Whether `freight` has booked the order with a carrier; a booked order can't change zone.
- * `freight` registers it, so `zones` doesn't depend on `freight`. With none, nothing is booked.
- */
-export type FreightBookedHook = (tx: DbTx, orderId: string) => Promise<boolean>;
-
-let freightBookedHook: FreightBookedHook | null = null;
-
-/** Registers (or, with null, removes) the freight booked check. */
-export function setFreightBookedHook(hook: FreightBookedHook | null): void {
-  freightBookedHook = hook;
-}
-
 export type MoveOrderToZoneInput = {
   orderId: string;
   zoneId: string;
@@ -81,31 +69,6 @@ export type MoveOrderToZoneInput = {
 };
 
 const closedStatuses: readonly WorkflowStatus[] = ["COMPLETED", "CANCELLED"];
-
-/**
- * Leaving freight, a booking still waiting for a quote is cancelled, as cancelling the order does,
- * so it can't linger once the order no longer belongs to the board. A BOOKED one refused the move,
- * and back in a freight zone, reaching Ready reopens a cancelled booking (SPEC-freight).
- */
-async function cancelWaitingBooking(tx: DbTx, actor: Actor, orderId: string, now: Date) {
-  const booking = await tx.freightBooking.findUnique({
-    where: { orderId },
-    select: { id: true, status: true },
-  });
-  if (booking?.status !== "NEEDS_QUOTE") return;
-  await tx.freightBooking.update({
-    where: { id: booking.id },
-    data: { status: "CANCELLED", version: { increment: 1 } },
-  });
-  await recordAudit(tx, actor, {
-    entityType: "FreightBooking",
-    entityId: booking.id,
-    action: "cancel",
-    before: { status: booking.status },
-    after: { status: "CANCELLED", reason: "order.moveZone" },
-    at: now,
-  });
-}
 
 export async function moveOrderToZone(
   db: Db,
@@ -144,7 +107,7 @@ export async function moveOrderToZone(
       where: { status: { in: [...liveLabelStatuses] }, package: { orderId } },
     });
     if (liveLabels > 0) throw new AppError("CONFLICT", "errors.zones.liveLabels");
-    if (freightBookedHook && (await freightBookedHook(tx, orderId))) {
+    if (await isFreightBooked(tx, orderId)) {
       throw new AppError("CONFLICT", "errors.zones.freightBooked");
     }
 
@@ -182,9 +145,8 @@ export async function moveOrderToZone(
       },
     });
 
-    if (fromFlow.shippingMode === "FREIGHT" && toFlow.shippingMode !== "FREIGHT") {
-      await cancelWaitingBooking(tx, actor, orderId, now);
-    }
+    // Out of freight, its open booking has nothing left to book (a booked one was refused above).
+    if (toFlow.shippingMode !== "FREIGHT") await cancelOpenBooking(tx, actor, orderId);
     if (toFlow.shippingMode === "FREIGHT") {
       await tx.shippingRate.deleteMany({ where: { package: { orderId } } });
       await tx.package.updateMany({

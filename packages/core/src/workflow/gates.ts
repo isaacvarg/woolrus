@@ -12,6 +12,7 @@ import type {
 } from "@woolrus/db";
 import type { ErrorCode } from "@woolrus/i18n";
 import { notFound, type UnmetCondition } from "../errors";
+import { placardsUnmet } from "../freight/gates";
 import { type LotRuleSettings, needsLot } from "../lumexia/needs-lot";
 import { loadCheckSettings } from "../packing/check-inputs";
 import { evaluateOrderTrips } from "../packing/trips";
@@ -96,10 +97,10 @@ export type GateSnapshot = {
   /** The order's zone's stage order; absent reads as pick → pack → QA. */
   stageOrder?: StageOrder;
   /**
-   * What the pallets packed hook still needs (`freight`'s placards). Asked only while a freight
-   * order is in Packing, the one place the gate is asked; empty otherwise and by default.
+   * What freight's require-placards check still needs (`freight/gates.ts`). Asked only while a
+   * freight order is in Packing, the one place the gate is asked; empty otherwise and by default.
    */
-  palletHookUnmet?: UnmetCondition[];
+  freightUnmet?: UnmetCondition[];
   /**
    * The freight booking, read only while a freight order is Ready (the one place `freightBooked`
    * is asked); null when it has none. `complete`: carrier, cost and BOL are all set.
@@ -204,7 +205,7 @@ function packed(snap: GateSnapshot, { approved }: GateOptions): UnmetCondition[]
 
 /**
  * Freight packing (SPEC-zones "Gates"): packed, and every live package a pallet with all three
- * dimensions and a weight, plus whatever the pallets packed hook asks (`freight`'s placards).
+ * dimensions and a weight, plus freight's require-placards check.
  * In pick → QA → pack, Packing is the last stage, so it also refuses what QA would have refused
  * after packing: a lot for another item (lots are scanned while packing) and an open Critical issue.
  */
@@ -215,7 +216,7 @@ function palletsPacked(snap: GateSnapshot, options: GateOptions): UnmetCondition
   });
   const last =
     snap.stageOrder === "PICK_QA_PACK" ? [...wrongItemLots(snap), ...critical(snap)] : [];
-  return [...packed(snap, options), ...pallets, ...last, ...(snap.palletHookUnmet ?? [])];
+  return [...packed(snap, options), ...pallets, ...last, ...(snap.freightUnmet ?? [])];
 }
 
 /** Freight QA (SPEC-zones "Gates"): verified, items checked per package, with no rates or labels. */
@@ -329,20 +330,6 @@ const gates: Record<GateKind, (snap: GateSnapshot, options: GateOptions) => Unme
   freightBooked,
 };
 
-/**
- * Extra conditions for the pallets packed gate, read in the gate's own transaction. `freight`
- * registers one for its "require placards" setting, so `workflow` doesn't depend on `freight`.
- * With none registered the gate asks nothing more.
- */
-export type PalletsPackedHook = (tx: DbTx, orderId: string) => Promise<UnmetCondition[]>;
-
-let palletsPackedHook: PalletsPackedHook | null = null;
-
-/** Registers (or, with null, removes) the pallets packed hook. */
-export function setPalletsPackedHook(hook: PalletsPackedHook | null): void {
-  palletsPackedHook = hook;
-}
-
 /** The conditions `kind` still needs; empty when the gate is met. */
 export function evaluateGate(
   kind: GateKind,
@@ -443,16 +430,16 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
   });
   if (!order) throw notFound();
   const shippingMode = order.zone.shippingMode;
-  const hook = order.status === "PACKING" && shippingMode === "FREIGHT" ? palletsPackedHook : null;
+  const asksPlacards = order.status === "PACKING" && shippingMode === "FREIGHT";
   const readsBooking = order.status === "READY" && shippingMode === "FREIGHT";
-  const [openCriticalIssues, settings, checkSettings, trips, palletHookUnmet, booking] =
+  const [openCriticalIssues, settings, checkSettings, trips, freightUnmet, booking] =
     await Promise.all([
       tx.qualityIssue.count({ where: { orderId, status: "OPEN", severity: "CRITICAL" } }),
       gateSettings(tx),
       loadCheckSettings(tx),
       // Only Packing asks the packed gate, so other stages skip the extra reads.
       order.status === "PACKING" ? evaluateOrderTrips(tx, orderId) : [],
-      hook ? hook(tx, orderId) : [],
+      asksPlacards ? placardsUnmet(tx, orderId) : [],
       readsBooking
         ? tx.freightBooking.findUnique({
             where: { orderId },
@@ -474,7 +461,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
     overMaxMode: checkSettings.packCheckOverMax,
     shippingMode,
     stageOrder: order.zone.stageOrder,
-    palletHookUnmet,
+    freightUnmet,
     ...(readsBooking
       ? {
           freightBooking: booking && {

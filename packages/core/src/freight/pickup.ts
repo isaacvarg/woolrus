@@ -64,6 +64,7 @@ export async function markPickedUp(
     await recordAudit(tx, actor, {
       entityType: "FreightBooking",
       entityId: booking.id,
+      orderId: order.id,
       action: "pickUp",
       before: { orderId: order.id, status: existing.status },
       after: { orderId: order.id, status: booking.status },

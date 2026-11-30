@@ -115,6 +115,65 @@ describe("booking lifecycle", () => {
   });
 });
 
+describe("booking audits", () => {
+  const unscoped = () =>
+    db.auditEvent.findMany({
+      where: { entityType: "FreightBooking", orderId: null },
+      select: { action: true },
+    });
+
+  it("carry the order's id through create, book, update, requote, reopen and cancel", async () => {
+    const { order, zoneId, admin } = await readyFreightOrder();
+    const carrier = await dds();
+    const actor = await scheduler(zoneId);
+    const booked = await bookFreight(db, actor, bookInput(order.id, carrier.id));
+    await bookFreight(
+      db,
+      actor,
+      bookInput(order.id, carrier.id, { expectedVersion: booked.version, costCents: 1 }),
+    );
+    const packing = await db.$transaction((tx) =>
+      repack(tx, admin, { orderId: order.id, expectedVersion: order.version, reason: "redo" }),
+    );
+    const cancelled = await cancel(db, admin, {
+      orderId: order.id,
+      expectedVersion: packing.version,
+      reason: "gone",
+    });
+    await forceStatus(db, admin, {
+      orderId: order.id,
+      expectedVersion: cancelled.version,
+      to: "READY",
+      reason: "back",
+    });
+
+    const actions = (
+      await db.auditEvent.findMany({
+        where: { entityType: "FreightBooking", orderId: order.id },
+        select: { action: true },
+      })
+    ).map((a) => a.action);
+    expect(actions).toEqual(
+      expect.arrayContaining(["create", "book", "update", "requote", "cancel", "reopen"]),
+    );
+    expect(await unscoped()).toEqual([]);
+  });
+
+  it("an Admin forcing a freight order past Ready cancels its open booking", async () => {
+    const { order, admin } = await readyFreightOrder();
+    await forceStatus(db, admin, {
+      orderId: order.id,
+      expectedVersion: order.version,
+      to: "COMPLETED",
+      reason: "shipped another way",
+    });
+    expect(await bookingOf(order.id)).toMatchObject({ status: "CANCELLED" });
+    expect(
+      await db.auditEvent.findFirst({ where: { entityType: "FreightBooking", action: "cancel" } }),
+    ).toMatchObject({ orderId: order.id });
+  });
+});
+
 describe("bookFreight", () => {
   it("books a needs-quote order: carrier, cost, BOL, pickup date and quote ref, audited", async () => {
     const { order, zoneId } = await readyFreightOrder();

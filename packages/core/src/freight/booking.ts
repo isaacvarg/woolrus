@@ -1,13 +1,14 @@
 import type { BookFreightInput, FreightBooking as FreightBookingDto } from "@woolrus/contracts";
-import type { Db, DbTx, FreightBooking, Prisma, WorkflowStatus } from "@woolrus/db";
+import type { Db, DbTx, Prisma, WorkflowStatus } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { AppError, forbidden, notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { lockOrder } from "../workflow/lock";
+import type { TransitionKind } from "../workflow/machine";
 import { notifyOrderChanged } from "../workflow/notify";
 import { hasZoneAccess } from "../zones/access";
-import { setFreightBookedHook } from "../zones/move";
 import { bookableFreightCarrier } from "./carriers";
+import { bookingAuditValues as auditValues, cancelOpenBooking } from "./gates";
 import { bookingDto, refreshNoteDraft } from "./note";
 
 // Freight booking (SPEC-freight "Booking"): one per freight order, made when it first reaches
@@ -58,34 +59,20 @@ export function toFreightBookingDto(
   };
 }
 
-/** What the audit row keeps of a booking: the values a Scheduler enters, and where it stands. */
-function auditValues(row: FreightBooking) {
-  return {
-    orderId: row.orderId,
-    status: row.status,
-    requoteNeeded: row.requoteNeeded,
-    carrierId: row.carrierId,
-    costCents: row.costCents,
-    currency: row.currency,
-    bolNumber: row.bolNumber,
-    pickupDate: toDay(row.pickupDate),
-    quoteRef: row.quoteRef,
-    schedulerNotes: row.schedulerNotes,
-  };
-}
-
 const openStatuses = ["NEEDS_QUOTE", "BOOKED"] as const;
 
 /**
  * Called by `transition` for every move of a freight order, on its transaction: reaching Ready
  * makes the booking if there is none yet (a cancelled one opens again), and cancelling the order
- * cancels it. A booking that exists is otherwise kept as it is: re-quote is its own rule.
+ * cancels it, as does completing it any way but `pickedUp` (an Admin's forced status). A booking
+ * that exists is otherwise kept as it is: re-quote is its own rule.
  */
 export async function followFreightOrder(
   tx: DbTx,
   actor: Actor,
   order: { id: string; currency: string },
   to: WorkflowStatus,
+  kind: TransitionKind,
 ): Promise<void> {
   if (to === "READY") {
     const existing = await tx.freightBooking.findUnique({ where: { orderId: order.id } });
@@ -99,6 +86,7 @@ export async function followFreightOrder(
     await recordAudit(tx, actor, {
       entityType: "FreightBooking",
       entityId: booking.id,
+      orderId: order.id,
       action: existing ? "reopen" : "create",
       ...(existing ? { before: auditValues(existing) } : {}),
       after: auditValues(booking),
@@ -106,20 +94,8 @@ export async function followFreightOrder(
   } else if (to === "PACKING") {
     // A repack, or a hold-resume or Admin override that reopens packing: the pallets may change.
     await requoteFreight(tx, actor, order.id);
-  } else if (to === "CANCELLED") {
-    const existing = await tx.freightBooking.findUnique({ where: { orderId: order.id } });
-    if (!existing || !(openStatuses as readonly string[]).includes(existing.status)) return;
-    const booking = await tx.freightBooking.update({
-      where: { id: existing.id },
-      data: { status: "CANCELLED", version: { increment: 1 } },
-    });
-    await recordAudit(tx, actor, {
-      entityType: "FreightBooking",
-      entityId: booking.id,
-      action: "cancel",
-      before: auditValues(existing),
-      after: auditValues(booking),
-    });
+  } else if (to === "CANCELLED" || (to === "COMPLETED" && kind !== "pickedUp")) {
+    await cancelOpenBooking(tx, actor, order.id);
   }
 }
 
@@ -141,21 +117,12 @@ export async function requoteFreight(tx: DbTx, actor: Actor, orderId: string): P
   await recordAudit(tx, actor, {
     entityType: "FreightBooking",
     entityId: booking.id,
+    orderId,
     action: "requote",
     before: auditValues(existing),
     after: auditValues(booking),
   });
 }
-
-// SPEC-freight: a booked order can't change zone. `zones` asks through this hook so it doesn't
-// depend on `freight`.
-setFreightBookedHook(async (tx, orderId) => {
-  const booking = await tx.freightBooking.findUnique({
-    where: { orderId },
-    select: { status: true },
-  });
-  return booking?.status === "BOOKED";
-});
 
 const stale = () => new AppError("CONFLICT", "errors.freight.bookingStale");
 
@@ -211,6 +178,7 @@ export async function bookFreight(
     await recordAudit(tx, actor, {
       entityType: "FreightBooking",
       entityId: booking.id,
+      orderId: order.id,
       action: existing.status === "BOOKED" ? "update" : "book",
       before: auditValues(existing),
       after: auditValues(booking),

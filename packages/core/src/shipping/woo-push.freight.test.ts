@@ -4,7 +4,7 @@ import { resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { StoreError } from "../adapters/woocommerce/errors";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
-import { pushToWoo } from "./woo-push";
+import { pushNoteEarly, pushToWoo } from "./woo-push";
 
 // SPEC-freight "Picked up": woo.push for a picked-up freight order. The BOL is the tracking number,
 // as an AST item when tracking is on and the carrier has an AST provider, otherwise one tracking
@@ -172,5 +172,67 @@ describe("woo.push for freight, replays (fake store)", () => {
     await pushToWoo(db, store, { orderId });
 
     expect(store.notesOf(wooId)).toHaveLength(1);
+  });
+});
+
+describe("woo.push for freight, escaping", () => {
+  it("posts the BOL and carrier in the tracking note as plain text", async () => {
+    const store = new FakeStoreAdapter();
+    const { orderId, wooId } = await pickedUp(store);
+    await db.freightBooking.update({
+      where: { orderId },
+      data: { bolNumber: "<b>BOL</b>&1" },
+    });
+
+    await pushToWoo(db, store, { orderId });
+
+    const note = store.notesOf(wooId)[0]?.note ?? "";
+    expect(note).toContain("BOL &lt;b&gt;BOL&lt;/b&gt;&amp;1");
+    expect(note).not.toContain("<b>");
+  });
+});
+
+describe("woo.push and an early customer note at once", () => {
+  /** A store whose first notes read is taken at once but answered only on `release`. */
+  class SlowFirstRead extends FakeStoreAdapter {
+    #reads = 0;
+    #release!: () => void;
+    readonly released = new Promise<void>((resolve) => {
+      this.#release = resolve;
+    });
+    #listed!: () => void;
+    readonly listed = new Promise<void>((resolve) => {
+      this.#listed = resolve;
+    });
+    release() {
+      this.#release();
+    }
+    override async listOrderNotes(orderId: number) {
+      const notes = await super.listOrderNotes(orderId);
+      if (this.#reads++ === 0) {
+        this.#listed();
+        await this.released;
+      }
+      return notes;
+    }
+  }
+
+  it("posts the customer note once when the early job is mid-post as pickup's push runs", async () => {
+    const store = new SlowFirstRead();
+    const { orderId, wooId } = await pickedUp(store);
+    const note = await db.note.create({
+      data: { orderId, content: "Your pallets left today.", visibility: "CUSTOMER" },
+    });
+
+    const early = pushNoteEarly(db, store, { orderId, noteId: note.id });
+    await store.listed;
+    const push = pushToWoo(db, store, { orderId });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    store.release();
+    await Promise.all([early, push]);
+
+    const customerNotes = store.notesOf(wooId).filter((n) => n.note === "Your pallets left today.");
+    expect(customerNotes).toHaveLength(1);
+    expect(await state(orderId)).toMatchObject({ wooPushStatus: "SUCCEEDED" });
   });
 });

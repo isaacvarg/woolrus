@@ -1,10 +1,10 @@
 import type { Db, WorkflowStatus } from "@woolrus/db";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder, type OrderSpec } from "../../test/factories";
 import { carrierFlow, type ZoneFlow } from "../workflow/machine";
 import { completePacking } from "../workflow/service";
-import { landingStatus, moveOrderToZone, setFreightBookedHook } from "./move";
+import { landingStatus, moveOrderToZone } from "./move";
 
 // SPEC-zones "Moving an order" (#237): an Admin moves an order to another zone. Finished work is
 // kept and the order lands on the first stage of the new zone's order it hasn't completed.
@@ -12,7 +12,6 @@ import { landingStatus, moveOrderToZone, setFreightBookedHook } from "./move";
 const db: Db = testDb();
 afterAll(() => db.$disconnect());
 beforeEach(() => resetDb(db));
-afterEach(() => setFreightBookedHook(null));
 
 const qaFirst: ZoneFlow = { stageOrder: "PICK_QA_PACK", shippingMode: "FREIGHT" };
 const packFirstFreight: ZoneFlow = { stageOrder: "PICK_PACK_QA", shippingMode: "FREIGHT" };
@@ -311,13 +310,22 @@ describe("moveOrderToZone", () => {
       expect(row.zoneSource).toBe("MANUAL");
     });
 
+    // This file imports nothing from `freight/booking`: the check must hold without it (fail closed).
     it("refuses a booked freight order, as freight reports it", async () => {
-      const booked = new Set<string>();
-      setFreightBookedHook(async (_tx, orderId) => booked.has(orderId));
       const freight = await freightZone();
       const actor = await admin();
       const { order } = await createOrder(db, { zoneId: freight.id, status: "READY" });
-      booked.add(order.id);
+      const carrier = await db.freightCarrier.create({ data: { name: "DDS" } });
+      await db.freightBooking.create({
+        data: {
+          orderId: order.id,
+          currency: "USD",
+          status: "BOOKED",
+          carrierId: carrier.id,
+          costCents: 100,
+          bolNumber: "BOL-1",
+        },
+      });
 
       await expect(
         moveOrderToZone(db, actor, {
@@ -327,6 +335,56 @@ describe("moveOrderToZone", () => {
           expectedVersion: order.version,
         }),
       ).rejects.toMatchObject({ messageKey: "errors.zones.freightBooked" });
+    });
+
+    it("cancels an open freight booking when the order leaves freight, audited on the order", async () => {
+      const freight = await freightZone();
+      const actor = await admin();
+      const { order } = await createOrder(db, { zoneId: freight.id, status: "READY" });
+      const booking = await db.freightBooking.create({
+        data: { orderId: order.id, currency: "USD", requoteNeeded: true },
+      });
+
+      await moveOrderToZone(db, actor, {
+        orderId: order.id,
+        zoneId: await standardZoneId(db),
+        reason,
+        expectedVersion: order.version,
+      });
+      expect(await db.freightBooking.findUnique({ where: { id: booking.id } })).toMatchObject({
+        status: "CANCELLED",
+        version: 2,
+      });
+      expect(
+        await db.auditEvent.findFirst({
+          where: { entityType: "FreightBooking", entityId: booking.id, action: "cancel" },
+        }),
+      ).toMatchObject({ orderId: order.id });
+    });
+
+    it("keeps an open freight booking when the order moves to another freight zone", async () => {
+      const freight = await freightZone();
+      const other = await db.zone.create({
+        data: {
+          name: "Freight 2",
+          position: 3,
+          stageOrder: "PICK_PACK_QA",
+          shippingMode: "FREIGHT",
+        },
+      });
+      const actor = await admin();
+      const { order } = await createOrder(db, { zoneId: freight.id, status: "READY" });
+      await db.freightBooking.create({ data: { orderId: order.id, currency: "USD" } });
+
+      await moveOrderToZone(db, actor, {
+        orderId: order.id,
+        zoneId: other.id,
+        reason,
+        expectedVersion: order.version,
+      });
+      expect(await db.freightBooking.findUnique({ where: { orderId: order.id } })).toMatchObject({
+        status: "NEEDS_QUOTE",
+      });
     });
 
     it("refuses an archived zone, the order's own zone, a missing reason and a stale version", async () => {
