@@ -129,7 +129,9 @@ describe("GET /api/rate-lab/real-orders/export.csv", () => {
     );
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
-    expect(new TextDecoder().decode(bytes.slice(3))).toMatch(/^Order,Package,.*,Reason,Pallets\r\n$/);
+    expect(new TextDecoder().decode(bytes.slice(3))).toMatch(
+      /^Order,Package,.*,Reason,Pallets\r\n$/,
+    );
     const values = mocks.queryRaw.mock.calls[0]?.slice(1);
     expect(values).toEqual(
       expect.arrayContaining([new Date("2026-10-01"), new Date("2026-11-01")]),
