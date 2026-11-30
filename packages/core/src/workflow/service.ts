@@ -172,7 +172,7 @@ export async function transition(
     });
   }
   // A freight order gets its booking on reaching Ready, and loses it with a cancel (SPEC-freight).
-  if (isFreight(flow)) await followFreightOrder(tx, actor, updated, to);
+  if (isFreight(flow)) await followFreightOrder(tx, actor, updated, to, kind);
   await notifyOrderChanged(tx, { id: orderId, status: to });
 
   // FR-PACK-07: rates for every package, on this transaction so a rolled-back move asks for none.

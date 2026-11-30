@@ -7,8 +7,9 @@ import { getPackView } from "../packing/queries";
 import { addPallet, setWeight } from "../packing/service";
 import type { UserActor } from "../permissions";
 import { updateSettings } from "../settings/service";
+import { placardsUnmet } from "./gates";
 import { markPaperworkPrinted } from "./paperwork";
-import { placardsUnmet, setPlacardApplied } from "./placards";
+import { setPlacardApplied } from "./placards";
 
 // SPEC-freight "Require placards" (#249): with `freightRequirePlacards` on, the packer can't finish
 // packing until every pallet's placard is printed and ticked Applied. Off (the default), placards

@@ -87,7 +87,7 @@ describe("palletsPacked gate", () => {
 
   it("adds what the pallets packed hook reported", () => {
     const placards = { messageKey: "errors.workflow.gate.palletNoDimensions" as const, params: {} };
-    expect(evaluateGate("palletsPacked", snapshot({ palletHookUnmet: [placards] }))).toEqual([
+    expect(evaluateGate("palletsPacked", snapshot({ freightUnmet: [placards] }))).toEqual([
       placards,
     ]);
   });

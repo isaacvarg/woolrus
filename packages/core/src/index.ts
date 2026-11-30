@@ -42,6 +42,7 @@ export * from "./exceptions/voids-queries";
 export * from "./freight/board";
 export * from "./freight/booking";
 export * from "./freight/carriers";
+export * from "./freight/gates";
 export * from "./freight/invoice";
 export * from "./freight/note";
 export * from "./freight/paperwork";

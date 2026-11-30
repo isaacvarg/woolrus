@@ -124,7 +124,29 @@ function notePoster(store: StoreAdapter, wooId: number) {
   };
 }
 
+/** Store calls stay well under this; the lock's transaction outlives them (as manifests do). */
+const NOTE_LOCK_TIMEOUT_MS = 120_000;
+
+/**
+ * Runs `fn` holding the order's store-notes lock. `woo.push` and an early `woo.pushNotes` both read
+ * the store's notes and post what's missing; run at once, each would miss the other's post and
+ * the customer would get the note twice. Under the lock the second one finds it pushed.
+ */
+async function withNotesLock<T>(db: Db, orderId: string, fn: () => Promise<T>): Promise<T> {
+  return db.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`woo.notes:${orderId}`}))`;
+      return fn();
+    },
+    { timeout: NOTE_LOCK_TIMEOUT_MS, maxWait: NOTE_LOCK_TIMEOUT_MS },
+  );
+}
+
 async function push(db: Db, store: StoreAdapter, orderId: string): Promise<void> {
+  await withNotesLock(db, orderId, () => pushLocked(db, store, orderId));
+}
+
+async function pushLocked(db: Db, store: StoreAdapter, orderId: string): Promise<void> {
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
     select: { wooOrderId: true, wooTrackingNoteId: true },
@@ -287,7 +309,8 @@ async function pushFreightTrackingItem(
 /** The freight tracking note: carrier, BOL and the carrier's tracking link when it has one. */
 function freightNoteText({ carrier, bolNumber }: PickedUpBooking): string {
   const link = carrier.trackingUrl ? `, ${freightTrackingUrl(carrier.trackingUrl, bolNumber)}` : "";
-  return `Your order has shipped by freight:\n${carrier.name}, BOL ${bolNumber}${link}`;
+  // The BOL is free text a Scheduler typed: plain text, as staff notes go (`plain`).
+  return plain(`Your order has shipped by freight:\n${carrier.name}, BOL ${bolNumber}${link}`);
 }
 
 /**
@@ -301,19 +324,24 @@ export async function pushNoteEarly(
   { orderId, noteId }: { orderId: string; noteId: string },
   { finalAttempt = false }: { finalAttempt?: boolean } = {},
 ): Promise<WooPushResult> {
-  const note = (await notesToPush(db, orderId)).find((n) => n.id === noteId);
-  if (!note) return { outcome: "skipped" };
   try {
-    if (!store) throw new StoreError("unauthorized", "WooCommerce isn't configured");
-    const { wooOrderId } = await db.order.findUniqueOrThrow({
-      where: { id: orderId },
-      select: { wooOrderId: true },
+    const posted = await withNotesLock(db, orderId, async () => {
+      // Read under the lock: pickup's woo.push may have posted it meanwhile.
+      const note = (await notesToPush(db, orderId)).find((n) => n.id === noteId);
+      if (!note) return false;
+      if (!store) throw new StoreError("unauthorized", "WooCommerce isn't configured");
+      const { wooOrderId } = await db.order.findUniqueOrThrow({
+        where: { id: orderId },
+        select: { wooOrderId: true },
+      });
+      const wooNoteId = await notePoster(store, wooOrderId).post(
+        noteText(note),
+        note.visibility === "CUSTOMER",
+      );
+      await markNotePushed(db, { noteId, wooNoteId });
+      return true;
     });
-    const wooNoteId = await notePoster(store, wooOrderId).post(
-      noteText(note),
-      note.visibility === "CUSTOMER",
-    );
-    await markNotePushed(db, { noteId, wooNoteId });
+    if (!posted) return { outcome: "skipped" };
   } catch (error) {
     if (!(error instanceof StoreError)) throw error;
     if (transientKinds.includes(error.kind) && !finalAttempt) throw error;
