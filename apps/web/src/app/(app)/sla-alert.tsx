@@ -3,32 +3,51 @@
 import { useQuery } from "@tanstack/react-query";
 import type { SlaStage } from "@woolrus/contracts";
 import { Clock } from "lucide-react";
+import type { Route } from "next";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment } from "react";
 import { orpc } from "@/lib/orpc";
-import { queues } from "@/lib/queues";
+import { type FloorZone, queuesFor, zonePath } from "@/lib/queues";
 
 /**
  * Orders past their stage's SLA, above the dashboard tiles (SPEC-reporting "Home dashboard").
  * Reads `orders.counts`, so it refreshes on the same order events as the tiles and the sidebar.
  */
-export function SlaAlert() {
-  const late = useQuery(orpc.orders.counts.queryOptions()).data?.late;
-  return <SlaAlertStrip late={late} />;
+export function SlaAlert({ zone }: { zone: FloorZone | null }) {
+  const late = useQuery({
+    ...orpc.orders.counts.queryOptions({ input: { zoneId: zone?.id ?? "" } }),
+    enabled: zone !== null,
+  }).data?.late;
+  return zone ? <SlaAlertStrip late={late} zone={zone} /> : null;
 }
 
 const LIST_SLOT = "\u{E000}";
 
-/** "3 in Packing and 1 in QA past SLA", each count a link to its queue; nothing while none is late. */
-export function SlaAlertStrip({ late }: { late: Record<SlaStage, number> | undefined }) {
+/**
+ * "3 in Packing and 1 in QA past SLA", each count a link to its queue in the zone, in the zone's
+ * stage order; nothing while none is late. A freight zone has no Ready queue: its late Ready orders
+ * link to the Freight board.
+ */
+export function SlaAlertStrip({
+  late,
+  zone,
+}: {
+  late: Record<SlaStage, number> | undefined;
+  zone: Pick<FloorZone, "id" | "stageOrder" | "shippingMode">;
+}) {
   const t = useTranslations("dashboard.slaAlert");
   const locale = useLocale();
-  const stages = queues.flatMap((queue) =>
-    queue.stage !== "ON_HOLD" && (late?.[queue.stage] ?? 0) > 0
-      ? [{ ...queue, stage: queue.stage, count: late?.[queue.stage] ?? 0 }]
-      : [],
-  );
+  const stages: { stage: SlaStage; href: Route; count: number }[] = [
+    ...queuesFor(zone).flatMap((queue) =>
+      queue.stage === "ON_HOLD"
+        ? []
+        : [{ stage: queue.stage, href: zonePath(zone.id, `/queue/${queue.slug}?late=1`) }],
+    ),
+    ...(zone.shippingMode === "FREIGHT"
+      ? [{ stage: "READY" as const, href: zonePath(zone.id, "/freight") }]
+      : []),
+  ].flatMap((s) => ((late?.[s.stage] ?? 0) > 0 ? [{ ...s, count: late?.[s.stage] ?? 0 }] : []));
   if (stages.length === 0) return null;
 
   // Join the links as the locale joins a list ("a, b and c"): format placeholders, then swap
@@ -46,7 +65,7 @@ export function SlaAlertStrip({ late }: { late: Record<SlaStage, number> | undef
     return (
       <Link
         key={stage.stage}
-        href={`/queue/${stage.slug}?late=1`}
+        href={stage.href}
         className="btn btn-sm min-h-11 border-warning-content/40 bg-warning-content/10 px-3 text-base text-warning-content hover:bg-warning-content/20"
       >
         {t(`stage.${stage.stage}`, { count: stage.count })}

@@ -89,6 +89,8 @@ model Package {
   orderId              String      @map("order_id") @db.Uuid
   /// 1-based position within the order ("Package 2 of 3").
   number               Int
+  /// A pallet (freight zones only) has no box; its dimensions and weight are typed. Hand-written CHECK.
+  kind                 PackageKind @default(BOX)
   boxId                String?     @map("box_id") @db.Uuid
   weightOz             Decimal?    @map("weight_oz") @db.Decimal(10, 2)
   weightOverrideReason String?     @map("weight_override_reason")
@@ -109,22 +111,38 @@ model Package {
   /// QA checked the physical box on the bench (SPEC-packing A1). Cleared when the order re-enters Packing.
   boxConfirmedAt       DateTime?   @map("box_confirmed_at") @db.Timestamptz(3)
   boxConfirmedById     String?     @map("box_confirmed_by_id") @db.Uuid
-  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// A pallet's placard was printed (SPEC-freight "Pallet paperwork"). Any change to the order's
+  /// pallets clears it, which puts the order back on the Pallet paperwork list.
+  placardPrintedAt     DateTime?   @map("placard_printed_at") @db.Timestamptz(3)
+  /// The packer ticked the printed placard Applied (SPEC-freight "Require placards"). Cleared with
+  /// `placardPrintedAt`.
+  placardAppliedAt     DateTime?   @map("placard_applied_at") @db.Timestamptz(3)
+  placardAppliedById   String?     @map("placard_applied_by_id") @db.Uuid
+  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  order         Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  box           Box?               @relation(fields: [boxId], references: [id], onDelete: Restrict)
-  boxConfirmedBy User?             @relation("PackageBoxConfirmedBy", fields: [boxConfirmedById], references: [id], onDelete: SetNull)
-  items         PackageItem[]
-  rates         ShippingRate[]
-  labels        ShippingLabel[]
-  notes         Note[]
-  qualityIssues QualityIssue[]
-  rateFetches   RateFetch[]
-  checkTrips    PackageCheckTrip[]
+  order            Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  box              Box?               @relation(fields: [boxId], references: [id], onDelete: Restrict)
+  boxConfirmedBy   User?              @relation("PackageBoxConfirmedBy", fields: [boxConfirmedById], references: [id], onDelete: SetNull)
+  placardAppliedBy User?              @relation("PackagePlacardAppliedBy", fields: [placardAppliedById], references: [id], onDelete: SetNull)
+  items            PackageItem[]
+  rates            ShippingRate[]
+  labels           ShippingLabel[]
+  notes            Note[]
+  qualityIssues    QualityIssue[]
+  rateFetches      RateFetch[]
+  checkTrips       PackageCheckTrip[]
 
   @@unique([orderId, number])
   @@map("packages")
+}
+
+/// What a package is (SPEC-zones "Pallets"): a parcel box, or a freight pallet.
+enum PackageKind {
+  BOX
+  PALLET
+
+  @@map("package_kind")
 }
 
 /// A packing check (SPEC-packing A1 "Packing checks").

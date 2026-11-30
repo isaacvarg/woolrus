@@ -1,6 +1,8 @@
 import { approvers } from "./approvals";
 import { boxes, boxGroups } from "./boxes";
 import { carriers } from "./carriers";
+import { freight, freightCarriers } from "./freight";
+import { freightPaperwork } from "./freight-paperwork";
 import { invitations } from "./invitations";
 import { issues } from "./issues";
 import { lumexia } from "./lumexia";
@@ -21,11 +23,14 @@ import { station, stations } from "./stations";
 import { sync } from "./sync";
 import { users } from "./users";
 import { voids } from "./voids";
+import { zoneRules, zones } from "./zones";
 
 export * from "./approvals";
 export * from "./base";
 export * from "./boxes";
 export * from "./carriers";
+export * from "./freight";
+export * from "./freight-paperwork";
 export * from "./invitations";
 export * from "./issues";
 export * from "./lumexia";
@@ -44,12 +49,14 @@ export * from "./rate-lab-real-orders";
 export * from "./rate-lab-run";
 export * from "./rate-lab-trends";
 export * from "./reports";
+export * from "./rule-conditions";
 export * from "./settings";
 export * from "./shipping";
 export * from "./stations";
 export * from "./sync";
 export * from "./users";
 export * from "./voids";
+export * from "./zones";
 
 /**
  * The whole API surface. Web and (later) Android clients are generated or typed from this;
@@ -68,6 +75,7 @@ export const contract = {
   qa,
   pickBatches,
   priorityRules,
+  zoneRules,
   sync,
   users,
   invitations,
@@ -82,5 +90,9 @@ export const contract = {
   rateLab,
   lumexia,
   reports,
+  zones,
+  freight,
+  freightCarriers,
+  freightPaperwork,
 };
 export type Contract = typeof contract;

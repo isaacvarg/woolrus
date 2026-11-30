@@ -10,6 +10,7 @@ import { type Actor, assertCan } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { missingCustomsByPackage } from "../shipping/customs";
 import { toOrderDetails } from "../workflow/detail";
+import { isFreight, orderFlow } from "../workflow/flow";
 import {
   evaluateGate,
   type GateSnapshot,
@@ -17,7 +18,7 @@ import {
   loadGateSnapshot,
 } from "../workflow/gates";
 import { notifyOrderChanged } from "../workflow/notify";
-import { transition } from "../workflow/service";
+import { completeStage, transition } from "../workflow/service";
 import { labelCostCents, needsCostConfirmation } from "./cost-guard";
 import type { QaOptions } from "./queries";
 import { lockForQa } from "./verify";
@@ -133,9 +134,11 @@ export type CompleteQaInput = {
 };
 
 /**
- * Complete QA. With every package's label bought and stored, it only moves the order to Ready.
- * Otherwise it records a `PURCHASING` label for each package without one, queues `labels.purchase`
- * and returns at once: the job buys the labels and makes the move.
+ * Complete QA. In a freight zone it only makes the move, through the zone's QA gate: to Ready, or
+ * to Packing when QA comes before packing. No purchase and no cost guard (SPEC-zones). With every package's label bought and stored,
+ * it only moves the order to Ready. Otherwise it records a `PURCHASING` label for each package
+ * without one, queues `labels.purchase` and returns at once: the job buys the labels and makes the
+ * move.
  */
 export async function completeQaWithLabels(
   db: Db,
@@ -148,6 +151,10 @@ export async function completeQaWithLabels(
   return db.$transaction(async (tx) => {
     const order = await lockForQa(tx, actor, orderId, now);
     if (order.version !== expectedVersion) throw new AppError("CONFLICT", "errors.workflow.stale");
+    // Freight buys nothing: the move only, to Ready, or to Packing when QA comes first.
+    if (isFreight(await orderFlow(tx, orderId))) {
+      return completeStage(tx, actor, { orderId, expectedVersion, kind: "completeQa" }, { now });
+    }
 
     const unmet = await purchaseConditions(tx, orderId, now);
     if (unmet.length > 0) {

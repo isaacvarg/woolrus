@@ -4,6 +4,7 @@ import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { showPackage } from "./support/qa";
 import { withSettingsLock } from "./support/settings-lock";
+import { inZone } from "./support/zones";
 
 const db = createDb();
 
@@ -37,7 +38,7 @@ test("Start QA claims the order; tapping a row verifies it in full and tapping a
     .getByRole("row", { name: new RegExp(order.number) })
     .getByRole("button", { name: "Start QA" })
     .click();
-  await expect(page).toHaveURL(`/qa/${order.id}`, { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone(`/qa/${order.id}`), { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: `QA #${order.number}` })).toBeVisible();
 
   const row = page.getByTestId("qa-row");

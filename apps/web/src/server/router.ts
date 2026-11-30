@@ -2,11 +2,15 @@ import { ORPCError } from "@orpc/server";
 import {
   acknowledgeCheck,
   addPackage,
+  addPallet,
   addUserEmail,
   archiveBox,
+  archiveFreightCarrier,
   archiveLabAddress,
   archiveLabGroup,
   archiveLabParcel,
+  archiveZone,
+  bookFreight,
   boxPickerColumns,
   cancelLabRun,
   cancelStationSetupCode,
@@ -21,6 +25,7 @@ import {
   createBatch,
   createBox,
   createBoxGroup,
+  createFreightCarrier,
   createInvitation,
   createLabAddress,
   createLabelPrint,
@@ -31,6 +36,8 @@ import {
   createPriorityRule,
   createShippingProviders,
   createStationUser,
+  createZone,
+  createZoneRule,
   customsProducts,
   cycleTime,
   dailyOrderActivity,
@@ -41,13 +48,17 @@ import {
   deleteNote,
   deletePackage,
   deletePriorityRule,
+  deleteZoneRule,
   dismissFailedJob,
   duplicateLabAddress,
   duplicateLabParcel,
   finishBatch,
+  freightBoard,
+  freightCounts,
   getBatch,
   getBatchSuggestions,
   getEmailSender,
+  getInvoice,
   getIssue,
   getLabRun,
   getLotRules,
@@ -56,6 +67,7 @@ import {
   getOrderShipping,
   getPackView,
   getPickView,
+  getPlacards,
   getPublicSettings,
   getQaScreen,
   getSettings,
@@ -76,6 +88,7 @@ import {
   listBoxes,
   listBoxGroups,
   listFailedJobs,
+  listFreightCarriers,
   listInvitations,
   listIssues,
   listLabAddresses,
@@ -85,6 +98,7 @@ import {
   listLabRuns,
   listNotes,
   listOrders,
+  listPaperwork,
   listPriorityRules,
   listProviders,
   listQueue,
@@ -95,6 +109,8 @@ import {
   listSyncRuns,
   listUsers,
   listVoids,
+  listZoneRules,
+  listZones,
   lockStation,
   lookupLot,
   lotChoices,
@@ -102,9 +118,12 @@ import {
   manifestCandidates,
   markLabelNotBought,
   markOutOfStock,
+  markPaperworkPrinted,
+  markPickedUp,
   moveBoxGroup,
   myPicks,
   orderCustoms,
+  orderFreightBooking,
   orderMutations,
   orderPrintableLabels,
   packCheckStats,
@@ -134,11 +153,14 @@ import {
   renameStation,
   reopenIssue,
   reorderPriorityRules,
+  reorderZoneRules,
+  reorderZones,
   repackOrders,
   reportIssue,
   reportsToday,
   requestSync,
   resendInvitation,
+  resetNoteDraft,
   resolveIssue,
   resolveVoids,
   restoreBox,
@@ -157,6 +179,7 @@ import {
   scanVerify,
   searchLumexiaItems,
   selectRate,
+  sendNoteEarly,
   sendTestEmail,
   setCarrierEnabled,
   setCarrierLabel,
@@ -165,12 +188,14 @@ import {
   setLotRules,
   setPackageBox,
   setPin,
+  setPlacardApplied,
   setProviderCredentials,
   setProviderEnabled,
   setRateSelectionReason,
   setResponsible,
   setSecret,
   setServiceEnabled,
+  setUserZones,
   setVerified,
   setWeight,
   shipOrders,
@@ -183,6 +208,7 @@ import {
   testLumexiaConnection,
   testProvider,
   testStoreConnection,
+  testZoneRules,
   throughput,
   touchStation,
   unarchiveLabAddress,
@@ -194,16 +220,20 @@ import {
   unpackUnits,
   unpickLine,
   updateBox,
+  updateFreightCarrier,
   updateIssue,
   updateLabAddress,
   updateLabParcel,
   updateNote,
+  updateNoteDraft,
   updatePreferences,
   updatePriorityRule,
   updateProductCustoms,
   updateProviderConfig,
   updateSettings,
   updateUserRoles,
+  updateZone,
+  updateZoneRule,
   voidCounts,
   voidItem,
   voidLabel,
@@ -349,12 +379,17 @@ export const router = implementer.router({
   },
   orders: {
     queue: api.orders.queue.handler(({ input, context }) => listQueue(db, context.actor, input)),
-    counts: api.orders.counts.handler(({ context }) => queueCounts(db, context.actor)),
+    counts: api.orders.counts.handler(({ input, context }) =>
+      queueCounts(db, context.actor, input),
+    ),
     dailyActivity: api.orders.dailyActivity.handler(({ input, context }) =>
       dailyOrderActivity(db, context.actor, input),
     ),
     list: api.orders.list.handler(({ input, context }) => listOrders(db, context.actor, input)),
     get: api.orders.get.handler(({ input, context }) => getOrder(db, context.actor, input)),
+    invoice: api.orders.invoice.handler(({ input, context }) =>
+      getInvoice(db, context.actor, input),
+    ),
     activity: api.orders.activity.handler(({ input, context }) =>
       getOrderActivity(db, context.actor, input),
     ),
@@ -381,6 +416,9 @@ export const router = implementer.router({
     ),
     forceStatus: api.orders.forceStatus.handler(({ input, context }) =>
       orderMutations.forceStatus(db, context.actor, input),
+    ),
+    moveZone: api.orders.moveZone.handler(({ input, context }) =>
+      orderMutations.moveZone(db, context.actor, input),
     ),
     claim: api.orders.claim.handler(({ input, context }) =>
       orderMutations.claim(db, context.actor, input),
@@ -478,6 +516,9 @@ export const router = implementer.router({
     addPackage: api.packing.addPackage.handler(({ input, context }) =>
       addPackage(db, context.actor, input),
     ),
+    addPallet: api.packing.addPallet.handler(({ input, context }) =>
+      addPallet(db, context.actor, input),
+    ),
     setBox: api.packing.setBox.handler(({ input, context }) =>
       setPackageBox(db, context.actor, input),
     ),
@@ -486,6 +527,9 @@ export const router = implementer.router({
     ),
     setWeight: api.packing.setWeight.handler(({ input, context }) =>
       setWeight(db, context.actor, input),
+    ),
+    setPlacardApplied: api.packing.setPlacardApplied.handler(({ input, context }) =>
+      setPlacardApplied(db, context.actor, input),
     ),
     packUnits: api.packing.packUnits.handler(({ input, context }) =>
       packUnits(db, context.actor, input),
@@ -514,8 +558,8 @@ export const router = implementer.router({
     create: api.pickBatches.create.handler(({ input, context }) =>
       createBatch(db, context.actor, input),
     ),
-    suggestions: api.pickBatches.suggestions.handler(({ context }) =>
-      getBatchSuggestions(db, context.actor),
+    suggestions: api.pickBatches.suggestions.handler(({ input, context }) =>
+      getBatchSuggestions(db, context.actor, input),
     ),
     get: api.pickBatches.get.handler(({ input, context }) => getBatch(db, context.actor, input)),
     scan: api.pickBatches.scan.handler(({ input, context }) => scanBatch(db, context.actor, input)),
@@ -573,6 +617,85 @@ export const router = implementer.router({
       lookupLot(db, context.actor, input),
     ),
   },
+  zones: {
+    list: api.zones.list.handler(({ input, context }) => listZones(db, context.actor, input)),
+    create: api.zones.create.handler(({ input, context }) => createZone(db, context.actor, input)),
+    update: api.zones.update.handler(({ input, context }) => updateZone(db, context.actor, input)),
+    archive: api.zones.archive.handler(({ input, context }) =>
+      archiveZone(db, context.actor, input),
+    ),
+    reorder: api.zones.reorder.handler(({ input, context }) =>
+      reorderZones(db, context.actor, input),
+    ),
+  },
+  zoneRules: {
+    list: api.zoneRules.list.handler(({ context }) => listZoneRules(db, context.actor)),
+    create: api.zoneRules.create.handler(({ input, context }) =>
+      createZoneRule(db, context.actor, input),
+    ),
+    update: api.zoneRules.update.handler(({ input, context }) =>
+      updateZoneRule(db, context.actor, input),
+    ),
+    delete: api.zoneRules.delete.handler(({ input, context }) =>
+      deleteZoneRule(db, context.actor, input),
+    ),
+    reorder: api.zoneRules.reorder.handler(({ input, context }) =>
+      reorderZoneRules(db, context.actor, input),
+    ),
+    test: api.zoneRules.test.handler(({ context }) => testZoneRules(db, context.actor)),
+  },
+  freight: {
+    board: api.freight.board.handler(({ input, context }) =>
+      freightBoard(db, context.actor, input),
+    ),
+    counts: api.freight.counts.handler(({ input, context }) =>
+      freightCounts(db, context.actor, input),
+    ),
+    book: api.freight.book.handler(({ input, context }) => bookFreight(db, context.actor, input)),
+    markPickedUp: api.freight.markPickedUp.handler(({ input, context }) =>
+      markPickedUp(db, context.actor, input),
+    ),
+    orderBooking: api.freight.orderBooking.handler(({ input, context }) =>
+      orderFreightBooking(db, context.actor, input),
+    ),
+    updateNoteDraft: api.freight.updateNoteDraft.handler(({ input, context }) =>
+      updateNoteDraft(db, context.actor, input),
+    ),
+    resetNoteDraft: api.freight.resetNoteDraft.handler(({ input, context }) =>
+      resetNoteDraft(db, context.actor, input),
+    ),
+    sendNoteEarly: api.freight.sendNoteEarly.handler(({ input, context }) =>
+      sendNoteEarly(db, context.actor, input),
+    ),
+  },
+  freightCarriers: {
+    list: api.freightCarriers.list.handler(({ input, context }) =>
+      listFreightCarriers(db, context.actor, input),
+    ),
+    create: api.freightCarriers.create.handler(({ input, context }) =>
+      createFreightCarrier(db, context.actor, input),
+    ),
+    update: api.freightCarriers.update.handler(({ input, context }) =>
+      updateFreightCarrier(db, context.actor, input),
+    ),
+    archive: api.freightCarriers.archive.handler(({ input, context }) =>
+      archiveFreightCarrier(db, context.actor, input),
+    ),
+  },
+  freightPaperwork: {
+    list: api.freightPaperwork.list.handler(({ input, context }) =>
+      listPaperwork(db, context.actor, input),
+    ),
+    placards: api.freightPaperwork.placards.handler(async ({ input, context }) => {
+      const placards = await getPlacards(db, context.actor, input);
+      // The QR opens the order in Woolrus from a phone or tablet camera (SPEC-freight assumption 4).
+      const orderUrl = new URL(`/orders/${placards.orderId}`, appOrigin(context.headers));
+      return { ...placards, qrSvg: await qrSvg(orderUrl.href) };
+    }),
+    markPrinted: api.freightPaperwork.markPrinted.handler(({ input, context }) =>
+      markPaperworkPrinted(db, context.actor, input),
+    ),
+  },
   priorityRules: {
     list: api.priorityRules.list.handler(({ context }) => listPriorityRules(db, context.actor)),
     create: api.priorityRules.create.handler(({ input, context }) =>
@@ -595,6 +718,9 @@ export const router = implementer.router({
     ),
     addEmail: api.users.addEmail.handler(({ input, context }) =>
       addUserEmail(db, context.actor, input, { appUrl: env().BETTER_AUTH_URL }),
+    ),
+    setZones: api.users.setZones.handler(({ input, context }) =>
+      setUserZones(db, context.actor, input),
     ),
     updateRoles: api.users.updateRoles.handler(({ input, context }) =>
       updateUserRoles(db, context.actor, input),

@@ -97,6 +97,9 @@ function toAdminSettings(row: Settings): AdminSettings {
     packCheckCustomDimensions: row.packCheckCustomDimensions,
     packCheckWeightOffPercent: row.packCheckWeightOffPercent,
     qaBoxConfirm: row.qaBoxConfirm,
+    freightNoteMode: row.freightNoteMode,
+    freightRequirePlacards: row.freightRequirePlacards,
+    freightPrintTogether: row.freightPrintTogether,
     activityVisibility: parseActivityVisibility(row.activityVisibility),
     // Status comes from the column alone, so reads never decrypt and work without a key.
     secrets: Object.fromEntries(

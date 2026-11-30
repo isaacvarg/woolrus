@@ -52,6 +52,7 @@ export function UsersManager({
   });
   const pages = Math.max(1, Math.ceil((users.data?.total ?? 0) / PAGE_SIZE));
   const [editing, setEditing] = useState<UserSummary | null>(null);
+  const [editingZones, setEditingZones] = useState<UserSummary | null>(null);
   const [deactivating, setDeactivating] = useState<UserSummary | null>(null);
   const [settingPin, setSettingPin] = useState<UserSummary | null>(null);
   const [badge, setBadge] = useState<IssuedBadge | null>(null);
@@ -186,6 +187,9 @@ export function UsersManager({
                   {user.id !== currentUserId && (
                     <Menu label={t("users.actionsFor", { name: user.name })} trigger="⋯">
                       <MenuItem onAction={() => setEditing(user)}>{t("users.editRoles")}</MenuItem>
+                      <MenuItem onAction={() => setEditingZones(user)}>
+                        {t("users.editZones")}
+                      </MenuItem>
                       {/* Core refuses a deactivated user: their sign-in email would lead nowhere. */}
                       {user.stationOnly && user.active && (
                         <MenuItem onAction={() => setAddingEmail(user)}>
@@ -249,6 +253,7 @@ export function UsersManager({
         </Button>
       </nav>
       {editing && <RolesDialog user={editing} onClose={() => setEditing(null)} />}
+      {editingZones && <ZonesDialog user={editingZones} onClose={() => setEditingZones(null)} />}
       {deactivating && (
         <DeactivateDialog user={deactivating} onClose={() => setDeactivating(null)} />
       )}
@@ -325,6 +330,71 @@ function RolesDialog({ user, onClose }: { user: UserSummary; onClose: () => void
           {update.error && (
             <p role="alert" className="text-error">
               {rolesError ?? errorMessage(update.error)}
+            </p>
+          )}
+          <div className="modal-action">
+            <Button className="btn-ghost" onPress={close}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" isPending={update.isPending}>
+              {t("common.save")}
+            </Button>
+          </div>
+        </Form>
+      )}
+    </Dialog>
+  );
+}
+
+/** The zones a user works in (SPEC-zones "Zone access"); Admins work in every zone regardless. */
+function ZonesDialog({ user, onClose }: { user: UserSummary; onClose: () => void }) {
+  const t = useTranslations();
+  const errorMessage = useErrorMessage();
+  const invalidate = useInvalidate();
+  const zones = useQuery(orpc.zones.list.queryOptions({ input: { includeArchived: false } }));
+  const [selected, setSelected] = useState(new Set(user.zoneIds));
+  const update = useMutation({
+    mutationFn: () => client.users.setZones({ id: user.id, zoneIds: [...selected] }),
+    onSuccess: onClose,
+    onSettled: invalidate,
+  });
+
+  return (
+    <Dialog
+      title={t("users.editZonesTitle", { name: user.name })}
+      isOpen
+      onOpenChange={(open) => !open && onClose()}
+    >
+      {(close) => (
+        <Form
+          onSubmit={(event) => {
+            event.preventDefault();
+            update.mutate();
+          }}
+        >
+          {user.roles.includes("ADMIN") && (
+            <p className="text-base-content/70">{t("users.adminAllZones")}</p>
+          )}
+          <fieldset className="fieldset">
+            <legend className="fieldset-legend">{t("users.zones")}</legend>
+            {(zones.data ?? []).map((zone) => (
+              <Checkbox
+                key={zone.id}
+                isSelected={selected.has(zone.id)}
+                onChange={(on) => {
+                  const next = new Set(selected);
+                  if (on) next.add(zone.id);
+                  else next.delete(zone.id);
+                  setSelected(next);
+                }}
+              >
+                {zone.name}
+              </Checkbox>
+            ))}
+          </fieldset>
+          {(update.error || zones.error) && (
+            <p role="alert" className="text-error">
+              {errorMessage(update.error ?? zones.error)}
             </p>
           )}
           <div className="modal-action">

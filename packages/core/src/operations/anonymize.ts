@@ -160,7 +160,7 @@ export function scrubPii(value: Prisma.JsonValue): Prisma.JsonValue {
 }
 
 /** The slice of the raw WooCommerce payload that stays: no names, addresses or line meta. */
-function keptPayload(raw: Prisma.JsonValue): Prisma.InputJsonObject {
+export function redactedPayload(raw: Prisma.JsonValue): Prisma.InputJsonObject {
   const payload = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? raw : {};
   const out: Record<string, Prisma.JsonValue> = {};
   for (const key of [
@@ -215,7 +215,7 @@ export async function anonymizeOrder(
       shipToOriginal: reduceAddress(order.shipToOriginal) ?? Prisma.DbNull,
       shipToMessages: [],
       externalChangeSummary: Prisma.DbNull,
-      rawPayload: keptPayload(order.rawPayload),
+      rawPayload: redactedPayload(order.rawPayload),
       piiRedactedAt: now,
     },
   });

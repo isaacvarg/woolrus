@@ -1,6 +1,6 @@
 import type { Db, PackCheck, QaBoxConfirm } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createActor, resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { listQueue } from "../workflow/queries";
 import { acknowledgeCheck, confirmBox } from "./pack-checks";
@@ -259,7 +259,7 @@ describe("the QA queue", () => {
     await createOrder(db, { status: "QA", lines: [{ quantity: 1 }] });
     await acknowledgeCheck(db, qa, { tripId: trip("WEIGHT_OFF").id });
 
-    const page = await listQueue(db, qa, { stage: "QA" });
+    const page = await listQueue(db, qa, { zoneId: await standardZoneId(db), stage: "QA" });
     const counts = Object.fromEntries(page.rows.map((r) => [r.id, r.packCheckTrips]));
     expect(counts[order.id]).toBe(2);
     expect(Object.values(counts).sort()).toEqual([0, 2]);

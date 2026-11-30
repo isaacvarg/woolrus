@@ -1,7 +1,8 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createActor, resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import type { Actor } from "../permissions";
+import { defaultZone } from "../zones/service";
 import { type ListQueueInput, listQueue } from "./queries";
 
 /**
@@ -31,7 +32,7 @@ beforeAll(async () => {
     INSERT INTO orders (id, woo_order_id, number, woo_status, currency, customer_name, customer_email,
       shipping_address, billing_address, total_cents, shipping_method, ordered_at, woo_modified_at,
       synced_at, raw_payload, status, status_changed_at, priority, hold_reason, held_from_status,
-      claimed_by_id, claimed_at, updated_at)
+      claimed_by_id, claimed_at, updated_at, zone_id)
     SELECT gen_random_uuid(), n, (10000 + n)::text, 'processing', 'USD',
       (ARRAY['Ana','Luis','Maria','John','Grace','Chen','Priya','Omar'])[1 + n % 8] || ' Customer ' || n,
       'c' || n || '@example.test', '{}', '{}', 2500,
@@ -42,7 +43,7 @@ beforeAll(async () => {
       CASE WHEN s.status = 'ON_HOLD' THEN 'PACKING'::workflow_status END,
       CASE WHEN n % 50 = 0 THEN ${picker.userId}::uuid END,
       CASE WHEN n % 50 = 0 THEN now() END,
-      now()
+      now(), ${(await defaultZone(db)).id}::uuid
     FROM generate_series(1, ${OPEN_ORDERS}) n,
       LATERAL (SELECT CASE
         WHEN n % 10 < 8 THEN 'PENDING'
@@ -81,12 +82,13 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-async function p95(input: ListQueueInput): Promise<number> {
-  await listQueue(db, picker, input); // warm-up: connection and plan cache
+async function p95(input: Omit<ListQueueInput, "zoneId">): Promise<number> {
+  const zoneId = await standardZoneId(db);
+  await listQueue(db, picker, { zoneId, ...input }); // warm-up: connection and plan cache
   const times: number[] = [];
   for (let i = 0; i < RUNS_PER_CASE; i++) {
     const start = performance.now();
-    await listQueue(db, picker, input);
+    await listQueue(db, picker, { zoneId, ...input });
     times.push(performance.now() - start);
   }
   times.sort((a, b) => a - b);
@@ -96,12 +98,16 @@ async function p95(input: ListQueueInput): Promise<number> {
 describe("listQueue with 2,000 open orders", () => {
   it("has the data the benchmark assumes", async () => {
     expect(await db.order.count()).toBe(OPEN_ORDERS);
-    const page = await listQueue(db, picker, { stage: "PENDING", limit: 100 });
+    const page = await listQueue(db, picker, {
+      zoneId: await standardZoneId(db),
+      stage: "PENDING",
+      limit: 100,
+    });
     expect(page.rows).toHaveLength(100);
     expect(page.nextCursor).not.toBeNull();
   });
 
-  it.each<[string, Omit<ListQueueInput, "cursor">]>([
+  it.each<[string, Omit<ListQueueInput, "cursor" | "zoneId">]>([
     ["the first page of Pending", { stage: "PENDING" }],
     ["a full page of 100", { stage: "PENDING", limit: 100 }],
     ["a customer search", { stage: "PENDING", search: "maria" }],
@@ -114,7 +120,12 @@ describe("listQueue with 2,000 open orders", () => {
   it("reads a deep page (keyset cursor) under 1 s at p95", async () => {
     let cursor: string | undefined;
     for (let i = 0; i < 10; i++) {
-      const page = await listQueue(db, picker, { stage: "PENDING", limit: 100, cursor });
+      const page = await listQueue(db, picker, {
+        zoneId: await standardZoneId(db),
+        stage: "PENDING",
+        limit: 100,
+        cursor,
+      });
       cursor = page.nextCursor ?? undefined;
     }
     expect(cursor).toBeDefined();

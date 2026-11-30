@@ -8,7 +8,10 @@
     "./enums": "./src/enums.ts",
     "./demo": "./prisma/seed-orders.ts",
     "./demo-rate-lab": "./prisma/seed-rate-lab.ts",
-    "./demo-reporting": "./prisma/seed-reporting.ts"
+    "./demo-reporting": "./prisma/seed-reporting.ts",
+    "./seed-freight": "./prisma/seed-freight.ts",
+    "./demo-zones": "./prisma/seed-zones.ts",
+    "./demo-freight": "./prisma/seed-freight-demo.ts"
   },
   "scripts": {
     "generate": "prisma generate",

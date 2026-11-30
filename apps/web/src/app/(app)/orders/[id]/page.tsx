@@ -26,6 +26,16 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         canRefreshRates={actor ? can(actor, "order.qa") : false}
         canPrint={actor ? can(actor, "label.print") : false}
         canRetryPush={actor ? can(actor, "settings.manage") : false}
+        canPrintInvoice={actor ? can(actor, "invoice.print") : false}
+        freightNote={
+          !actor
+            ? "none"
+            : can(actor, "freight.pickup")
+              ? "send"
+              : can(actor, "freight.book")
+                ? "read"
+                : "none"
+        }
         // The API leaves hidden parts out anyway; this only drops a tab that would be empty.
         showHistory={actor ? seesActivity(await activityPartsFor(db, actor)) : false}
       />

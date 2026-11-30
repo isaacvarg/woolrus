@@ -36,3 +36,18 @@ AST's carrier list; without it a known provider comes back as `""`). `T=$U/../wc
 What the recordings show that the docs don't: a custom provider is read back with `tracking_provider: ""` (the link
 stays), so a retry matches items by tracking number; the provider list endpoint stays `[]`; a store without the
 plugin answers WordPress's `rest_no_route` 404 (`error-no-route.json`).
+
+## Invoice orders (SPEC-freight, #243)
+
+`invoice-orders.json`: three orders recorded on 2026-11-25 for the `toInvoice` tests, created with
+`curl -u $A -X POST -H content-type:application/json -d @<order>.json "$U/orders"`, read back with
+`curl -u $A "$U/orders?include=18,19,20&orderby=id&order=asc&dates_are_gmt=true"`, then deleted
+(`DELETE $U/orders/<id>?force=true`). The customers are made up.
+
+1. The sample invoice 27031 rebuilt on dev products: two of one line at 110.00 total, `UPS Ground` shipping 25.94, a
+   fee line `Courtesy Shipping Discount` of -7.78, no tax, payment title `Visa ending in 2268`. Total 128.16.
+2. A positive fee (`Liftgate fee` 75.00), a ship-to that differs from the bill-to, no shipping phone.
+3. Three lines, one of them a variation (`Body Lotion - 16oz`), no fees.
+
+The recordings show that a negative fee is how the store's manual discounts arrive (`fee_lines`, not
+`coupon_lines`), and that a fee's `amount` comes back as `""` while `total` holds the value.

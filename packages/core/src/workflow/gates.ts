@@ -1,7 +1,18 @@
 import type { PackCheckMode, Trip } from "@woolrus/contracts";
-import type { DbTx, LabelStatus, PickStatus, QaBoxConfirm, WorkflowStatus } from "@woolrus/db";
+import type {
+  DbTx,
+  FreightBookingStatus,
+  LabelStatus,
+  PackageKind,
+  PickStatus,
+  QaBoxConfirm,
+  ShippingMode,
+  StageOrder,
+  WorkflowStatus,
+} from "@woolrus/db";
 import type { ErrorCode } from "@woolrus/i18n";
 import { notFound, type UnmetCondition } from "../errors";
+import { placardsUnmet } from "../freight/gates";
 import { type LotRuleSettings, needsLot } from "../lumexia/needs-lot";
 import { loadCheckSettings } from "../packing/check-inputs";
 import { evaluateOrderTrips } from "../packing/trips";
@@ -30,11 +41,15 @@ export type GateLine = {
   pickedQuantity: number;
   /** Its product needs a Lumexia lot, by the lot rules as they are now (SPEC-lumexia). */
   needsLot: boolean;
+  /** Units QA confirmed on the line before packing (pick → QA → pack); absent reads as none. */
+  qaVerifiedQuantity?: number;
 };
 
 export type GatePackage = {
   id: string;
   number: number;
+  /** Absent reads as `BOX`, the only kind before zones (SPEC-zones "Pallets"). */
+  kind?: PackageKind;
   hasBox: boolean;
   /** All three override dimensions are set. */
   hasDimensions: boolean;
@@ -77,6 +92,24 @@ export type GateSnapshot = {
   openCriticalIssues: number;
   /** The over max check's mode: `packageOverweight` applies only while it's on warn. */
   overMaxMode: PackCheckMode;
+  /** The order's zone's shipping mode; absent reads as carrier labels. */
+  shippingMode?: ShippingMode;
+  /** The order's zone's stage order; absent reads as pick → pack → QA. */
+  stageOrder?: StageOrder;
+  /**
+   * What freight's require-placards check still needs (`freight/gates.ts`). Asked only while a
+   * freight order is in Packing, the one place the gate is asked; empty otherwise and by default.
+   */
+  freightUnmet?: UnmetCondition[];
+  /**
+   * The freight booking, read only while a freight order is Ready (the one place `freightBooked`
+   * is asked); null when it has none. `complete`: carrier, cost and BOL are all set.
+   */
+  freightBooking?: {
+    status: FreightBookingStatus;
+    requoteNeeded: boolean;
+    complete: boolean;
+  } | null;
 };
 
 // Clamped: a store-sync quantity cut below the voided total mustn't read as a negative.
@@ -134,6 +167,10 @@ function packed(snap: GateSnapshot, { approved }: GateOptions): UnmetCondition[]
   const packages = snap.packages.flatMap((p) => [
     ...(p.items.length === 0 ? [unmet("packageEmpty", { package: p.number })] : []),
     ...(!p.hasBox && !p.hasDimensions ? [unmet("packageNoBox", { package: p.number })] : []),
+    // A move out of a freight zone keeps its pallets; parcel rates and labels can't take them.
+    ...(snap.shippingMode !== "FREIGHT" && p.kind === "PALLET"
+      ? [unmet("packageNotBox", { package: p.number })]
+      : []),
     ...(p.weightOz === null ? [unmet("packageNoWeight", { package: p.number })] : []),
     // Only reachable if the box's max was lowered, or the box changed, under an existing weight.
     // On block the OVER_MAX trip stands in for it, and an approval, not a reason, lets it through.
@@ -166,6 +203,42 @@ function packed(snap: GateSnapshot, { approved }: GateOptions): UnmetCondition[]
   return [...allVoidedCondition(snap), ...lines, ...packages, ...lots];
 }
 
+/**
+ * Freight packing (SPEC-zones "Gates"): packed, and every live package a pallet with all three
+ * dimensions and a weight, plus freight's require-placards check.
+ * In pick → QA → pack, Packing is the last stage, so it also refuses what QA would have refused
+ * after packing: a lot for another item (lots are scanned while packing) and an open Critical issue.
+ */
+function palletsPacked(snap: GateSnapshot, options: GateOptions): UnmetCondition[] {
+  const pallets = snap.packages.flatMap((p) => {
+    if (p.kind !== "PALLET") return [unmet("packageNotPallet", { package: p.number })];
+    return p.hasDimensions ? [] : [unmet("palletNoDimensions", { package: p.number })];
+  });
+  const last =
+    snap.stageOrder === "PICK_QA_PACK" ? [...wrongItemLots(snap), ...critical(snap)] : [];
+  return [...packed(snap, options), ...pallets, ...last, ...(snap.freightUnmet ?? [])];
+}
+
+/** Freight QA (SPEC-zones "Gates"): verified, items checked per package, with no rates or labels. */
+function verifiedNoLabels(snap: GateSnapshot): UnmetCondition[] {
+  const labelKeys = ["packageNoRate", "packageNoLabel"].map((k) => `errors.workflow.gate.${k}`);
+  return verified(snap).filter((u) => !labelKeys.includes(u.messageKey));
+}
+
+/**
+ * QA before packing (SPEC-zones "Gates"): every active physical line verified up to its picked
+ * units, and no Critical issue open. There are no packages yet, so no packing check applies.
+ */
+function itemsVerified(snap: GateSnapshot): UnmetCondition[] {
+  const lines = workLines(snap).flatMap((l) => {
+    const verified = l.qaVerifiedQuantity ?? 0;
+    return verified === l.pickedQuantity
+      ? []
+      : [unmet("lineNotVerified", { line: l.name, verified, expected: l.pickedQuantity })];
+  });
+  return [...allVoidedCondition(snap), ...lines, ...critical(snap)];
+}
+
 function verified(snap: GateSnapshot): UnmetCondition[] {
   if (snap.packages.length === 0) return [...allVoidedCondition(snap), unmet("noPackages")];
   const conditions = snap.packages.flatMap((p) => {
@@ -184,10 +257,16 @@ function verified(snap: GateSnapshot): UnmetCondition[] {
         : []),
     ];
   });
-  // A lot for another item is a mix-up, so it blocks the label (SPEC-lumexia decision 6).
-  // NOT_FOUND and UNVERIFIED only warn on the QA screen.
+  return [...allVoidedCondition(snap), ...conditions, ...wrongItemLots(snap), ...critical(snap)];
+}
+
+/**
+ * A lot for another item is a mix-up, so it blocks the label (SPEC-lumexia decision 6), or Ready
+ * when nothing comes after packing. NOT_FOUND and UNVERIFIED only warn on the QA screen.
+ */
+function wrongItemLots(snap: GateSnapshot): UnmetCondition[] {
   const lineName = new Map(snap.lines.map((l) => [l.id, l.name]));
-  const wrongLots = snap.packages.flatMap((p) =>
+  return snap.packages.flatMap((p) =>
     p.items.flatMap((it) =>
       it.wrongItemLots.map((lotNumber) =>
         unmet("lotWrongItem", {
@@ -198,11 +277,12 @@ function verified(snap: GateSnapshot): UnmetCondition[] {
       ),
     ),
   );
-  const critical =
-    snap.openCriticalIssues > 0
-      ? [unmet("criticalIssueOpen", { count: snap.openCriticalIssues })]
-      : [];
-  return [...allVoidedCondition(snap), ...conditions, ...wrongLots, ...critical];
+}
+
+function critical(snap: GateSnapshot): UnmetCondition[] {
+  return snap.openCriticalIssues > 0
+    ? [unmet("criticalIssueOpen", { count: snap.openCriticalIssues })]
+    : [];
 }
 
 function shippable(snap: GateSnapshot): UnmetCondition[] {
@@ -213,6 +293,15 @@ function shippable(snap: GateSnapshot): UnmetCondition[] {
       .filter((p) => p.activeLabels === 0)
       .map((p) => unmet("packageNoLabel", { package: p.number })),
   ];
+}
+
+/** SPEC-freight "Picked up": booked with carrier, cost and BOL, and no re-quote pending. */
+function freightBooked(snap: GateSnapshot): UnmetCondition[] {
+  if (snap.status !== "READY") return [unmet("notReady")];
+  const booking = snap.freightBooking;
+  if (booking?.requoteNeeded) return [unmet("freightRequoteNeeded")];
+  if (booking?.status !== "BOOKED" || !booking.complete) return [unmet("freightNotBooked")];
+  return [];
 }
 
 function noLiveLabels(snap: GateSnapshot): UnmetCondition[] {
@@ -235,6 +324,10 @@ const gates: Record<GateKind, (snap: GateSnapshot, options: GateOptions) => Unme
   verified,
   shippable,
   noLiveLabels,
+  palletsPacked,
+  verifiedNoLabels,
+  itemsVerified,
+  freightBooked,
 };
 
 /** The conditions `kind` still needs; empty when the gate is met. */
@@ -278,6 +371,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
     where: { id: orderId },
     select: {
       status: true,
+      zone: { select: { shippingMode: true, stageOrder: true } },
       items: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -286,6 +380,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
           quantity: true,
           pickStatus: true,
           pickedQuantity: true,
+          qaVerifiedQuantity: true,
           product: {
             select: {
               physical: true,
@@ -305,6 +400,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
         select: {
           id: true,
           number: true,
+          kind: true,
           boxId: true,
           lengthIn: true,
           widthIn: true,
@@ -333,19 +429,49 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
     },
   });
   if (!order) throw notFound();
-  const [openCriticalIssues, settings, checkSettings, trips] = await Promise.all([
-    tx.qualityIssue.count({ where: { orderId, status: "OPEN", severity: "CRITICAL" } }),
-    gateSettings(tx),
-    loadCheckSettings(tx),
-    // Only Packing asks the packed gate, so other stages skip the extra reads.
-    order.status === "PACKING" ? evaluateOrderTrips(tx, orderId) : [],
-  ]);
+  const shippingMode = order.zone.shippingMode;
+  const asksPlacards = order.status === "PACKING" && shippingMode === "FREIGHT";
+  const readsBooking = order.status === "READY" && shippingMode === "FREIGHT";
+  const [openCriticalIssues, settings, checkSettings, trips, freightUnmet, booking] =
+    await Promise.all([
+      tx.qualityIssue.count({ where: { orderId, status: "OPEN", severity: "CRITICAL" } }),
+      gateSettings(tx),
+      loadCheckSettings(tx),
+      // Only Packing asks the packed gate, so other stages skip the extra reads.
+      order.status === "PACKING" ? evaluateOrderTrips(tx, orderId) : [],
+      asksPlacards ? placardsUnmet(tx, orderId) : [],
+      readsBooking
+        ? tx.freightBooking.findUnique({
+            where: { orderId },
+            select: {
+              status: true,
+              requoteNeeded: true,
+              carrierId: true,
+              costCents: true,
+              bolNumber: true,
+            },
+          })
+        : null,
+    ]);
   const tripsOf = new Map(trips.map((p) => [p.packageId, p.trips]));
 
   return {
     status: order.status,
     openCriticalIssues,
     overMaxMode: checkSettings.packCheckOverMax,
+    shippingMode,
+    stageOrder: order.zone.stageOrder,
+    freightUnmet,
+    ...(readsBooking
+      ? {
+          freightBooking: booking && {
+            status: booking.status,
+            requoteNeeded: booking.requoteNeeded,
+            complete:
+              booking.carrierId !== null && booking.costCents !== null && !!booking.bolNumber,
+          },
+        }
+      : {}),
     lines: order.items.map((it) => ({
       id: it.id,
       name: it.name,
@@ -357,10 +483,13 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
       pickedQuantity: it.pickedQuantity,
       // Variations use their parent product's link (SPEC-lumexia decision 4).
       needsLot: it.product ? needsLot(it.product, settings) : false,
+      qaVerifiedQuantity: it.qaVerifiedQuantity,
     })),
     packages: order.packages.map((p) => ({
       id: p.id,
       number: p.number,
+      // Only pallets say so: an absent kind is a box, as before zones.
+      ...(p.kind === "PALLET" ? { kind: p.kind } : {}),
       hasBox: p.boxId !== null,
       hasDimensions: p.lengthIn !== null && p.widthIn !== null && p.heightIn !== null,
       weightOz: p.weightOz === null ? null : p.weightOz.toNumber(),

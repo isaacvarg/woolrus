@@ -5,6 +5,7 @@ import { recordAudit } from "../audit";
 import { AppError, type AppErrorKind, forbidden, type OrderFailure } from "../errors";
 import { type Actor, assertCan, can, type Permission } from "../permissions";
 import { loadSettings } from "../settings/service";
+import { assertWorksInAll, hasZoneAccess } from "../zones/access";
 import { type LockedOrder, lockOrder, lockOrders } from "./lock";
 import { notifyOrderChanged } from "./notify";
 import { holderName } from "./people";
@@ -69,7 +70,7 @@ async function refusalFor(
   const permission = claimPermission[order.status];
   if (!permission)
     return { kind: "CONFLICT", messageKey: "errors.workflow.notClaimable", params: {} };
-  if (!can(actor, permission))
+  if (!can(actor, permission) || !(await hasZoneAccess(tx, actor, order.zoneId)))
     return { kind: "FORBIDDEN", messageKey: "errors.forbidden", params: {} };
   if (order.version !== expectedVersion) {
     return { kind: "CONFLICT", messageKey: "errors.workflow.stale", params: {} };
@@ -91,6 +92,8 @@ export async function writeClaim(
   order: LockedOrder,
   { action, live, now }: { action: "order.claim" | "order.takeOver"; live: boolean; now: Date },
 ): Promise<Order> {
+  // Every claim, whoever checked first: work in a zone needs access to it (SPEC-zones "Zone access").
+  if (!(await hasZoneAccess(tx, actor, order.zoneId))) throw forbidden();
   const updated = await tx.order.update({
     where: { id: order.id },
     data: { claimedById: actor.userId, claimedAt: now, version: { increment: 1 } },
@@ -167,6 +170,13 @@ export async function claimMany(
   return db.$transaction(async (tx) => {
     const expiry = await claimExpiryMinutes(tx);
     const locked = new Map((await lockOrders(tx, ids)).map((o) => [o.id, o]));
+
+    // A zone the actor doesn't work in refuses the lot as FORBIDDEN, not as a per-order conflict.
+    await assertWorksInAll(
+      tx,
+      actor,
+      [...locked.values()].map((o) => o.zoneId),
+    );
 
     const failures: OrderFailure[] = [];
     for (const { id, expectedVersion } of orders) {

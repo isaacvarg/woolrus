@@ -18,8 +18,12 @@ import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { playScanSound, useScanner } from "@/lib/scanner";
 import { randomUUID } from "@/lib/uuid";
-import { LineMenu } from "../../[orderId]/line-dialogs";
-import { canLinkOf, ScanBanner, type ScanOutcome } from "../../[orderId]/pick-screen";
+import { LineMenu } from "../../../z/[zone]/pick/[orderId]/line-dialogs";
+import {
+  canLinkOf,
+  ScanBanner,
+  type ScanOutcome,
+} from "../../../z/[zone]/pick/[orderId]/pick-screen";
 import { SlotLegend } from "../../slot-legend";
 import { BatchFooter, CompletionResults, SlotActions, useBatchActions } from "./batch-actions";
 

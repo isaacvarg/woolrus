@@ -11,7 +11,7 @@ import type {
   VoidResolution,
   WorkflowStatus,
 } from "../src/index";
-import { upsertProducts } from "./seed-orders";
+import { defaultZoneId, upsertProducts } from "./seed-orders";
 
 // Reporting dev data (SPEC-reporting "Dev data"): shipped orders spread over the last 30 days, with
 // picks, packs, QA and shipments by named people, holds, a repack now and then, issues of every type,
@@ -174,6 +174,7 @@ export async function seedReportingHistory(
   });
   const box = await db.box.findFirst({ where: { archivedAt: null }, orderBy: { name: "asc" } });
   const staff = await upsertStaff(db);
+  const zoneId = await defaultZoneId(db);
   const rnd = random(218);
   const rows: Rows = {
     orders: [],
@@ -196,6 +197,7 @@ export async function seedReportingHistory(
       catalog,
       barcodes,
       boxId: box?.id ?? null,
+      zoneId,
       now,
       orders,
       days,
@@ -227,6 +229,7 @@ type Build = {
   catalog: Map<string, { id: string; physical: boolean }>;
   barcodes: { barcode: string | null; name: string }[];
   boxId: string | null;
+  zoneId: string;
   now: Date;
   orders: number;
   days: number;
@@ -558,6 +561,7 @@ function buildOrder(i: number, b: Build): void {
   };
   rows.orders.push({
     id: orderId,
+    zoneId: b.zoneId,
     wooOrderId: HISTORY_BASE + i + 1,
     number: String(70_001 + i),
     wooStatus: "completed",

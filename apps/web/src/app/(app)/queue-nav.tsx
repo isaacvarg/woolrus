@@ -5,21 +5,52 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { orpc } from "@/lib/orpc";
-import { queues } from "@/lib/queues";
+import { queuesFor, zonePath } from "@/lib/queues";
+import { useZones } from "@/lib/zones";
+import { ZoneSwitcher } from "./zone-switcher";
 
-/** Queue links with live counts (FR-LIST-01). Counts refresh with the queue queries they share keys with. */
-export function QueueNav() {
+/**
+ * The current zone's queue links, in its stage order, with live counts (FR-LIST-01, SPEC-zones
+ * "Queues and UI"). Counts refresh with the queue queries they share keys with. A freight zone
+ * also links its Pallet paperwork list for Admin and QA (`paperwork`, SPEC-freight).
+ */
+export function QueueNav({
+  canBookFreight,
+  paperwork = false,
+}: {
+  canBookFreight: boolean;
+  paperwork?: boolean;
+}) {
   const t = useTranslations();
   const pathname = usePathname();
-  const counts = useQuery(orpc.orders.counts.queryOptions());
+  const { current } = useZones();
+  const counts = useQuery({
+    ...orpc.orders.counts.queryOptions({ input: { zoneId: current?.id ?? "" } }),
+    enabled: current !== null,
+  });
+  // A freight zone's Freight board takes the place of Ready (SPEC-freight "Freight board").
+  const freightBoard = canBookFreight && current?.shippingMode === "FREIGHT";
+  const freightCounts = useQuery({
+    ...orpc.freight.counts.queryOptions({ input: { zoneId: current?.id ?? "" } }),
+    enabled: freightBoard,
+  });
+  const freightHref = zonePath(current?.id ?? "", "/freight");
+  const showPaperwork = paperwork && current?.shippingMode === "FREIGHT";
+  const waitingPaperwork = useQuery({
+    ...orpc.freightPaperwork.list.queryOptions({
+      input: { zoneId: current?.id ?? "", tab: "pending" },
+    }),
+    enabled: showPaperwork,
+  });
   const voidCounts = useQuery(orpc.voids.counts.queryOptions());
   const issueCounts = useQuery(orpc.issues.counts.queryOptions());
 
   return (
     <>
       <li className="menu-title">{t("nav.queues")}</li>
-      {queues.map((queue) => {
-        const href = `/queue/${queue.slug}` as const;
+      <ZoneSwitcher />
+      {(current ? queuesFor(current) : []).map((queue) => {
+        const href = zonePath(current?.id ?? "", `/queue/${queue.slug}`);
         return (
           <li key={queue.stage}>
             <Link href={href} className={pathname === href ? "menu-active" : undefined}>
@@ -29,6 +60,33 @@ export function QueueNav() {
           </li>
         );
       })}
+      {freightBoard && (
+        <li>
+          <Link href={freightHref} className={pathname === freightHref ? "menu-active" : undefined}>
+            <span className="grow">{t("nav.freightBoard")}</span>
+            <span
+              className="badge badge-sm"
+              data-testid="freight-needs-quote"
+              title={t("freightBoard.needsQuoteBadge")}
+            >
+              {freightCounts.data?.needsQuote ?? "…"}
+            </span>
+          </Link>
+        </li>
+      )}
+      {showPaperwork && current && (
+        <li>
+          <Link
+            href={zonePath(current.id, "/paperwork")}
+            className={pathname === zonePath(current.id, "/paperwork") ? "menu-active" : undefined}
+          >
+            <span className="grow">{t("nav.palletPaperwork")}</span>
+            <span className="badge badge-sm" data-testid="paperwork-count">
+              {waitingPaperwork.data?.rows.length ?? "…"}
+            </span>
+          </Link>
+        </li>
+      )}
       <li>
         <Link href="/orders" className={pathname === "/orders" ? "menu-active" : undefined}>
           {t("nav.allOrders")}

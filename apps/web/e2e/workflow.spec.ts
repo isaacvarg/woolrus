@@ -5,6 +5,7 @@ import { openNav } from "./support/nav";
 import { changeOrderQuietly, createOrder, deleteCreatedOrders } from "./support/orders";
 import { deleteCreatedRules, trackRules } from "./support/priority-rules";
 import { withSettingsLock } from "./support/settings-lock";
+import { inZone } from "./support/zones";
 
 test.afterAll(async () => {
   await withSettingsLock(deleteCreatedRules);
@@ -247,7 +248,7 @@ test("the detail page shows the header, read-only lines and the history", async 
   await page.getByRole("button", { name: "Begin Picking" }).click();
   await expect(toasts(page).getByText(`Order ${order.number} is now in Picking.`)).toBeVisible();
   // Begin Picking lands on the pick screen (SPEC-picking); this test is about the detail page.
-  await expect(page).toHaveURL(`/pick/${order.id}`);
+  await expect(page).toHaveURL(inZone(`/pick/${order.id}`));
   await page.goto(`/orders/${order.id}?tab=history`);
   await expect(page.getByText("Claimed by E2E PICKER")).toBeVisible();
   await expect(historyPanel(page).locator("li[data-category]").first()).toContainText(
@@ -301,7 +302,7 @@ test("a completion refused by its gate shows what's missing", async ({ page }) =
   await page.goto(`/orders/${order.id}`);
   await page.getByRole("button", { name: "Begin Picking" }).click();
   // Begin Picking lands on the pick screen (SPEC-picking); this test is about the detail page.
-  await expect(page).toHaveURL(`/pick/${order.id}`);
+  await expect(page).toHaveURL(inZone(`/pick/${order.id}`));
   await page.goto(`/orders/${order.id}`);
   await page.getByRole("button", { name: "Complete Picking" }).click();
 
@@ -351,7 +352,7 @@ test("an order put on hold appears in On Hold and resumes to its stage", async (
   await page.goto(`/orders/${order.id}`);
   await page.getByRole("button", { name: "Begin Picking" }).click();
   // Begin Picking lands on the pick screen (SPEC-picking); this test is about the detail page.
-  await expect(page).toHaveURL(`/pick/${order.id}`);
+  await expect(page).toHaveURL(inZone(`/pick/${order.id}`));
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-status")).toHaveText("Picking");
 

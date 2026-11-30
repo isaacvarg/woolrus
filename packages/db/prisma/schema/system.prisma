@@ -45,26 +45,26 @@ model Settings {
   emailFrom                    String?  @map("email_from")
   resendApiKeyEnc              String?  @map("resend_api_key_enc")
 
-  syncIntervalMinutes    Int           @default(5) @map("sync_interval_minutes")
-  stationIdleLockMinutes Int           @default(10) @map("station_idle_lock_minutes")
+  syncIntervalMinutes      Int           @default(5) @map("sync_interval_minutes")
+  stationIdleLockMinutes   Int           @default(10) @map("station_idle_lock_minutes")
   /// A claim on an order lapses this long after the holder last acted on it (FR-WF-07).
-  claimExpiryMinutes     Int           @default(30) @map("claim_expiry_minutes")
+  claimExpiryMinutes       Int           @default(30) @map("claim_expiry_minutes")
   /// Most orders in one pick batch, 2–50 (SPEC-picking decision 5).
-  pickBatchMaxOrders     Int           @default(10) @map("pick_batch_max_orders")
+  pickBatchMaxOrders       Int           @default(10) @map("pick_batch_max_orders")
   /// Suggested batches the Pending queue shows, 1–10 (SPEC-picking A1).
-  pickBatchSuggestionCount Int         @default(3) @map("pick_batch_suggestion_count")
+  pickBatchSuggestionCount Int           @default(3) @map("pick_batch_suggestion_count")
   /// Cart weight limit for suggested batches in ounces, 16–8000; null is off (SPEC-picking A1).
-  pickBatchMaxWeightOz     Int?        @default(3200) @map("pick_batch_max_weight_oz")
-  qaMustDifferFromPacker Boolean       @default(false) @map("qa_must_differ_from_packer")
-  weightDisplay          WeightDisplay @default(LB_OZ) @map("weight_display")
+  pickBatchMaxWeightOz     Int?          @default(3200) @map("pick_batch_max_weight_oz")
+  qaMustDifferFromPacker   Boolean       @default(false) @map("qa_must_differ_from_packer")
+  weightDisplay            WeightDisplay @default(LB_OZ) @map("weight_display")
   /// Per-stage SLA thresholds in minutes, e.g. { "PENDING": 240, "PICKING": 60 } (FR-LIST-05).
-  stageSlaMinutes        Json          @default("{}") @map("stage_sla_minutes")
+  stageSlaMinutes          Json          @default("{}") @map("stage_sla_minutes")
   /// Which activity parts each role sees, e.g. { "PACKER": { "people": false } }. Missing role or part = on.
-  activityVisibility     Json          @default("{}") @map("activity_visibility")
+  activityVisibility       Json          @default("{}") @map("activity_visibility")
   /// Days after completion before customer PII is purged (NFR-SEC-06). Null = keep.
-  piiRetentionDays       Int?          @map("pii_retention_days")
+  piiRetentionDays         Int?          @map("pii_retention_days")
   /// Push tracking items to WooCommerce through the AST plugin. Off until IT has installed it.
-  wooTrackingEnabled     Boolean       @default(false) @map("woo_tracking_enabled")
+  wooTrackingEnabled       Boolean       @default(false) @map("woo_tracking_enabled")
 
   /// Complete QA asks to confirm when the labels cost more than this multiple of the shipping charged. Null = off.
   labelCostConfirmRatio     Decimal? @default(2.0) @map("label_cost_confirm_ratio") @db.Decimal(6, 2)
@@ -86,6 +86,13 @@ model Settings {
   packCheckWeightOffPercent Int           @default(25) @map("pack_check_weight_off_percent")
   /// Read live by the verified gate, so a change applies to orders already in QA.
   qaBoxConfirm              QaBoxConfirm  @default(WHEN_TRIPPED) @map("qa_box_confirm")
+
+  /// Freight (SPEC-freight "Freight settings"): ASK has an Admin approve the customer note at pickup.
+  freightNoteMode        FreightNoteMode @default(ASK) @map("freight_note_mode")
+  /// Packing can't finish until every pallet's placard is printed and applied.
+  freightRequirePlacards Boolean         @default(false) @map("freight_require_placards")
+  /// One Print paperwork button (placards, then the invoice) instead of two.
+  freightPrintTogether   Boolean         @default(true) @map("freight_print_together")
 
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 

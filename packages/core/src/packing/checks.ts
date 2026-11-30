@@ -45,6 +45,8 @@ export type CheckPackage = {
   /** The box was scanned, not tapped. */
   boxScanned: boolean;
   discarded: boolean;
+  /** A freight pallet (SPEC-zones "Pallets"): the checks are about boxes, so none apply. */
+  pallet?: boolean;
 };
 
 /** Whole percent of `weightOz` off `estimateOz`, signed. Rounded first so 125 vs 100 is exactly 25. */
@@ -53,7 +55,7 @@ const percentOff = (weightOz: number, estimateOz: number) =>
 
 /**
  * The trips of one package, in the spec table's order. Checks set to off aren't evaluated, a
- * discarded package isn't checked, and an unweighed one trips nothing that needs a weight (the
+ * discarded package or a pallet isn't checked, and an unweighed one trips nothing that needs a weight (the
  * gate's `packageNoWeight` already stops it).
  */
 export function evaluateChecks(
@@ -61,7 +63,7 @@ export function evaluateChecks(
   units: SuggestUnit[],
   settings: CheckSettings,
 ): Trip[] {
-  if (pkg.discarded) return [];
+  if (pkg.discarded || pkg.pallet) return [];
   const trips: Trip[] = [];
   const on = (mode: PackCheckMode): mode is "WARN" | "BLOCK" => mode !== "OFF";
   const { box, weightOz } = pkg;

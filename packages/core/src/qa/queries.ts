@@ -3,6 +3,7 @@ import type {
   QaPackage,
   QaPurchase,
   QaResult,
+  QaRow,
   QaTrip,
   QaView,
   Trip,
@@ -17,7 +18,8 @@ import { lineAndPackageNoteCounts } from "../notes/targets";
 import { type Actor, assertCan } from "../permissions";
 import { toNumber } from "../units";
 import { toOrderDetails } from "../workflow/detail";
-import { loadGateSnapshot } from "../workflow/gates";
+import { orderFlow } from "../workflow/flow";
+import { evaluateGate, type GateSnapshot, loadGateSnapshot } from "../workflow/gates";
 import { displayName, nameFields } from "../workflow/people";
 import { toAttributes } from "../workflow/queries";
 import { purchaseConditions } from "./complete";
@@ -144,13 +146,50 @@ function purchaseState(packages: Prisma.PackageGetPayload<{ include: typeof pack
     : ({ kind: "idle" } satisfies QaPurchase);
 }
 
+/** The lines QA verifies before packing: physical, with something left after voids. */
+export const verifiableLines = (gate: GateSnapshot) =>
+  gate.lines.filter((l) => l.physical && l.quantity - l.voidedQuantity > 0);
+
+/** QA before packing: one row per verifiable line, its units the ones picked. */
+async function lineRows(
+  tx: DbTx,
+  gate: GateSnapshot,
+  issueFor: (orderItemId: string) => string | null,
+): Promise<QaRow[]> {
+  const ids = verifiableLines(gate).map((l) => l.id);
+  const items = await tx.orderItem.findMany({
+    where: { id: { in: ids } },
+    orderBy: { createdAt: "asc" },
+    include: { pickedBy: { select: nameFields }, qaVerifiedBy: { select: nameFields } },
+  });
+  const lotLines = new Set(gate.lines.filter((l) => l.needsLot).map((l) => l.id));
+  return items.map((it) => ({
+    id: it.id,
+    orderItemId: it.id,
+    name: it.name,
+    sku: it.sku,
+    imageUrl: it.imageUrl,
+    attributes: toAttributes(it.attributes),
+    quantity: it.pickedQuantity,
+    verifiedQuantity: it.qaVerifiedQuantity,
+    verifiedBy: it.qaVerifiedBy ? displayName(it.qaVerifiedBy) : null,
+    verifiedAt: it.qaVerifiedAt,
+    pickedBy: it.pickedBy ? displayName(it.pickedBy) : null,
+    packedBy: null,
+    criticalIssueId: issueFor(it.id),
+    // Lots are captured at packing, after QA, and checked by the packed gate there.
+    needsLot: lotLines.has(it.id),
+    lots: [],
+  }));
+}
+
 /** The packages and gate as every QA write returns them. */
 export async function qaResult(
   tx: DbTx,
   orderId: string,
   { now = new Date() }: QaOptions = {},
 ): Promise<QaResult> {
-  const [packages, issues, notes, gate, quoteOnly, forcedMoves] = await Promise.all([
+  const [packages, issues, notes, gate, quoteOnly, forcedMoves, flow] = await Promise.all([
     tx.package.findMany({
       where: { orderId, discardedAt: null },
       include: packageInclude,
@@ -161,7 +200,9 @@ export async function qaResult(
     loadGateSnapshot(tx, orderId),
     quoteOnlyProviders(tx),
     forcedIntoQa(tx, orderId),
+    orderFlow(tx, orderId),
   ]);
+  const qaFirst = flow.stageOrder === "PICK_QA_PACK";
 
   // The gate already read the lot rules for each line.
   const lotLines = new Set(gate.lines.filter((l) => l.needsLot).map((l) => l.id));
@@ -175,6 +216,7 @@ export async function qaResult(
     return {
       id: pkg.id,
       number: pkg.number,
+      kind: pkg.kind,
       boxName: pkg.box?.name ?? null,
       weightOz: toNumber(pkg.weightOz),
       dimensions: sizeOf(pkg.box ?? pkg),
@@ -228,12 +270,21 @@ export async function qaResult(
     };
   });
 
+  const lineIssue = (orderItemId: string) =>
+    issues.find((i) => i.orderItemId === orderItemId)?.id ?? null;
   return {
     packages: view,
+    lines: qaFirst ? await lineRows(tx, gate, lineIssue) : [],
     orderIssueIds: issues.filter((i) => !i.orderItemId && !i.packageId).map((i) => i.id),
     purchase: purchaseState(packages),
     // Buying the labels is Complete QA's own job, so a missing label isn't something to fix first.
-    unmet: await purchaseConditions(tx, orderId, now, gate),
+    // Freight buys none: its gate asks for verified items only (SPEC-zones).
+    // QA before packing checks the picked lines (SPEC-zones "QA before packing").
+    unmet: qaFirst
+      ? evaluateGate("itemsVerified", gate)
+      : gate.shippingMode === "FREIGHT"
+        ? evaluateGate("verifiedNoLabels", gate)
+        : await purchaseConditions(tx, orderId, now, gate),
   };
 }
 
@@ -245,12 +296,21 @@ export async function getQaScreen(
   { now = new Date() }: QaOptions = {},
 ): Promise<QaView> {
   assertCan(actor, "order.read");
-  const order = await db.order.findUnique({ where: { id: orderId } });
+  const order = await db.order.findUnique({
+    where: { id: orderId },
+    include: { zone: { select: { shippingMode: true, stageOrder: true } } },
+  });
   if (!order) throw notFound();
   const [[detail], result] = await Promise.all([
     toOrderDetails(db, [order], { now }),
     qaResult(db, orderId, { now }),
   ]);
   if (!detail) throw notFound();
-  return { order: detail, customerNote: order.customerNote, ...result };
+  return {
+    order: detail,
+    customerNote: order.customerNote,
+    shippingMode: order.zone.shippingMode,
+    stageOrder: order.zone.stageOrder,
+    ...result,
+  };
 }

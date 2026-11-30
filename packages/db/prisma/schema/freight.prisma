@@ -1,0 +1,106 @@
+// Freight (SPEC-freight): pallet orders booked by phone or carrier portal, outside Woolrus.
+
+/// Who approves the customer note when an order is picked up.
+enum FreightNoteMode {
+  /// An Admin reviews and edits it in the Picked up dialog.
+  ASK
+  /// The carrier's template is sent without asking.
+  AUTO
+
+  @@map("freight_note_mode")
+}
+
+/// Admin-managed. Never deleted: archived carriers stay on old bookings and can't be chosen for new
+/// ones. Hand-written in the migration: names unique among unarchived carriers ignoring case.
+model FreightCarrier {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  name         String
+  /// Optional; `{bol}` is replaced with the booking's BOL number.
+  trackingUrl  String?   @map("tracking_url")
+  /// The AST tracking-provider name, when the carrier has one.
+  astProvider  String?   @map("ast_provider")
+  /// The customer note template, with `{placeholder}`s filled by `renderFreightNote`.
+  noteTemplate String?   @map("note_template")
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  bookings FreightBooking[]
+
+  @@map("freight_carriers")
+}
+
+/// Where an order's freight booking stands (SPEC-freight "Booking").
+enum FreightBookingStatus {
+  /// Packed and waiting for the Scheduler to get a quote and book it.
+  NEEDS_QUOTE
+  /// Booked with a carrier: carrier, cost and BOL are set.
+  BOOKED
+  /// The carrier collected the pallets.
+  PICKED_UP
+  /// The order was cancelled. Nothing to void: freight is booked outside Woolrus.
+  CANCELLED
+
+  @@map("freight_booking_status")
+}
+
+/// One per freight order, created when it first reaches Ready. Hand-written in the migration: a
+/// booked or picked-up booking has a carrier, a cost of at least 0 and a BOL.
+model FreightBooking {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  orderId         String               @unique @map("order_id") @db.Uuid
+  status          FreightBookingStatus @default(NEEDS_QUOTE)
+  /// Set when pallets change after booking; cleared on the next booking (SPEC-freight "Re-quote").
+  requoteNeeded   Boolean              @default(false) @map("requote_needed")
+  carrierId       String?              @map("carrier_id") @db.Uuid
+  costCents       Int?                 @map("cost_cents")
+  /// The order's currency.
+  currency        String               @db.Char(3)
+  /// Pushed to Woo as the tracking number at pickup.
+  bolNumber       String?              @map("bol_number")
+  pickupDate      DateTime?            @map("pickup_date") @db.Date
+  /// Internal only.
+  quoteRef        String?              @map("quote_ref")
+  /// Internal only.
+  schedulerNotes  String?              @map("scheduler_notes")
+  /// The customer note draft, from the carrier's template.
+  noteDraft       String?              @map("note_draft")
+  noteDraftEdited Boolean              @default(false) @map("note_draft_edited")
+  /// The customer `Note` made from the draft when it was sent.
+  noteId          String?              @unique @map("note_id") @db.Uuid
+  bookedById      String?              @map("booked_by_id") @db.Uuid
+  bookedAt        DateTime?            @map("booked_at") @db.Timestamptz(3)
+  pickedUpById    String?              @map("picked_up_by_id") @db.Uuid
+  pickedUpAt      DateTime?            @map("picked_up_at") @db.Timestamptz(3)
+  /// Optimistic locking for edits from the board.
+  version         Int                  @default(1)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order      Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  carrier    FreightCarrier? @relation(fields: [carrierId], references: [id], onDelete: Restrict)
+  note       Note?           @relation(fields: [noteId], references: [id], onDelete: SetNull)
+  bookedBy   User?           @relation("FreightBookedBy", fields: [bookedById], references: [id], onDelete: SetNull)
+  pickedUpBy User?           @relation("FreightPickedUpBy", fields: [pickedUpById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([carrierId])
+  @@map("freight_bookings")
+}
+
+/// The order's pallet paperwork (SPEC-freight "Pallet paperwork"): when its invoice was last printed
+/// from the Pallet paperwork list, and by whom. Each pallet's placard is `Package.placardPrintedAt`.
+model FreightPaperwork {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  orderId          String    @unique @map("order_id") @db.Uuid
+  invoicePrintedAt DateTime? @map("invoice_printed_at") @db.Timestamptz(3)
+  /// Who last printed any of the order's paperwork (invoice or placards).
+  printedById      String?   @map("printed_by_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  printedBy User? @relation("FreightPaperworkPrintedBy", fields: [printedById], references: [id], onDelete: SetNull)
+
+  @@map("freight_paperwork")
+}

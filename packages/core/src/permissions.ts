@@ -74,6 +74,8 @@ export const permissions = [
   "order.hold",
   "order.cancel",
   "order.forceStatus",
+  /** Move an order to another fulfillment zone (SPEC-zones "Moving an order"). */
+  "order.moveZone",
   "order.resolveExternalChange",
   "label.purchase",
   "label.print",
@@ -104,6 +106,18 @@ export const permissions = [
   "ratelab.manage",
   /** Lumexia: test the connection, link products to items, set lot rules (SPEC-lumexia). */
   "lumexia.manage",
+  /** Fulfillment zones and zone rules (SPEC-zones). */
+  "zone.manage",
+  /** Freight carriers, their note templates and the freight settings (SPEC-freight). */
+  "freight.manage",
+  /** See the freight board, enter and edit bookings. */
+  "freight.book",
+  /** Mark a freight order picked up, send or skip its customer note. */
+  "freight.pickup",
+  /** The Pallet paperwork list and placard printing. */
+  "freight.paperwork",
+  /** The invoice print page, for any order. */
+  "invoice.print",
 ] as const;
 export type Permission = (typeof permissions)[number];
 
@@ -129,12 +143,16 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
     "label.void",
     "label.print",
     "note.customer",
+    "freight.paperwork",
+    "invoice.print",
   ],
   SHIPPER: [...everyone, "label.print", "order.ship", "order.repack", "note.customer"],
   // Ticked on any user next to their other roles (SPEC-rate-lab decision 13); no other role has it.
   RATE_LAB: [...everyone, "ratelab.use", "ratelab.manage"],
   // An add-on for floor leads (SPEC-reporting decision 5): reports and exports, not settings or users.
   REPORTS: [...everyone, "report.read"],
+  // Quotes and books freight; pickup, carriers and paperwork stay with Admin (SPEC-freight decision 1).
+  SCHEDULER: [...everyone, "freight.book", "invoice.print"],
 };
 
 export function permissionsFor(roles: readonly Role[]): Permission[] {

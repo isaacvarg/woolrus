@@ -4,6 +4,7 @@ import { Box, BoxGroup } from "./boxes";
 import { LotChoices, LotDto } from "./lumexia";
 import { ExpectedVersion, LineAttribute, OrderDetail } from "./orders";
 import { PackApprovalInput, Trip } from "./pack-checks";
+import { ShippingMode } from "./zones";
 
 // Packing (SPEC-packing "API"). Package writes need the order in Packing and the caller's live
 // claim. Units move by adding or subtracting, so the client sends them one at a time per line.
@@ -68,9 +69,20 @@ export const PackageItemView = z.object({
 });
 export type PackageItemView = z.infer<typeof PackageItemView>;
 
+/** A parcel box, or a freight pallet (SPEC-zones "Pallets"): freight zones pack pallets only. */
+export const PackageKind = z.enum(["BOX", "PALLET"]);
+export type PackageKind = z.infer<typeof PackageKind>;
+
+export const PlacardState = z.object({
+  printedAt: z.date().nullable(),
+  appliedAt: z.date().nullable(),
+});
+export type PlacardState = z.infer<typeof PlacardState>;
+
 export const PackPackage = z.object({
   id: Id,
   number: z.number().int(),
+  kind: PackageKind,
   /** The box, or null for custom dimensions. */
   box: Box.nullable(),
   /** Custom outer dimensions; null when the package has a box. */
@@ -91,6 +103,11 @@ export const PackPackage = z.object({
   items: z.array(PackageItemView),
   units: z.number().int(),
   noteCount: z.number().int(),
+  /**
+   * A pallet's placard, when `Settings.freightRequirePlacards` is on (SPEC-freight "Require
+   * placards"): printed by Admin or QA, then ticked Applied by the packer. Null otherwise.
+   */
+  placard: PlacardState.nullable(),
 });
 export type PackPackage = z.infer<typeof PackPackage>;
 
@@ -101,6 +118,8 @@ const Unmet = z.object({
 
 export const PackView = z.object({
   order: OrderDetail,
+  /** The order's zone's: `FREIGHT` packs pallets only, `CARRIER_LABELS` boxes only. */
+  shippingMode: ShippingMode,
   customerNote: z.string().nullable(),
   /** Physical lines with something to pack, in pick order. */
   lines: z.array(PackLine),
@@ -157,20 +176,39 @@ export type SetPackageBoxInput = z.infer<typeof SetPackageBoxInput>;
 export const PackageIdInput = z.object({ packageId: Id });
 export type PackageIdInput = z.infer<typeof PackageIdInput>;
 
+/** Ticks (or unticks) a printed pallet placard as applied to its pallet. */
+export const SetPlacardAppliedInput = z.object({ packageId: Id, applied: z.boolean() });
+export type SetPlacardAppliedInput = z.infer<typeof SetPlacardAppliedInput>;
+
 /** Packages one order can hold: far above any real order, so a runaway client stops somewhere. */
 export const MAX_PACKAGES_PER_ORDER = 50;
 
 /** The heaviest parcel the carriers take (SPEC-packing assumption 6). */
 export const MAX_PACKAGE_WEIGHT_OZ = 2400;
 
+/** The heaviest freight pallet Woolrus records: 4,000 lb, well above a standard pallet's limit. */
+export const MAX_PALLET_WEIGHT_OZ = 64_000;
+
 export const SetWeightInput = z.object({
   packageId: Id,
-  /** The gross weight of the packed box. */
-  weightOz: Ounces.max(MAX_PACKAGE_WEIGHT_OZ),
+  /** The gross weight of the packed box or pallet. Core holds a box to the parcel max. */
+  weightOz: Ounces.max(MAX_PALLET_WEIGHT_OZ),
   /** Required when the weight is above the box's max; dropped otherwise. */
   overrideReason: z.string().trim().min(1).max(200).optional(),
 });
 export type SetWeightInput = z.infer<typeof SetWeightInput>;
+
+/** A pallet's size and weight, typed by the packer every time: no presets, no scale. */
+export const AddPalletInput = z.object({
+  orderId: Id,
+  lengthIn: Inches,
+  widthIn: Inches,
+  heightIn: Inches,
+  weightOz: Ounces.max(MAX_PALLET_WEIGHT_OZ),
+  /** A retried request must not add a second pallet. */
+  idempotencyKey: IdempotencyKey,
+});
+export type AddPalletInput = z.infer<typeof AddPalletInput>;
 
 export const PackUnitsInput = z.object({
   packageId: Id,
@@ -249,6 +287,15 @@ export const packing = {
     })
     .input(AddPackageInput)
     .output(PackResult),
+  addPallet: base
+    .route({
+      method: "POST",
+      path: "/orders/{orderId}/pallets",
+      tags,
+      summary: "Add a pallet with its typed dimensions and weight (freight zones only)",
+    })
+    .input(AddPalletInput)
+    .output(PackResult),
   setBox: base
     .route({
       method: "POST",
@@ -275,6 +322,15 @@ export const packing = {
       summary: "Set a package's weight; above its box's max it needs a reason",
     })
     .input(SetWeightInput)
+    .output(PackResult),
+  setPlacardApplied: base
+    .route({
+      method: "POST",
+      path: "/packages/{packageId}/placard-applied",
+      tags,
+      summary: "Tick a pallet's printed placard as applied, or untick it",
+    })
+    .input(SetPlacardAppliedInput)
     .output(PackResult),
   packUnits: base
     .route({

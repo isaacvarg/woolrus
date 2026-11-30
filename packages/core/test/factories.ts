@@ -12,6 +12,7 @@ import type {
   ShippingRate,
   WorkflowStatus,
 } from "@woolrus/db";
+import { defaultZone } from "../src/zones/service";
 
 /**
  * Builders for orders in any state, shared by workflow tests (and later picking/packing/qa).
@@ -57,6 +58,8 @@ export type PackageSpec = {
   boxed?: boolean;
   /** Override dimensions instead of a box. */
   dimensions?: { lengthIn: number; widthIn: number; heightIn: number };
+  /** A freight pallet: no box, 48 × 40 × 50 in unless `dimensions` says otherwise. */
+  pallet?: boolean;
   weightOz?: number | null;
   rates?: { selected: boolean }[];
   label?: LabelStatus | null;
@@ -79,6 +82,8 @@ export type OrderSpec = Partial<
     | "heldFromStatus"
   >
 > & {
+  /** Defaults to the default zone (Standard). */
+  zoneId?: string;
   lines?: LineSpec[];
   packages?: PackageSpec[];
 };
@@ -105,9 +110,12 @@ export async function createOrder(db: Db, spec: OrderSpec = {}): Promise<BuiltOr
   const id = next();
   const status: WorkflowStatus = fields.status ?? "PENDING";
 
+  const zoneId = fields.zoneId ?? (await defaultZone(db)).id;
+
   const order = await db.order.create({
     data: {
       wooOrderId: id,
+      zoneId,
       number: fields.number ?? String(id),
       wooStatus: "processing",
       currency: "USD",
@@ -230,7 +238,9 @@ async function createPackage(
   spec: PackageSpec,
   items: OrderItem[],
 ): Promise<Package> {
-  const boxed = spec.boxed ?? !spec.dimensions;
+  const boxed = spec.pallet ? false : (spec.boxed ?? !spec.dimensions);
+  const dimensions =
+    spec.dimensions ?? (spec.pallet ? { lengthIn: 48, widthIn: 40, heightIn: 50 } : undefined);
   const box = boxed
     ? await db.box.create({
         data: { name: `Box ${next()}`, lengthIn: 10, widthIn: 8, heightIn: 4 },
@@ -241,9 +251,10 @@ async function createPackage(
     data: {
       orderId,
       number,
+      kind: spec.pallet ? "PALLET" : "BOX",
       boxId: box?.id ?? null,
       weightOz: spec.weightOz === undefined ? 16 : spec.weightOz,
-      ...spec.dimensions,
+      ...dimensions,
     },
   });
 

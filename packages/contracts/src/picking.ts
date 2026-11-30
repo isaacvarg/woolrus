@@ -7,6 +7,7 @@ import {
   OrderVersionInput,
   PickStatus,
   WorkflowStatus,
+  ZoneScopedInput,
 } from "./orders";
 import { PICK_BATCH_MAX_ORDERS_CEILING } from "./settings";
 
@@ -431,8 +432,9 @@ export const pickBatches = {
       method: "GET",
       path: "/pick-batches/suggestions",
       tags,
-      summary: "Suggested batches: Pending orders grouped by the products they share",
+      summary: "Suggested batches: one zone's Pending orders grouped by the products they share",
     })
+    .input(ZoneScopedInput)
     .output(BatchSuggestions),
   get: base
     .route({ method: "GET", path: "/pick-batches/{id}", tags, summary: "A pick batch" })

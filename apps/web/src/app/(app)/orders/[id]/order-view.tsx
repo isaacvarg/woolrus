@@ -29,8 +29,11 @@ import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { ActivityPanel } from "./activity-panel";
 import { ExternalChangeBanner } from "./external-change-banner";
+import { FreightNote } from "./freight-note";
 import { OrderActions } from "./order-actions";
 import { openIssueSummary, orderTabSearch, parseOrderTab } from "./order-tab";
+
+export type FreightNoteAccess = "none" | "read" | "send";
 
 const priorityBadge: Record<number, string> = { 1: "badge-warning", 2: "badge-error" };
 
@@ -73,6 +76,8 @@ export function OrderView({
   canRefreshRates,
   canPrint = false,
   canRetryPush = false,
+  canPrintInvoice = false,
+  freightNote = "none",
   showHistory = true,
 }: {
   id: string;
@@ -83,6 +88,9 @@ export function OrderView({
   canRefreshRates: boolean;
   canPrint?: boolean;
   canRetryPush?: boolean;
+  canPrintInvoice?: boolean;
+  /** A freight order's customer note: hidden, read-only (Scheduler) or editable and sendable (Admin). */
+  freightNote?: FreightNoteAccess;
   /** False when the viewer's roles may see no part of the activity view: no History tab. */
   showHistory?: boolean;
 }) {
@@ -108,6 +116,8 @@ export function OrderView({
       canRefreshRates={canRefreshRates}
       canPrint={canPrint}
       canRetryPush={canRetryPush}
+      canPrintInvoice={canPrintInvoice}
+      freightNote={freightNote}
       showHistory={showHistory}
     />
   );
@@ -122,6 +132,8 @@ function OrderLayout({
   canRefreshRates,
   canPrint,
   canRetryPush,
+  canPrintInvoice,
+  freightNote,
   showHistory,
 }: {
   order: Order;
@@ -132,6 +144,8 @@ function OrderLayout({
   canRefreshRates: boolean;
   canPrint: boolean;
   canRetryPush: boolean;
+  canPrintInvoice: boolean;
+  freightNote: FreightNoteAccess;
   showHistory: boolean;
 }) {
   const t = useTranslations();
@@ -160,6 +174,20 @@ function OrderLayout({
         <Link href={`/pack/${order.id}`} className="btn btn-secondary btn-lg">
           {t("order.openPackScreen")}
         </Link>
+      )}
+      {canPrintInvoice && (
+        // A new tab that opens the print dialog once loaded, like the report pages.
+        <a
+          href={`/print/orders/${order.id}/invoice?print=1`}
+          target="_blank"
+          rel="noopener"
+          className="btn btn-outline"
+        >
+          {t("invoice.printInvoice")}
+        </a>
+      )}
+      {freightNote !== "none" && (
+        <FreightNote orderId={order.id} canSend={freightNote === "send"} />
       )}
       <OrderActions order={order} userId={userId} />
       {pushFailed && (
@@ -324,6 +352,14 @@ function OrderHeader({ order }: { order: Order }) {
           <dd>
             <span className={`badge badge-lg ${priorityBadge[level] ?? "badge-ghost"}`}>
               {t(`queue.priorityLevel.${level}`)}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm opacity-70">{t("order.zone")}</dt>
+          <dd>
+            <span className="badge badge-lg badge-outline" data-testid="order-zone">
+              {order.zone.name}
             </span>
           </dd>
         </div>

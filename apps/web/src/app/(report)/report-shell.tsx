@@ -34,16 +34,8 @@ export function ReportShell({
   const [now, setNow] = useState<Date | null>(null);
   const printed = useRef(false);
 
-  useEffect(() => {
-    setNow(new Date());
-    const html = document.documentElement;
-    const theme = html.getAttribute("data-theme");
-    html.setAttribute("data-theme", "light");
-    return () => {
-      if (theme === null) html.removeAttribute("data-theme");
-      else html.setAttribute("data-theme", theme);
-    };
-  }, []);
+  useLightTheme();
+  useEffect(() => setNow(new Date()), []);
 
   useEffect(() => {
     if (!ready || !autoPrint || printed.current) return;
@@ -74,6 +66,19 @@ export function ReportShell({
       {error ? <Forbidden message={error} /> : ready ? children : <p>{t("loading")}</p>}
     </ChartAnimation>
   );
+}
+
+/** Switches `<html>` to the light theme while a print page is open (charts read the theme there). */
+export function useLightTheme() {
+  useEffect(() => {
+    const html = document.documentElement;
+    const theme = html.getAttribute("data-theme");
+    html.setAttribute("data-theme", "light");
+    return () => {
+      if (theme === null) html.removeAttribute("data-theme");
+      else html.setAttribute("data-theme", theme);
+    };
+  }, []);
 }
 
 /** A report section that starts a new printed page. */

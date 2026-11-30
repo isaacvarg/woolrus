@@ -1,6 +1,6 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createActor, resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { reportIssue } from "../exceptions/issues";
 import { undoVoid, voidItem } from "../exceptions/voids";
@@ -22,7 +22,9 @@ const numbers = (page: { rows: { number: string }[] }) => page.rows.map((r) => r
 describe("listQueue", () => {
   it("needs order.read", async () => {
     const nobody = await createActor(db, []);
-    await expect(listQueue(db, nobody, { stage: "PENDING" })).rejects.toMatchObject({
+    await expect(
+      listQueue(db, nobody, { zoneId: await standardZoneId(db), stage: "PENDING" }),
+    ).rejects.toMatchObject({
       kind: "FORBIDDEN",
     });
   });
@@ -35,12 +37,9 @@ describe("listQueue", () => {
     await createOrder(db, { number: "1005", status: "PICKING" });
     await createOrder(db, { number: "1006", status: "ON_HOLD", heldFromStatus: "PENDING" });
 
-    expect(numbers(await listQueue(db, picker, { stage: "PENDING" }))).toEqual([
-      "1003",
-      "1004",
-      "1002",
-      "1001",
-    ]);
+    expect(
+      numbers(await listQueue(db, picker, { zoneId: await standardZoneId(db), stage: "PENDING" })),
+    ).toEqual(["1003", "1004", "1002", "1001"]);
   });
 
   it("pages with a cursor, without gaps or repeats, even on equal sort keys", async () => {
@@ -53,7 +52,12 @@ describe("listQueue", () => {
     let cursor: string | undefined;
     let pages = 0;
     do {
-      const page = await listQueue(db, picker, { stage: "PENDING", limit: 2, cursor });
+      const page = await listQueue(db, picker, {
+        zoneId: await standardZoneId(db),
+        stage: "PENDING",
+        limit: 2,
+        cursor,
+      });
       seen.push(...numbers(page));
       cursor = page.nextCursor ?? undefined;
       pages += 1;
@@ -66,7 +70,15 @@ describe("listQueue", () => {
 
   it("returns no cursor when the page isn't full", async () => {
     await createOrder(db);
-    expect((await listQueue(db, picker, { stage: "PENDING", limit: 2 })).nextCursor).toBeNull();
+    expect(
+      (
+        await listQueue(db, picker, {
+          zoneId: await standardZoneId(db),
+          stage: "PENDING",
+          limit: 2,
+        })
+      ).nextCursor,
+    ).toBeNull();
   });
 
   it("refuses a cursor it didn't issue", async () => {
@@ -75,7 +87,9 @@ describe("listQueue", () => {
       JSON.stringify([1e300, new Date().toISOString(), crypto.randomUUID()]),
     ).toString("base64url");
     for (const cursor of ["not-a-cursor", outOfRange]) {
-      await expect(listQueue(db, picker, { stage: "PENDING", cursor })).rejects.toMatchObject({
+      await expect(
+        listQueue(db, picker, { zoneId: await standardZoneId(db), stage: "PENDING", cursor }),
+      ).rejects.toMatchObject({
         kind: "BAD_REQUEST",
         fields: { cursor: "errors.field.invalid" },
       });
@@ -88,7 +102,13 @@ describe("listQueue", () => {
     await createOrder(db, { number: "40512", customerName: "Carla Ruiz" });
 
     const search = async (text: string) =>
-      numbers(await listQueue(db, picker, { stage: "PENDING", search: text })).sort();
+      numbers(
+        await listQueue(db, picker, {
+          zoneId: await standardZoneId(db),
+          stage: "PENDING",
+          search: text,
+        }),
+      ).sort();
 
     expect(await search("512")).toEqual(["51200", "51299"]);
     expect(await search("#5120")).toEqual(["51200"]);
@@ -108,7 +128,9 @@ describe("listQueue", () => {
       ],
     });
 
-    const [row] = (await listQueue(db, picker, { stage: "PENDING" })).rows;
+    const [row] = (
+      await listQueue(db, picker, { zoneId: await standardZoneId(db), stage: "PENDING" })
+    ).rows;
     expect(row).toMatchObject({ id: order.id, itemCount: 4 });
   });
 
@@ -122,14 +144,18 @@ describe("listQueue", () => {
     await createOrder(db, { number: "3002", statusChangedAt: minutesAgo(59) });
     await createOrder(db, { number: "3003", status: "PICKING", statusChangedAt: minutesAgo(600) });
 
-    const pending = (await listQueue(db, picker, { stage: "PENDING" })).rows;
+    const pending = (
+      await listQueue(db, picker, { zoneId: await standardZoneId(db), stage: "PENDING" })
+    ).rows;
     expect(pending.find((r) => r.slaBreached)?.id).toBe(late.order.id);
     expect(pending.filter((r) => r.slaBreached)).toHaveLength(1);
     expect(pending.find((r) => r.number === "3001")?.stageEnteredAt).toEqual(
       late.order.statusChangedAt,
     );
 
-    const picking = (await listQueue(db, picker, { stage: "PICKING" })).rows;
+    const picking = (
+      await listQueue(db, picker, { zoneId: await standardZoneId(db), stage: "PICKING" })
+    ).rows;
     expect(picking[0]?.slaBreached).toBe(false);
   });
 
@@ -149,7 +175,9 @@ describe("listQueue", () => {
       claimedAt: minutesAgo(31),
     });
 
-    const rows = (await listQueue(db, picker, { stage: "PICKING" })).rows;
+    const rows = (
+      await listQueue(db, picker, { zoneId: await standardZoneId(db), stage: "PICKING" })
+    ).rows;
     expect(rows.find((r) => r.number === "4001")?.claim).toEqual({
       userId: picker.userId,
       userName: "Ana",
@@ -163,7 +191,9 @@ describe("listQueue", () => {
     const user = await db.user.update({ where: { id: picker.userId }, data: { name: " " } });
     await createOrder(db, { number: "4101", status: "PICKING", claimedById: picker.userId });
 
-    const [row] = (await listQueue(db, picker, { stage: "PICKING" })).rows;
+    const [row] = (
+      await listQueue(db, picker, { zoneId: await standardZoneId(db), stage: "PICKING" })
+    ).rows;
     expect(row?.claim?.userName).toBe(user.email);
   });
 
@@ -179,7 +209,9 @@ describe("listQueue", () => {
       data: { externalChangeDetectedAt: new Date() },
     });
 
-    const [row] = (await listQueue(db, picker, { stage: "ON_HOLD" })).rows;
+    const [row] = (
+      await listQueue(db, picker, { zoneId: await standardZoneId(db), stage: "ON_HOLD" })
+    ).rows;
     expect(row).toMatchObject({
       externalChange: true,
       holdReason: "Customer called",
@@ -209,7 +241,10 @@ describe("listQueue", () => {
     });
     await undoVoid(db, picker, { voidId: undone.void.id });
 
-    const page = await listQueue(db, picker, { stage: "PENDING" });
+    const page = await listQueue(db, picker, {
+      zoneId: await standardZoneId(db),
+      stage: "PENDING",
+    });
     const row = (n: string) => page.rows.find((r) => r.number === n);
 
     expect(row("3001")).toMatchObject({
@@ -227,7 +262,10 @@ describe("listQueue", () => {
       where: { orderId: order.id },
       data: { resolvedAt: new Date() },
     });
-    const after = await listQueue(db, picker, { stage: "PENDING" });
+    const after = await listQueue(db, picker, {
+      zoneId: await standardZoneId(db),
+      stage: "PENDING",
+    });
     expect(after.rows.find((r) => r.number === "3001")).toMatchObject({
       openIssueCount: 1,
       topOpenSeverity: "MINOR",
@@ -245,7 +283,7 @@ describe("queueCounts", () => {
     await createOrder(db, { status: "COMPLETED" });
     await createOrder(db, { status: "CANCELLED" });
 
-    expect(await queueCounts(db, picker)).toEqual({
+    expect(await queueCounts(db, picker, { zoneId: await standardZoneId(db) })).toEqual({
       PENDING: 2,
       PICKING: 0,
       PACKING: 0,
@@ -277,16 +315,25 @@ describe("queueCounts", () => {
     }
     await createOrder(db, { status: "ON_HOLD", heldFromStatus: "QA", statusChangedAt: ago(1e9) });
 
-    const { late } = await queueCounts(db, picker, { now });
+    const { late } = await queueCounts(db, picker, { zoneId: await standardZoneId(db) }, { now });
     for (const stage of stages) {
-      const rows = (await listQueue(db, picker, { stage }, { now })).rows;
+      const rows = (
+        await listQueue(db, picker, { zoneId: await standardZoneId(db), stage }, { now })
+      ).rows;
       expect(late[stage], stage).toBe(rows.filter((r) => r.slaBreached).length);
     }
     expect(late).toEqual({ PENDING: 1, PICKING: 2, PACKING: 3, QA: 4, READY: 5 });
 
     // The SLA alert links to each queue's late orders: `late` lists exactly the ones it counts.
     for (const stage of stages) {
-      const lateRows = (await listQueue(db, picker, { stage, late: true }, { now })).rows;
+      const lateRows = (
+        await listQueue(
+          db,
+          picker,
+          { zoneId: await standardZoneId(db), stage, late: true },
+          { now },
+        )
+      ).rows;
       expect(lateRows, stage).toHaveLength(late[stage]);
       expect(
         lateRows.every((r) => r.slaBreached),
@@ -294,9 +341,16 @@ describe("queueCounts", () => {
       ).toBe(true);
     }
     // On hold has no SLA, so nothing in it is late.
-    expect((await listQueue(db, picker, { stage: "ON_HOLD", late: true }, { now })).rows).toEqual(
-      [],
-    );
+    expect(
+      (
+        await listQueue(
+          db,
+          picker,
+          { zoneId: await standardZoneId(db), stage: "ON_HOLD", late: true },
+          { now },
+        )
+      ).rows,
+    ).toEqual([]);
   });
 
   it("counts no late orders in a stage without an SLA", async () => {
@@ -308,7 +362,7 @@ describe("queueCounts", () => {
     await createOrder(db, { statusChangedAt: minutesAgo(10_000) });
     await createOrder(db, { status: "QA", statusChangedAt: minutesAgo(11) });
 
-    expect((await queueCounts(db, picker)).late).toEqual({
+    expect((await queueCounts(db, picker, { zoneId: await standardZoneId(db) })).late).toEqual({
       PENDING: 0,
       PICKING: 0,
       PACKING: 0,
@@ -319,7 +373,9 @@ describe("queueCounts", () => {
 
   it("needs order.read", async () => {
     const nobody = await createActor(db, []);
-    await expect(queueCounts(db, nobody)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    await expect(
+      queueCounts(db, nobody, { zoneId: await standardZoneId(db) }),
+    ).rejects.toMatchObject({ kind: "FORBIDDEN" });
   });
 });
 
@@ -333,6 +389,25 @@ describe("getOrder", () => {
     await expect(
       getOrder(db, picker, { id: "0199e6a0-0000-7000-8000-000000000000" }),
     ).rejects.toMatchObject({ kind: "NOT_FOUND" });
+  });
+
+  it("shows the order's zone and how it got there (SPEC-zones)", async () => {
+    const freight = await db.zone.create({
+      data: { name: "Freight", position: 1, stageOrder: "PICK_QA_PACK", shippingMode: "FREIGHT" },
+    });
+    const { order } = await createOrder(db);
+    const moved = await createOrder(db, { zoneId: freight.id });
+    await db.order.update({ where: { id: moved.order.id }, data: { zoneSource: "MANUAL" } });
+
+    expect((await getOrder(db, picker, { id: order.id })).zone).toMatchObject({
+      name: "Standard",
+      source: "DEFAULT",
+    });
+    expect((await getOrder(db, picker, { id: moved.order.id })).zone).toEqual({
+      id: freight.id,
+      name: "Freight",
+      source: "MANUAL",
+    });
   });
 
   it("shows who picked each line and when (FR-WF-04)", async () => {
@@ -519,6 +594,21 @@ describe("listOrders", () => {
     expect(numbers(page)).toEqual(["102", "101", "100"]);
     expect(page).toMatchObject({ total: 3, page: 1, pageSize: 50 });
     expect(page.rows[1]).toMatchObject({ status: "CANCELLED", externalChange: false });
+  });
+
+  it("shows each order's zone, in every zone (SPEC-zones)", async () => {
+    const freight = await db.zone.create({
+      data: { name: "Freight", position: 1, stageOrder: "PICK_QA_PACK", shippingMode: "FREIGHT" },
+    });
+    await createOrder(db, { number: "200", orderedAt: minutesAgo(20) });
+    await createOrder(db, { number: "201", orderedAt: minutesAgo(10), zoneId: freight.id });
+
+    const page = await list();
+    expect(page.rows.map((r) => [r.number, r.zone.name])).toEqual([
+      ["201", "Freight"],
+      ["200", "Standard"],
+    ]);
+    expect(page.rows[0]?.zone.id).toBe(freight.id);
   });
 
   it("filters by status and searches like the queues", async () => {

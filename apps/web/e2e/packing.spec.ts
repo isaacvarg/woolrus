@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders, type ProductSize } from "./support/orders";
+import { inZone } from "./support/zones";
 
 const db = createDb();
 const boxIds: string[] = [];
@@ -43,7 +44,7 @@ async function startPacking(page: Page, quantity: number, productSize?: ProductS
     .getByRole("button", { name: "Start packing" })
     .click();
   // The first load of the pack screen compiles it in dev, and parallel workers share the server.
-  await expect(page).toHaveURL(`/pack/${order.id}`, { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone(`/pack/${order.id}`), { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: `Pack #${order.number}` })).toBeVisible();
   return order;
 }

@@ -44,14 +44,18 @@ function toPackPackage(
   units: SuggestUnit[],
   boxes: BoxDto[],
   checkSettings: CheckSettings,
+  requirePlacards: boolean,
 ): PackPackage {
   // The package's own box is in use by definition: this package uses it.
   const box = pkg.box ? toBoxDto(pkg.box, true) : null;
   const estimatedWeightOz = estimateWeightOz(units, box);
   const { lengthIn, widthIn, heightIn } = pkg;
+  // A pallet gets no box suggestion: its size is typed, never chosen from the box list.
+  const pallet = pkg.kind === "PALLET";
   return {
     id: pkg.id,
     number: pkg.number,
+    kind: pkg.kind,
     box,
     dimensions:
       lengthIn && widthIn && heightIn
@@ -65,7 +69,7 @@ function toPackPackage(
     overrideReason: pkg.weightOverrideReason,
     estimatedWeightOz,
     trips: evaluateChecks(toCheckPackage(pkg), units, checkSettings),
-    suggestion: suggestBox(units, boxes),
+    suggestion: pallet ? { kind: "none" } : suggestBox(units, boxes),
     weightStale: pkg.weightStale,
     boxScanned: pkg.boxScanned,
     items: pkg.items.map((it) => ({
@@ -77,6 +81,10 @@ function toPackPackage(
     })),
     units: pkg.items.reduce((sum, it) => sum + it.quantity, 0),
     noteCount,
+    placard:
+      pallet && requirePlacards
+        ? { printedAt: pkg.placardPrintedAt, appliedAt: pkg.placardAppliedAt }
+        : null,
   };
 }
 
@@ -86,7 +94,7 @@ async function readPack(
   orderId: string,
   { boxCounts }: { boxCounts: boolean },
 ): Promise<PackResult & { boxes: BoxDto[] }> {
-  const [rows, packages, notes, gate, boxRows, checkSettings] = await Promise.all([
+  const [rows, packages, notes, gate, boxRows, checkSettings, placardSettings] = await Promise.all([
     tx.orderItem.findMany({ where: { orderId }, include: lineInclude }),
     tx.package.findMany({
       where: { orderId, discardedAt: null },
@@ -102,7 +110,9 @@ async function readPack(
       ...(boxCounts ? { include: withUse } : {}),
     }),
     loadCheckSettings(tx),
+    tx.settings.findFirst({ select: { freightRequirePlacards: true } }),
   ]);
+  const requirePlacards = placardSettings?.freightRequirePlacards ?? false;
   const boxes = boxRows.map((box) =>
     "_count" in box ? toBoxDtoWithUse(box as BoxWithUse) : toBoxDto(box),
   );
@@ -155,9 +165,11 @@ async function readPack(
     const row = rowById.get(line.id);
     return row && line.unassigned > 0 ? [unitOf(row, line.unassigned)] : [];
   });
+  // Freight zones pack pallets (SPEC-zones "Pallets"): no box to suggest, and their own gate.
+  const freight = gate.shippingMode === "FREIGHT";
   return {
     lines,
-    suggestion: suggestBox(unassigned, boxes),
+    suggestion: freight ? { kind: "none" } : suggestBox(unassigned, boxes),
     packages: packages.map((pkg) =>
       toPackPackage(
         pkg,
@@ -170,10 +182,11 @@ async function readPack(
         }),
         boxes,
         checkSettings,
+        requirePlacards,
       ),
     ),
     // Blocking trips are told apart, so the footer can offer approval instead of listing them.
-    unmet: evaluateGate("packed", gate, { approved: true }),
+    unmet: evaluateGate(freight ? "palletsPacked" : "packed", gate, { approved: true }),
     blocking: gate.packages.some((p) => p.trips.some((trip) => trip.mode === "BLOCK")),
     boxes,
   };
@@ -193,7 +206,10 @@ export async function getPackView(
   { now = new Date() }: PackOptions = {},
 ): Promise<PackView> {
   assertCan(actor, "order.read");
-  const order = await db.order.findUnique({ where: { id: orderId } });
+  const order = await db.order.findUnique({
+    where: { id: orderId },
+    include: { zone: { select: { shippingMode: true } } },
+  });
   if (!order) throw notFound();
 
   const [[detail], result, boxGroups] = await Promise.all([
@@ -203,5 +219,11 @@ export async function getPackView(
     readBoxGroups(db),
   ]);
   if (!detail) throw notFound();
-  return { order: detail, customerNote: order.customerNote, ...result, boxGroups };
+  return {
+    order: detail,
+    customerNote: order.customerNote,
+    shippingMode: order.zone.shippingMode,
+    ...result,
+    boxGroups,
+  };
 }

@@ -4,6 +4,7 @@ import { LotDto } from "./lumexia";
 import { orderActivityRoute } from "./order-activity";
 import { PackApprovalInput } from "./pack-checks";
 import { PrintState } from "./shipping";
+import { OrderZone } from "./zones";
 
 // Order workflow (SPEC-workflow "API"). Status moves and claims are server-owned: every mutation
 // carries the version the client saw, so a replay or a race fails with errors.workflow.stale.
@@ -79,6 +80,10 @@ export type DismissExternalChangeInput = z.infer<typeof DismissExternalChangeInp
 export const ForceStatusInput = OrderReasonInput.extend({ to: WorkflowStatus });
 export type ForceStatusInput = z.infer<typeof ForceStatusInput>;
 
+/** The zone to move the order to (SPEC-zones "Moving an order"). */
+export const MoveZoneInput = OrderReasonInput.extend({ zoneId: Id });
+export type MoveZoneInput = z.infer<typeof MoveZoneInput>;
+
 /** `confirm` must be true: the UI asks first, naming the current holder. */
 export const TakeOverInput = OrderVersionInput.extend({
   confirm: z.literal(true, "errors.workflow.takeOverConfirm"),
@@ -113,6 +118,8 @@ export const QUEUE_PAGE_MAX = 100;
 
 export const QueueInput = z.object({
   stage: QueueStage,
+  /** Queues are per zone (SPEC-zones "Queues and UI"); the caller must work in it. */
+  zoneId: Id,
   /** Order number prefix ("#" optional) or part of the customer's name. */
   search: z.string().trim().max(100).optional(),
   /** Only the orders past their stage's SLA (the dashboard's SLA alert links here). */
@@ -123,6 +130,10 @@ export const QueueInput = z.object({
   limit: z.coerce.number().int().min(1).max(QUEUE_PAGE_MAX).default(50),
 });
 export type QueueInput = z.input<typeof QueueInput>;
+
+/** A read over one zone's queues: the caller must work in it (SPEC-zones "Zone access"). */
+export const ZoneScopedInput = z.object({ zoneId: Id });
+export type ZoneScopedInput = z.infer<typeof ZoneScopedInput>;
 
 export const QualityIssueSeverity = z.enum(["MINOR", "MAJOR", "CRITICAL"]);
 export type QualityIssueSeverity = z.infer<typeof QualityIssueSeverity>;
@@ -232,6 +243,8 @@ export const OrderAction = z.enum([
   "resume",
   "cancel",
   "forceStatus",
+  /** Move the order to another fulfillment zone (SPEC-zones "Moving an order"). */
+  "moveZone",
   "claim",
   "release",
   "takeOver",
@@ -254,6 +267,52 @@ export const OrderAddress = z.object({
   email: z.string().optional(),
 });
 export type OrderAddress = z.infer<typeof OrderAddress>;
+
+/** A line of the printed invoice: the line total (subtotal before coupons), as the Woo invoice shows it. */
+export const InvoiceLine = z.object({
+  name: z.string(),
+  sku: z.string().nullable(),
+  /** One unit's weight from the catalog; null when the product has none or is gone. */
+  weightOz: z.number().nullable(),
+  quantity: z.number().int(),
+  totalCents: z.number().int(),
+});
+export type InvoiceLine = z.infer<typeof InvoiceLine>;
+
+/** A totals row between shipping and tax: a fee (negative for a manual discount) or the coupons. */
+export const InvoiceAdjustment = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("fee"), name: z.string(), amountCents: z.number().int() }),
+  z.object({
+    kind: z.literal("discount"),
+    codes: z.array(z.string()),
+    /** Negative: the amount taken off. */
+    amountCents: z.number().int(),
+  }),
+]);
+export type InvoiceAdjustment = z.infer<typeof InvoiceAdjustment>;
+
+/**
+ * The customer invoice for one order (SPEC-freight "Pallet paperwork"), read from the stored Woo
+ * payload. `redacted`: the customer's details were removed, so both addresses are null.
+ */
+export const Invoice = z.object({
+  storeName: z.string().nullable(),
+  number: z.string(),
+  orderedAt: z.date(),
+  currency: z.string(),
+  paymentMethod: z.string().nullable(),
+  redacted: z.boolean(),
+  billTo: OrderAddress.nullable(),
+  shipTo: OrderAddress.nullable(),
+  lines: z.array(InvoiceLine),
+  subtotalCents: z.number().int(),
+  shipping: z.object({ totalCents: z.number().int(), method: z.string().nullable() }).nullable(),
+  adjustments: z.array(InvoiceAdjustment),
+  /** null when it isn't known (a redacted order keeps only its total). */
+  taxCents: z.number().int().nullable(),
+  totalCents: z.number().int(),
+});
+export type Invoice = z.infer<typeof Invoice>;
 
 export const PickStatus = z.enum(["PENDING", "PICKED", "OUT_OF_STOCK", "SUBSTITUTED"]);
 export type PickStatus = z.infer<typeof PickStatus>;
@@ -460,6 +519,7 @@ export const OrderView = OrderDetail.extend({
   issues: z.array(QualityIssueView),
   allowedActions: z.array(OrderAction),
   wooPush: WooPushView,
+  zone: OrderZone,
 });
 export type OrderView = z.infer<typeof OrderView>;
 
@@ -495,6 +555,7 @@ export const OrderListRow = z.object({
   externalChange: z.boolean(),
   /** Notes on the order, any target (FR-NOTE-05). */
   noteCount: z.number().int(),
+  zone: z.object({ id: Id, name: z.string() }),
 });
 export type OrderListRow = z.infer<typeof OrderListRow>;
 
@@ -535,8 +596,9 @@ export const orders = {
       method: "GET",
       path: "/orders/counts",
       tags,
-      summary: "Orders in each queue, and those past their stage SLA",
+      summary: "Orders in each of a zone's queues, and those past their stage SLA",
     })
+    .input(ZoneScopedInput)
     .output(QueueCounts),
   dailyActivity: base
     .route({
@@ -566,6 +628,15 @@ export const orders = {
     .input(z.object({ id: Id }))
     .output(OrderView),
   activity: orderActivityRoute,
+  invoice: base
+    .route({
+      method: "GET",
+      path: "/orders/{id}/invoice",
+      tags,
+      summary: "The customer invoice for any order, from the stored store payload (invoice.print)",
+    })
+    .input(z.object({ id: Id }))
+    .output(Invoice),
 
   beginPicking: move("begin-picking", "Begin picking a Pending order and claim it"),
   completePicking: move("complete-picking", "Finish picking; refused while lines are unpicked"),
@@ -599,6 +670,15 @@ export const orders = {
       summary: "Move an order to any status, skipping gates (admin)",
     })
     .input(ForceStatusInput)
+    .output(OrderDetail),
+  moveZone: base
+    .route({
+      method: "POST",
+      path: "/orders/{id}/move-zone",
+      tags,
+      summary: "Move an order to another zone, keeping its finished work (admin)",
+    })
+    .input(MoveZoneInput)
     .output(OrderDetail),
 
   externalChange: {

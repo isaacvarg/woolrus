@@ -11,6 +11,8 @@ enum Role {
   RATE_LAB
   /// Reports: read reports and the CSV exports (SPEC-reporting decision 5).
   REPORTS
+  /// Scheduler: quotes and books freight on the freight board (SPEC-freight "Roles and permissions").
+  SCHEDULER
 
   @@map("role")
 }
@@ -62,35 +64,41 @@ model User {
   stationSetupCodes  StationSetupCode[]
   stationActivations StationActivation[]
 
-  claimedOrders      Order[]             @relation("OrderClaimedBy")
-  stageEvents        OrderStageEvent[]
-  pickedItems        OrderItem[]         @relation("ItemPickedBy")
-  pickBatches        PickBatch[]
-  packedItems        PackageItem[]       @relation("PackedBy")
-  verifiedItems      PackageItem[]       @relation("QaVerifiedBy")
-  scannedLots        PackageItemLot[]    @relation("LotScannedBy")
-  labelsPurchased    ShippingLabel[]     @relation("LabelPurchasedBy")
-  labelsVoided       ShippingLabel[]     @relation("LabelVoidedBy")
-  manifestsCreated   Manifest[]
-  labelPrints        LabelPrint[]
-  notes              Note[]
-  issuesReported     QualityIssue[]      @relation("IssueReporter")
-  issuesResponsible  QualityIssue[]      @relation("IssueResponsible")
-  issuesResolved     QualityIssue[]      @relation("IssueResolver")
-  voidsCreated       ItemVoid[]          @relation("VoidedBy")
-  voidsUndone        ItemVoid[]          @relation("VoidUndoneBy")
-  voidsResolved      ItemVoid[]          @relation("VoidResolvedBy")
-  returnsCreated     ReturnRequest[]
-  auditEvents        AuditEvent[]
-  scanMisses         ScanMiss[]
-  idempotentRequests IdempotentRequest[]
-  labAddresses       RateLabAddress[]
-  labParcels         RateLabParcel[]
-  labRuns            RateLabRun[]
-  approvalsRequested Approval[]          @relation("ApprovalRequestedBy")
-  approvalsGiven     Approval[]          @relation("ApprovalApprovedBy")
-  checkTripsAcked    PackageCheckTrip[]  @relation("PackCheckTripAcknowledgedBy")
-  boxesConfirmed     Package[]           @relation("PackageBoxConfirmedBy")
+  claimedOrders           Order[]             @relation("OrderClaimedBy")
+  stageEvents             OrderStageEvent[]
+  pickedItems             OrderItem[]         @relation("ItemPickedBy")
+  qaVerifiedLines         OrderItem[]         @relation("ItemQaVerifiedBy")
+  pickBatches             PickBatch[]
+  packedItems             PackageItem[]       @relation("PackedBy")
+  verifiedItems           PackageItem[]       @relation("QaVerifiedBy")
+  scannedLots             PackageItemLot[]    @relation("LotScannedBy")
+  labelsPurchased         ShippingLabel[]     @relation("LabelPurchasedBy")
+  labelsVoided            ShippingLabel[]     @relation("LabelVoidedBy")
+  manifestsCreated        Manifest[]
+  labelPrints             LabelPrint[]
+  notes                   Note[]
+  issuesReported          QualityIssue[]      @relation("IssueReporter")
+  issuesResponsible       QualityIssue[]      @relation("IssueResponsible")
+  issuesResolved          QualityIssue[]      @relation("IssueResolver")
+  voidsCreated            ItemVoid[]          @relation("VoidedBy")
+  voidsUndone             ItemVoid[]          @relation("VoidUndoneBy")
+  voidsResolved           ItemVoid[]          @relation("VoidResolvedBy")
+  returnsCreated          ReturnRequest[]
+  auditEvents             AuditEvent[]
+  scanMisses              ScanMiss[]
+  freightBooked           FreightBooking[]    @relation("FreightBookedBy")
+  freightPickedUp         FreightBooking[]    @relation("FreightPickedUpBy")
+  idempotentRequests      IdempotentRequest[]
+  labAddresses            RateLabAddress[]
+  labParcels              RateLabParcel[]
+  labRuns                 RateLabRun[]
+  approvalsRequested      Approval[]          @relation("ApprovalRequestedBy")
+  approvalsGiven          Approval[]          @relation("ApprovalApprovedBy")
+  checkTripsAcked         PackageCheckTrip[]  @relation("PackCheckTripAcknowledgedBy")
+  zones                   UserZone[]
+  boxesConfirmed          Package[]           @relation("PackageBoxConfirmedBy")
+  placardsApplied         Package[]           @relation("PackagePlacardAppliedBy")
+  freightPaperworkPrinted FreightPaperwork[]  @relation("FreightPaperworkPrintedBy")
 
   @@map("users")
 }

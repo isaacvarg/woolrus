@@ -10,11 +10,13 @@
     "order_completePacking": "Finished packing",
     "order_completeQa": "Finished QA",
     "order_ship": "Shipped the order",
+    "order_pickedUp": "Marked the freight picked up",
     "order_repack": "Sent the order back to packing",
     "order_hold": "Put the order on hold",
     "order_resume": "Resumed the order",
     "order_cancel": "Cancelled the order",
-    "order_forceStatus": "Forced the order's status"
+    "order_forceStatus": "Forced the order's status",
+    "order_moveZone": "Moved the order from zone {from} to {to}"
   },
   "es": {
     "stage_move": "Pasó de {from} a {to}",
@@ -27,10 +29,12 @@
     "order_completePacking": "Terminó de empacar",
     "order_completeQa": "Terminó el control de calidad",
     "order_ship": "Envió el pedido",
+    "order_pickedUp": "Marcó el flete como recogido",
     "order_repack": "Devolvió el pedido a empaque",
     "order_hold": "Puso el pedido en espera",
     "order_resume": "Reanudó el pedido",
     "order_cancel": "Canceló el pedido",
-    "order_forceStatus": "Forzó el estado del pedido"
+    "order_forceStatus": "Forzó el estado del pedido",
+    "order_moveZone": "Movió el pedido de la zona {from} a la zona {to}"
   }
 }

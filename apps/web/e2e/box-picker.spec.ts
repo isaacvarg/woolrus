@@ -3,6 +3,7 @@ import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { openNav } from "./support/nav";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { inZone } from "./support/zones";
 
 // SPEC-packing A2, criterion 35: columns, the highlighted suggestion, and the group sections.
 
@@ -45,7 +46,7 @@ async function startPacking(page: Page) {
     .getByRole("button", { name: "Start packing" })
     .click();
   // The first load of the pack screen compiles it in dev.
-  await expect(page).toHaveURL(`/pack/${order.id}`, { timeout: 20_000 });
+  await expect(page).toHaveURL(inZone(`/pack/${order.id}`), { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: `Pack #${order.number}` })).toBeVisible();
 }
 

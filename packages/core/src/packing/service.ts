@@ -1,6 +1,7 @@
 import {
   type AddPackageBoxInput,
   type AddPackageInput,
+  type AddPalletInput,
   MAX_PACKAGE_WEIGHT_OZ,
   MAX_PACKAGES_PER_ORDER,
   type PackageIdInput,
@@ -10,10 +11,12 @@ import {
   type SetPackageBoxInput,
   type SetWeightInput,
 } from "@woolrus/contracts";
-import type { Db, DbTx } from "@woolrus/db";
+import type { Db, DbTx, PackageKind, Prisma } from "@woolrus/db";
 import { scanMisses } from "../activity/record-scan-miss";
 import { type ActionVerb, recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
+import { requoteFreight } from "../freight/booking";
+import { palletsChanged } from "../freight/paperwork";
 import { storedResult, withIdempotency } from "../idempotency";
 import { lotsAfterPacking, lotsAfterUnpacking } from "../lumexia/lot-store";
 import { type Actor, assertCan, can } from "../permissions";
@@ -22,6 +25,7 @@ import { matchingLines, notOnOrder } from "../picking/scan";
 import { activeQuantity, isWorkLine, type LineRow, lineInclude } from "../picking/service";
 import { toNumber } from "../units";
 import { claimExpiryMinutes, holdsClaim, isClaimLive, touchClaim } from "../workflow/claims";
+import { isFreight, orderFlow } from "../workflow/flow";
 import { liveLabelStatuses } from "../workflow/gates";
 import { type LockedOrder, lockOrder } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
@@ -60,6 +64,7 @@ export async function lockForPacking(
 const snapshot = (pkg: PackageRow) => ({
   orderId: pkg.orderId,
   number: pkg.number,
+  kind: pkg.kind,
   boxId: pkg.boxId,
   lengthIn: toNumber(pkg.lengthIn),
   widthIn: toNumber(pkg.widthIn),
@@ -168,6 +173,14 @@ async function finish(
   }: { packageId: string; before?: PackageRow; deleted?: boolean; discarded?: boolean },
   now: Date,
 ): Promise<PackResult> {
+  // A pallet added or removed changes every placard's "of N"; a new size or weight changes its own.
+  // Either way a booked freight order needs a new quote (SPEC-freight "Re-quote").
+  if (op === "add" || op === "delete") await palletsChanged(tx, { orderId: order.id });
+  if (op === "setBox" || op === "setWeight")
+    await palletsChanged(tx, { orderId: order.id, packageId });
+  if (op === "add" || op === "delete" || op === "setBox" || op === "setWeight") {
+    await requoteFreight(tx, actor, order.id);
+  }
   const after = deleted ? undefined : await reload(tx, packageId);
   // A rate fetch still running was asked for the packages as they were: it now writes nothing.
   await tx.order.update({ where: { id: order.id }, data: { rateGeneration: { increment: 1 } } });
@@ -188,17 +201,40 @@ async function finish(
 const invalid = (field: string, key: "errors.field.tooBig" | "errors.field.tooSmall") =>
   new AppError("BAD_REQUEST", "errors.validation", { [field]: key });
 
-/** Adds a package after the last one. Idempotent on the key. */
-export async function addPackage(
+/**
+ * Freight zones pack pallets and carrier-label zones boxes (SPEC-zones "Pallets"): the other kind
+ * is refused here, whatever the screen offered.
+ */
+async function assertKindAllowed(tx: DbTx, orderId: string, kind: PackageKind) {
+  const freight = isFreight(await orderFlow(tx, orderId));
+  if (freight !== (kind === "PALLET"))
+    throw new AppError("CONFLICT", "errors.packing.kindNotAllowed");
+}
+
+type NewPackage = Omit<Prisma.PackageUncheckedCreateInput, "orderId" | "number">;
+
+/**
+ * Adds a package after the last one, its columns resolved inside the lock. Idempotent on the key:
+ * a replay is answered before the checks, which may no longer pass (the order moved on), but only
+ * for the order the key was used for: another order's pack data isn't this key's to read.
+ */
+async function addAfterLast(
   db: Db,
   actor: Actor,
-  { orderId, box, idempotencyKey }: AddPackageInput,
-  { now = new Date() }: PackOptions = {},
+  {
+    orderId,
+    idempotencyKey,
+    kind,
+    columns,
+  }: {
+    orderId: string;
+    idempotencyKey: string;
+    kind: PackageKind;
+    columns: (tx: DbTx) => Promise<NewPackage>;
+  },
+  now: Date,
 ): Promise<PackResult> {
-  assertCan(actor, "order.pack");
   return db.$transaction(async (tx) => {
-    // A replay is answered before the checks, which may no longer pass (the order moved on), but
-    // only for the order the key was used for: another order's pack data isn't this key's to read.
     const replay = await storedResult<{ id: string; orderId: string }>(
       tx,
       idempotencyKey,
@@ -210,7 +246,8 @@ export async function addPackage(
       return packResult(tx, orderId);
     }
     const order = await lockForPacking(tx, actor, orderId, now);
-    const { columns } = await boxColumns(tx, box);
+    await assertKindAllowed(tx, orderId, kind);
+    const data = await columns(tx);
     const created = await withIdempotency(
       tx,
       idempotencyKey,
@@ -226,13 +263,58 @@ export async function addPackage(
           });
         }
         const pkg = await tx.package.create({
-          data: { orderId, number: (_max.number ?? 0) + 1, ...columns },
+          data: { orderId, number: (_max.number ?? 0) + 1, ...data },
         });
         return { id: pkg.id, orderId };
       },
     );
     return finish(tx, actor, order, "add", { packageId: created.id }, now);
   });
+}
+
+/** Adds a box package after the last one, in a carrier-label zone. Idempotent on the key. */
+export async function addPackage(
+  db: Db,
+  actor: Actor,
+  { orderId, box, idempotencyKey }: AddPackageInput,
+  { now = new Date() }: PackOptions = {},
+): Promise<PackResult> {
+  assertCan(actor, "order.pack");
+  return addAfterLast(
+    db,
+    actor,
+    {
+      orderId,
+      idempotencyKey,
+      kind: "BOX",
+      columns: async (tx) => (await boxColumns(tx, box)).columns,
+    },
+    now,
+  );
+}
+
+/**
+ * Adds a pallet after the last package, in a freight zone, with the dimensions and weight the
+ * packer typed (SPEC-zones "Pallets"). Idempotent on the key.
+ */
+export async function addPallet(
+  db: Db,
+  actor: Actor,
+  { orderId, lengthIn, widthIn, heightIn, weightOz, idempotencyKey }: AddPalletInput,
+  { now = new Date() }: PackOptions = {},
+): Promise<PackResult> {
+  assertCan(actor, "order.pack");
+  return addAfterLast(
+    db,
+    actor,
+    {
+      orderId,
+      idempotencyKey,
+      kind: "PALLET",
+      columns: async () => ({ kind: "PALLET", lengthIn, widthIn, heightIn, weightOz }),
+    },
+    now,
+  );
 }
 
 /**
@@ -248,6 +330,10 @@ export async function setPackageBox(
   assertCan(actor, "order.pack");
   return db.$transaction(async (tx) => {
     const { order, pkg } = await lockPackage(tx, actor, packageId, now);
+    // A pallet's size can be retyped, but it never takes a box.
+    if (pkg.kind === "PALLET" && "boxId" in box) {
+      throw new AppError("CONFLICT", "errors.packing.kindNotAllowed");
+    }
     const { columns, maxWeightOz } = await boxColumns(tx, box);
     // Decimals from the row against plain numbers from the request.
     const same = (a: unknown, b: unknown) =>
@@ -452,12 +538,15 @@ export async function setWeight(
   { now = new Date() }: PackOptions = {},
 ): Promise<PackResult> {
   assertCan(actor, "order.pack");
-  if (weightOz > MAX_PACKAGE_WEIGHT_OZ) throw invalid("weightOz", "errors.field.tooBig");
   if (!(weightOz > 0)) throw invalid("weightOz", "errors.field.tooSmall");
   const reason = overrideReason?.trim() || null;
   if (reason && reason.length > 200) throw invalid("overrideReason", "errors.field.tooBig");
   return db.$transaction(async (tx) => {
     const { order, pkg } = await lockPackage(tx, actor, packageId, now);
+    // Pallets are held to the contract's pallet max; boxes to what parcel carriers take.
+    if (pkg.kind === "BOX" && weightOz > MAX_PACKAGE_WEIGHT_OZ) {
+      throw invalid("weightOz", "errors.field.tooBig");
+    }
     const max = toNumber(pkg.box?.maxWeightOz ?? null);
     const over = max !== null && weightOz > max;
     const blocks = over && (await loadCheckSettings(tx)).packCheckOverMax === "BLOCK";

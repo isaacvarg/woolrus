@@ -46,8 +46,8 @@ const combinations = workflowStatuses.flatMap((from) =>
 describe("workflow machine", () => {
   it("covers every status and transition kind", () => {
     expect(workflowStatuses).toHaveLength(8);
-    expect(transitionKinds).toHaveLength(10);
-    expect(combinations).toHaveLength(8 * 8 * 10);
+    expect(transitionKinds).toHaveLength(11);
+    expect(combinations).toHaveLength(8 * 8 * 11);
   });
 
   it.each(combinations)("$from → $to by $kind", ({ from, to, kind }) => {

@@ -7,7 +7,8 @@ import { loadSettings } from "../settings/service";
 import { toNumber } from "../units";
 import { claimExpiryMinutes, writeClaim } from "../workflow/claims";
 import { lockOrder } from "../workflow/lock";
-import { transition } from "../workflow/service";
+import { completeStage } from "../workflow/service";
+import { assertZoneAccess } from "../zones/access";
 import { verifyPackApproval } from "./approval";
 import { loadCheckSettings } from "./check-inputs";
 
@@ -18,14 +19,21 @@ import { loadCheckSettings } from "./check-inputs";
 export type CompletePackOptions = { now?: Date };
 
 /**
- * Locks the first Packing order in queue order (priority desc, oldest first) that nobody else holds
- * a live claim on. SKIP LOCKED: a packer finishing at the same moment takes the next one instead.
+ * Locks the first Packing order of the zone in queue order (priority desc, oldest first) that nobody
+ * else holds a live claim on. SKIP LOCKED: a packer finishing at the same moment takes the next one
+ * instead. Refuses a zone the actor doesn't work in (SPEC-zones "Zone access").
  */
-async function lockNextPacking(tx: DbTx, actor: Actor, now: Date): Promise<{ id: string } | null> {
+export async function lockNextPacking(
+  tx: DbTx,
+  actor: Actor,
+  zoneId: string,
+  now: Date,
+): Promise<{ id: string } | null> {
+  await assertZoneAccess(tx, actor, zoneId);
   const cutoff = new Date(now.getTime() - (await claimExpiryMinutes(tx)) * 60_000);
   const [row] = await tx.$queryRaw<{ id: string }[]>`
     SELECT id FROM orders
-    WHERE status = 'PACKING'
+    WHERE status = 'PACKING' AND zone_id = ${zoneId}::uuid
       AND (claimed_by_id IS NULL OR claimed_by_id = ${actor.userId}::uuid
         OR claimed_at IS NULL OR claimed_at <= ${cutoff})
     ORDER BY priority DESC, ordered_at ASC, id ASC
@@ -59,7 +67,7 @@ async function noteStaleWeights(tx: DbTx, actor: Actor, orderId: string): Promis
   }
 }
 
-/** Completes packing, then by `after`: `queue` nothing more; `next` claims the next Packing order. */
+/** Completes packing, then by `after`: `queue` nothing more; `next` claims the next Packing order of the same zone. */
 export async function completePack(
   db: Db,
   actor: Actor,
@@ -71,16 +79,18 @@ export async function completePack(
   const verified = await verifyPackApproval(db, actor, approval, now);
 
   return db.$transaction(async (tx) => {
-    await transition(
+    // To QA, or to Ready where QA came before packing (SPEC-zones).
+    const finished = await completeStage(
       tx,
       actor,
-      { orderId, expectedVersion, to: "QA", kind: "completePacking", approval: verified },
+      { orderId, expectedVersion, kind: "completePacking", approval: verified },
       { now },
     );
     await noteStaleWeights(tx, actor, orderId);
 
     if (after === "next") {
-      const next = await lockNextPacking(tx, actor, now);
+      // The next order comes from the zone the packer is working in.
+      const next = await lockNextPacking(tx, actor, finished.zoneId, now);
       if (!next) return { nextOrderId: null };
       await writeClaim(tx, actor, await lockOrder(tx, next.id), {
         action: "order.claim",

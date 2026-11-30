@@ -1,8 +1,9 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, testDb } from "../../test/db";
 import { StoreError } from "../adapters/woocommerce/errors";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
+import { moveOrderToZone } from "../zones/move";
 import { withSyncLock } from "./lock";
 import { type SyncOrdersOptions, syncOrders } from "./orders";
 
@@ -230,6 +231,152 @@ describe("syncOrders: first import (SC 1)", () => {
         { wooOrderId: plain.id, priority: 0 },
       ]),
     );
+  });
+
+  it("puts a new order in the default zone, recorded as placed by default (SPEC-zones)", async () => {
+    const woo = store.addOrder();
+
+    await poll();
+
+    const order = await db.order.findUniqueOrThrow({
+      where: { wooOrderId: woo.id },
+      include: { zone: true },
+    });
+    expect(order.zone).toMatchObject({ name: "Standard", isDefault: true });
+    expect(order).toMatchObject({ zoneSource: "DEFAULT", zoneRuleId: null });
+  });
+
+  describe("zone rules (SPEC-zones SC 3)", () => {
+    async function freightRule() {
+      const freight = await db.zone.create({
+        data: { name: "Freight", position: 1, stageOrder: "PICK_QA_PACK", shippingMode: "FREIGHT" },
+      });
+      const rule = await db.zoneRule.create({
+        data: {
+          name: "Heavy freight",
+          position: 0,
+          zoneId: freight.id,
+          conditions: [
+            { type: "shippingMethod", contains: "freight" },
+            { type: "orderWeight", minLb: 150 },
+          ],
+        },
+      });
+      return { freight, rule };
+    }
+    const freightLines = { shipping_lines: [{ method_title: "LTL Freight", total: "90.00" }] };
+    const placement = (wooOrderId: number) =>
+      db.order.findUniqueOrThrow({
+        where: { wooOrderId },
+        select: { zoneId: true, zoneSource: true, zoneRuleId: true },
+      });
+
+    it("places a new order by the first matching rule, recording the rule", async () => {
+      const { freight, rule } = await freightRule();
+      const anvil = store.addProduct({ name: "Anvil", weight: "50" });
+      const heavy = store.addOrder({
+        ...freightLines,
+        lines: [{ product: anvil.id, quantity: 3 }],
+      });
+      const light = store.addOrder({
+        ...freightLines,
+        lines: [{ product: anvil.id, quantity: 2 }],
+      });
+
+      await poll();
+
+      expect(await placement(heavy.id)).toEqual({
+        zoneId: freight.id,
+        zoneSource: "RULE",
+        zoneRuleId: rule.id,
+      });
+      expect(await placement(light.id)).toMatchObject({ zoneSource: "DEFAULT", zoneRuleId: null });
+      const audit = await db.auditEvent.findFirstOrThrow({
+        where: {
+          action: "order.import",
+          entityId: (await db.order.findUniqueOrThrow({ where: { wooOrderId: heavy.id } })).id,
+        },
+      });
+      expect(audit.after).toMatchObject({
+        zoneId: freight.id,
+        zoneSource: "RULE",
+        zoneRuleId: rule.id,
+      });
+    });
+
+    it("never moves an existing order on re-sync, whatever the rules say now", async () => {
+      const anvil = store.addProduct({ name: "Anvil", weight: "50" });
+      const early = store.addOrder({
+        ...freightLines,
+        lines: [{ product: anvil.id, quantity: 4 }],
+      });
+      await poll(store.now());
+      const { freight, rule } = await freightRule();
+      const placed = store.addOrder({
+        ...freightLines,
+        lines: [{ product: anvil.id, quantity: 4 }],
+      });
+      await poll(store.now());
+
+      // Rules change: the rule that placed `placed` goes, and `early` would now match one.
+      await db.zoneRule.update({ where: { id: rule.id }, data: { enabled: false } });
+      await db.zoneRule.create({
+        data: {
+          name: "All",
+          position: 1,
+          zoneId: freight.id,
+          conditions: [{ type: "itemQuantity", min: 1 }],
+        },
+      });
+      store.editOrder(early.id, { customer_note: "edited" });
+      store.editOrder(placed.id, { lines: [{ product: anvil.id, quantity: 1 }] });
+      const result = await poll(store.now());
+
+      expect(result).toMatchObject({ updated: 2 });
+      expect(await placement(early.id)).toMatchObject({ zoneSource: "DEFAULT", zoneRuleId: null });
+      expect(await placement(placed.id)).toEqual({
+        zoneId: freight.id,
+        zoneSource: "RULE",
+        zoneRuleId: rule.id,
+      });
+    });
+
+    it("never moves an order an Admin moved by hand on re-sync", async () => {
+      const { freight } = await freightRule();
+      const woo = store.addOrder();
+      await poll(store.now());
+      const order = await db.order.findUniqueOrThrow({ where: { wooOrderId: woo.id } });
+      await moveOrderToZone(db, await createActor(db, ["ADMIN"]), {
+        orderId: order.id,
+        zoneId: freight.id,
+        reason: "freight after all",
+        expectedVersion: order.version,
+      });
+      store.editOrder(woo.id, { customer_note: "edited" });
+
+      await poll(store.now());
+
+      expect(await placement(woo.id)).toEqual({
+        zoneId: freight.id,
+        zoneSource: "MANUAL",
+        zoneRuleId: null,
+      });
+    });
+
+    it("clears the order's rule when the rule is deleted, keeping its zone", async () => {
+      const { freight, rule } = await freightRule();
+      const anvil = store.addProduct({ name: "Anvil", weight: "50" });
+      const woo = store.addOrder({ ...freightLines, lines: [{ product: anvil.id, quantity: 3 }] });
+      await poll();
+
+      await db.zoneRule.delete({ where: { id: rule.id } });
+
+      expect(await placement(woo.id)).toEqual({
+        zoneId: freight.id,
+        zoneSource: "RULE",
+        zoneRuleId: null,
+      });
+    });
   });
 
   it("reuses a product fetched within 24 hours instead of asking the store again", async () => {

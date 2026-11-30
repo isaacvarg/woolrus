@@ -6,6 +6,8 @@ import { systemActor } from "../permissions";
 import { integrationEnvFallback } from "../settings/env";
 import { notifyOrderChanged } from "../workflow/notify";
 import { recomputePriorities } from "../workflow/priority-rules";
+import { placeNewOrder, ruleLineSelect, toRuleLine } from "../zones/assign";
+import { defaultZone } from "../zones/service";
 import { reconcileKnownOrder } from "./apply";
 import { createLines } from "./lines";
 import { withSyncLock } from "./lock";
@@ -283,10 +285,31 @@ async function createOrder(
   fetchedAt: Date,
 ): Promise<void> {
   await upsertCatalog(tx, catalog, now);
-  const order = await tx.order.create({
-    data: { ...fields, status: "PENDING", statusChangedAt: now, syncedAt: fetchedAt },
+  const created = await tx.order.create({
+    data: {
+      ...fields,
+      status: "PENDING",
+      statusChangedAt: now,
+      syncedAt: fetchedAt,
+      zoneId: (await defaultZone(tx)).id,
+      zoneSource: "DEFAULT",
+    },
   });
-  await createLines(tx, order.id, items);
+  await createLines(tx, created.id, items);
+  // SPEC-zones "Placing orders": zone rules place the order once, here, from its lines as stored.
+  // Re-syncs, external changes and rule edits never move it.
+  const lines = await tx.orderItem.findMany({
+    where: { orderId: created.id },
+    select: ruleLineSelect,
+  });
+  const placement = await placeNewOrder(tx, {
+    shippingMethod: created.shippingMethod,
+    lines: lines.map(toRuleLine),
+  });
+  const order =
+    placement.zoneSource === "RULE"
+      ? await tx.order.update({ where: { id: created.id }, data: placement })
+      : created;
 
   // Import has no prior status, so it writes the first stage event itself rather than `transition`.
   await tx.orderStageEvent.create({
@@ -303,7 +326,14 @@ async function createOrder(
     entityId: order.id,
     orderId: order.id,
     action: "order.import",
-    after: { wooOrderId: order.wooOrderId, number: order.number, status: order.status },
+    after: {
+      wooOrderId: order.wooOrderId,
+      number: order.number,
+      status: order.status,
+      zoneId: order.zoneId,
+      zoneSource: order.zoneSource,
+      zoneRuleId: order.zoneRuleId,
+    },
     at: now,
   });
   await recomputePriorities(tx, { orderIds: [order.id], now });

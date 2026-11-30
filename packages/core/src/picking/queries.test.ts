@@ -1,6 +1,6 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createActor, resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { systemActor } from "../permissions";
 import { updateSettings } from "../settings/service";
@@ -38,7 +38,7 @@ describe("getBatchSuggestions", () => {
     const [a, b, c] = await sharingOrders(3);
     await pendingOrder({ lines: [{ name: "Candle" }] });
 
-    const result = await getBatchSuggestions(db, picker);
+    const result = await getBatchSuggestions(db, picker, { zoneId: await standardZoneId(db) });
 
     expect(result.openBatch).toBeNull();
     expect(result.suggestions).toHaveLength(1);
@@ -57,7 +57,9 @@ describe("getBatchSuggestions", () => {
     const item = (await db.orderItem.findFirstOrThrow({ where: { orderId: older?.id } })) as never;
     const urgent = await pendingOrder({ priority: 2, lines: [{ sameAs: item }] });
 
-    const [suggestion] = (await getBatchSuggestions(db, picker)).suggestions;
+    const [suggestion] = (
+      await getBatchSuggestions(db, picker, { zoneId: await standardZoneId(db) })
+    ).suggestions;
 
     expect(suggestion?.orders.map((o) => o.id)).toEqual([urgent.order.id, older?.id]);
     expect(suggestion?.oldest.number).toBe(older?.number);
@@ -70,7 +72,9 @@ describe("getBatchSuggestions", () => {
     await pendingOrder({ lines: [{ sameAs: v as never }, { sameAs: loose as never }, {}] });
     await pendingOrder({ lines: [{ sameAs: v as never }, { noProduct: true, sku: "nope" }] });
 
-    const [suggestion] = (await getBatchSuggestions(db, picker)).suggestions;
+    const [suggestion] = (
+      await getBatchSuggestions(db, picker, { zoneId: await standardZoneId(db) })
+    ).suggestions;
     const batch = await createBatch(db, picker, {
       idempotencyKey: "stops",
       orders: (suggestion?.orders ?? []).map((o) => ({ id: o.id, expectedVersion: o.version })),
@@ -103,7 +107,9 @@ describe("getBatchSuggestions", () => {
     await pendingOrder({ lines: [{ sameAs: item, voids: [{ quantity: 1 }] }] });
     await pendingOrder({ lines: [{ physical: false, name: "Rush Order" }] });
 
-    const [suggestion] = (await getBatchSuggestions(db, picker)).suggestions;
+    const [suggestion] = (
+      await getBatchSuggestions(db, picker, { zoneId: await standardZoneId(db) })
+    ).suggestions;
 
     expect(suggestion?.orders.map((o) => o.id)).toEqual([
       start?.id,
@@ -118,7 +124,9 @@ describe("getBatchSuggestions", () => {
     await updateSettings(db, admin, { pickBatchMaxOrders: 2, pickBatchSuggestionCount: 2 });
     await sharingOrders(7);
 
-    const { suggestions } = await getBatchSuggestions(db, picker);
+    const { suggestions } = await getBatchSuggestions(db, picker, {
+      zoneId: await standardZoneId(db),
+    });
 
     expect(suggestions.map((s) => s.orders.length)).toEqual([2, 2]);
   });
@@ -136,7 +144,9 @@ describe("getBatchSuggestions", () => {
     const heavy = await pendingOrder({ lines: [{ sameAs: gallon, quantity: 3 }] });
     const light = await pendingOrder({ lines: [{ sameAs: gallon }, { name: "Bare", size: {} }] });
 
-    const [first, second] = (await getBatchSuggestions(db, picker)).suggestions;
+    const [first, second] = (
+      await getBatchSuggestions(db, picker, { zoneId: await standardZoneId(db) })
+    ).suggestions;
 
     expect(first).toMatchObject({
       orders: [{ id: top.order.id }, { id: light.order.id }],
@@ -159,7 +169,7 @@ describe("getBatchSuggestions", () => {
       orders: [a, b].map((o) => ({ id: o?.id as string, expectedVersion: o?.version as number })),
     });
 
-    const result = await getBatchSuggestions(db, picker);
+    const result = await getBatchSuggestions(db, picker, { zoneId: await standardZoneId(db) });
 
     expect(result.openBatch).toEqual({ id: batch.id, number: batch.number });
     // The batch's orders are Picking now: only the rest are suggested.
@@ -175,13 +185,19 @@ describe("getBatchSuggestions", () => {
     });
     await db.order.updateMany({ data: { status: "PACKING" } });
 
-    expect((await getBatchSuggestions(db, picker)).openBatch).toBeNull();
+    expect(
+      (await getBatchSuggestions(db, picker, { zoneId: await standardZoneId(db) })).openBatch,
+    ).toBeNull();
   });
 
   it("forbids anyone who can't pick", async () => {
     const packer = await createActor(db, ["PACKER"]);
-    await expect(getBatchSuggestions(db, packer)).rejects.toMatchObject({ kind: "FORBIDDEN" });
-    await expect(getBatchSuggestions(db, systemActor)).rejects.toMatchObject({
+    await expect(
+      getBatchSuggestions(db, packer, { zoneId: await standardZoneId(db) }),
+    ).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    await expect(
+      getBatchSuggestions(db, systemActor, { zoneId: await standardZoneId(db) }),
+    ).rejects.toMatchObject({
       kind: "FORBIDDEN",
     });
   });

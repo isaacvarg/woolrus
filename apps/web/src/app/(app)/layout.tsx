@@ -6,6 +6,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { OrderEvents } from "@/lib/live";
+import { ZonesProvider } from "@/lib/zones";
 import {
   currentActor,
   currentIdleLockAt,
@@ -13,6 +14,7 @@ import {
   currentUser,
   resolveStationDevice,
 } from "@/server/actor";
+import { currentZones, rememberedZoneId } from "@/server/zones";
 import { DrawerNav } from "./drawer-nav";
 import { FailedJobsNav } from "./failed-jobs-nav";
 import { NavFooter } from "./nav-footer";
@@ -33,6 +35,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await currentUser();
   const station = await currentStation();
   const idleLockAt = await currentIdleLockAt();
+  const zones = await currentZones();
+  const zoneId = await rememberedZoneId();
   const t = await getTranslations();
   // A collapsed sidebar on desktop behaves like the tablet drawer: hidden behind the menu button.
   const collapsed = user?.sidebarCollapsed ?? false;
@@ -60,6 +64,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/users", label: "nav.users", show: can(actor, "user.manage") },
     { href: "/stations", label: "nav.stations", show: can(actor, "station.manage") },
     { href: "/settings", label: "nav.settings", show: settings },
+    { href: "/settings/zones", label: "nav.zones", show: can(actor, "zone.manage") },
+    {
+      href: "/settings/freight",
+      label: "nav.freightSettings",
+      show: can(actor, "freight.manage"),
+    },
     { href: "/settings/priority-rules", label: "nav.priorityRules", show: settings },
     { href: "/settings/shipping", label: "nav.shippingSettings", show: settings },
     { href: "/settings/packing-checks", label: "nav.packingChecks", show: settings },
@@ -70,73 +80,78 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
 
   return (
-    <div className={`drawer ${collapsed ? "" : "lg:drawer-open"}`}>
-      <OrderEvents />
-      {idleLockAt && <StationIdleLock idleLockAt={idleLockAt} />}
-      <input id="nav" type="checkbox" className="drawer-toggle" />
-      <div className="drawer-content flex flex-col">
-        <header className={`navbar bg-base-100 shadow-sm ${collapsed ? "" : "lg:hidden"}`}>
-          <label htmlFor="nav" className="btn btn-ghost" aria-label={t("nav.openMenu")}>
-            ☰
-          </label>
-          <Link href="/" className="btn btn-ghost px-2 text-lg font-semibold">
-            {t("common.appName")}
-          </Link>
-        </header>
-        <main className="p-4 lg:p-8">{children}</main>
-      </div>
-      <div className="drawer-side">
-        <label htmlFor="nav" aria-label={t("nav.closeMenu")} className="drawer-overlay" />
-        <DrawerNav toggleId="nav">
-          <Link href="/" className="mb-4 px-2 text-xl font-bold">
-            {t("common.appName")}
-          </Link>
-          {can(actor, "order.pick") && (
-            <li className="mb-2">
-              <Link href="/pick">{t("nav.myPicks")}</Link>
-            </li>
-          )}
-          <QueueNav />
-          {(tools.length > 0 || showFailedJobs) && (
-            <>
-              <li className="menu-title mt-4">{t("nav.tools")}</li>
-              {tools.map((link) => (
-                <li key={link.href}>
-                  <Link href={link.href}>{t(link.label)}</Link>
-                </li>
-              ))}
-              {showFailedJobs && <FailedJobsNav />}
-            </>
-          )}
-          {configs.length > 0 && (
-            <>
-              <li className="menu-title mt-4">{t("nav.configs")}</li>
-              {configs.map((link) => (
-                <li key={link.href}>
-                  <Link href={link.href}>{t(link.label)}</Link>
-                </li>
-              ))}
-            </>
-          )}
-          {/* Sync status sits at the bottom, just above who is signed in. */}
-          <div className="mt-auto flex flex-col gap-2 pt-4">
-            <SyncIndicator />
-            {user && (
-              <NavFooter
-                name={user.name}
-                email={publicEmail(user.email)}
-                stationName={station?.name ?? null}
-                preferences={{
-                  locale: user.locale,
-                  theme: user.theme,
-                  sidebarCollapsed: user.sidebarCollapsed,
-                  boxPickerColumns: boxPickerColumns(user.boxPickerColumns),
-                }}
-              />
+    <ZonesProvider zones={zones} remembered={zoneId} userId={actor.userId}>
+      <div className={`drawer ${collapsed ? "" : "lg:drawer-open"}`}>
+        <OrderEvents />
+        {idleLockAt && <StationIdleLock idleLockAt={idleLockAt} />}
+        <input id="nav" type="checkbox" className="drawer-toggle" />
+        <div className="drawer-content flex flex-col">
+          <header className={`navbar bg-base-100 shadow-sm ${collapsed ? "" : "lg:hidden"}`}>
+            <label htmlFor="nav" className="btn btn-ghost" aria-label={t("nav.openMenu")}>
+              ☰
+            </label>
+            <Link href="/" className="btn btn-ghost px-2 text-lg font-semibold">
+              {t("common.appName")}
+            </Link>
+          </header>
+          <main className="p-4 lg:p-8">{children}</main>
+        </div>
+        <div className="drawer-side">
+          <label htmlFor="nav" aria-label={t("nav.closeMenu")} className="drawer-overlay" />
+          <DrawerNav toggleId="nav">
+            <Link href="/" className="mb-4 px-2 text-xl font-bold">
+              {t("common.appName")}
+            </Link>
+            {can(actor, "order.pick") && (
+              <li className="mb-2">
+                <Link href="/pick">{t("nav.myPicks")}</Link>
+              </li>
             )}
-          </div>
-        </DrawerNav>
+            <QueueNav
+              canBookFreight={can(actor, "freight.book")}
+              paperwork={can(actor, "freight.paperwork")}
+            />
+            {(tools.length > 0 || showFailedJobs) && (
+              <>
+                <li className="menu-title mt-4">{t("nav.tools")}</li>
+                {tools.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href}>{t(link.label)}</Link>
+                  </li>
+                ))}
+                {showFailedJobs && <FailedJobsNav />}
+              </>
+            )}
+            {configs.length > 0 && (
+              <>
+                <li className="menu-title mt-4">{t("nav.configs")}</li>
+                {configs.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href}>{t(link.label)}</Link>
+                  </li>
+                ))}
+              </>
+            )}
+            {/* Sync status sits at the bottom, just above who is signed in. */}
+            <div className="mt-auto flex flex-col gap-2 pt-4">
+              <SyncIndicator />
+              {user && (
+                <NavFooter
+                  name={user.name}
+                  email={publicEmail(user.email)}
+                  stationName={station?.name ?? null}
+                  preferences={{
+                    locale: user.locale,
+                    theme: user.theme,
+                    sidebarCollapsed: user.sidebarCollapsed,
+                    boxPickerColumns: boxPickerColumns(user.boxPickerColumns),
+                  }}
+                />
+              )}
+            </div>
+          </DrawerNav>
+        </div>
       </div>
-    </div>
+    </ZonesProvider>
   );
 }

@@ -1,7 +1,16 @@
 import { z } from "zod";
 import { base, Id } from "./base";
 
-export const Role = z.enum(["ADMIN", "PICKER", "PACKER", "QA", "SHIPPER", "RATE_LAB", "REPORTS"]);
+export const Role = z.enum([
+  "ADMIN",
+  "PICKER",
+  "PACKER",
+  "QA",
+  "SHIPPER",
+  "RATE_LAB",
+  "REPORTS",
+  "SCHEDULER",
+]);
 export type Role = z.infer<typeof Role>;
 
 export const Locale = z.enum(["en", "es"]);
