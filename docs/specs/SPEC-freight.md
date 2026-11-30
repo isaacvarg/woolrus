@@ -308,7 +308,7 @@ Where each is tested (core in `packages/core/src`, contracts in `packages/contra
 | 8 | `freight/placards.test.ts`; e2e `freight-placards.spec.ts` |
 | 9 | `freight/invoice.test.ts`; e2e `invoice.spec.ts` |
 | 10 | `rate-lab/real-orders.test.ts` ("realOrders with freight"), `rate-lab/exports.test.ts` |
-| 11 | e2e `freight-journey.spec.ts` (desktop and tablet) |
+| 11 | e2e `freight-journey.spec.ts` (desktop and tablet). The journey re-quotes by reopening packing (a freight zone has no Ready queue to repack from); re-quote from a pallet change on its own is `freight/requote.test.ts` |
 
 ### Dev data
 
