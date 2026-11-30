@@ -2,7 +2,7 @@
 
 **Milestone:** M6 · **Depends on:** `zones` (freight-mode zones, pallets, the zone area), `workflow`, `packing`,
 `qa`, `shipping` (the Woo push), `notes` (customer notes), `identity` (the new role), `settings` · **Used by:**
-`rate-lab` (freight cost in Real orders spend) · **State:** in progress (spec approved 2026-11-24; tickets #242–#251 built; review fixes merged) · **Issue:** [#230](https://github.com/isaacvarg/woolrus/issues/230)
+`rate-lab` (freight cost in Real orders spend) · **State:** done (spec approved 2026-11-24; tickets #242–#251; reviewed twice, fixes in) · **Issue:** [#230](https://github.com/isaacvarg/woolrus/issues/230)
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `freight`.
@@ -235,10 +235,11 @@ cheapest-pick), since there is no quote in Woolrus.
 
 ### API (oRPC, `packages/contracts/src/freight.ts`)
 
-`freightCarriers.{list,create,update,archive}`, `freight.board`, `freight.book`, `freight.markPickedUp`,
-`freight.sendNoteEarly`, `freight.resetNoteDraft`, `freight.updateNoteDraft`, `freight.paperworkList`,
-`freight.markPrinted`, `freight.markPlacardApplied`, `orders.invoice` (the print page's data). Freight settings go
-through the existing `settings.update`.
+`freightCarriers.{list,create,update,archive}`, `freight.{board,counts,book,markPickedUp,orderBooking,
+updateNoteDraft,resetNoteDraft,sendNoteEarly}`, `freightPaperwork.{list,placards,markPrinted}` (its own router and
+contract file, `contracts/src/freight-paperwork.ts`: it has its own permission), `packing.setPlacardApplied` (a
+packer's write under the packing claim that returns the pack screen's data) and `orders.invoice` (the print page's
+data). Freight settings go through the existing `settings.update`.
 
 ### Schema additions (approved with this spec)
 
@@ -253,9 +254,9 @@ through the existing `settings.update`.
 ### Files expected to change
 
 `packages/core/src/freight/{carriers,booking,note,board,paperwork,invoice,gates}.ts` (+ tests),
-`packages/core/src/workflow/{machine,gates,service}.ts` (the `pickedUp` kind and the gate hook),
-`packages/core/src/shipping/{woo-push,tracking-provider}.ts`, `packages/core/src/notes/push.ts` (the
-`woo.pushNotes` job), `packages/core/src/packing/service.ts` (placard state, re-quote on pallet change),
+`packages/core/src/workflow/{machine,gates,service}.ts` (the `pickedUp` kind, and the gates calling
+`freight/gates.ts`), `packages/core/src/zones/move.ts` (a booked order can't change zone; leaving freight cancels
+the booking), `packages/core/src/shipping/woo-push.ts` (the freight push and the `woo.pushNotes` job), `packages/core/src/packing/service.ts` (placard state, re-quote on pallet change),
 `packages/core/src/rate-lab/real-orders.ts`, `packages/core/src/permissions.ts`,
 `packages/core/src/settings/service.ts`, `apps/worker/src/` (the job), `packages/contracts/src/{freight,settings,
 orders}.ts`, `apps/web/src/server/router.ts`, `apps/web/src/app/(app)/z/[zone]/{freight,paperwork}/**`,

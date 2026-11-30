@@ -86,7 +86,7 @@ States: `not started` → `spec draft` → `spec approved` → `planned` → `in
 | `rate-history` | M5 | [SPEC-rate-history](docs/specs/SPEC-rate-history.md) | [#139](https://github.com/isaacvarg/woolrus/issues/139) | done |
 | `rate-lab` | M5 | [SPEC-rate-lab](docs/specs/SPEC-rate-lab.md) | [#140](https://github.com/isaacvarg/woolrus/issues/140) | done |
 | `zones` | M6 | [SPEC-zones](docs/specs/SPEC-zones.md) | [#229](https://github.com/isaacvarg/woolrus/issues/229) | in progress |
-| `freight` | M6 | [SPEC-freight](docs/specs/SPEC-freight.md) | [#230](https://github.com/isaacvarg/woolrus/issues/230) | in progress |
+| `freight` | M6 | [SPEC-freight](docs/specs/SPEC-freight.md) | [#230](https://github.com/isaacvarg/woolrus/issues/230) | done |
 
 **Next up:** pick the first module in roadmap order whose dependencies are `done` and whose own state isn't `done`.
 
