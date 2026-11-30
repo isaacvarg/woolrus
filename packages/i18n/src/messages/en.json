@@ -2453,7 +2453,7 @@
       "includeFake": "Include fake data",
       "exportCsv": "Export CSV",
       "loading": "Loading…",
-      "empty": "No bought labels in this range.",
+      "empty": "No bought labels or picked-up freight in this range.",
       "summary": "Summary",
       "tiles": {
         "packages": "Packages",
@@ -2477,6 +2477,8 @@
         "OTHER": "Other"
       },
       "carrierChart": "Spend by carrier",
+      "freightBadge": "Freight",
+      "pallets": "{count, plural, one {# pallet} other {# pallets}}",
       "serviceTable": "Share by service",
       "laneChart": "Median label cost per lane, by week",
       "laneNote": "The chart shows the {count, plural, one {busiest lane} other {# busiest lanes}}; the table lists every lane.",

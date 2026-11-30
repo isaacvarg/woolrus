@@ -75,10 +75,19 @@ export const RealOrdersChoice = z.object({
 });
 export type RealOrdersChoice = z.infer<typeof RealOrdersChoice>;
 
+/**
+ * A parcel carrier's labels, or a freight carrier's picked-up bookings (SPEC-freight "Spend"): a
+ * label is one shipment of one package; a booking is one shipment of its pallets.
+ */
 export const RealOrdersCarrierShare = z.object({
   carrierId: Id,
   name: z.string(),
+  freight: z.boolean(),
+  shipments: Count,
+  /** Always 0 for freight. */
   packages: Count,
+  /** Always 0 for parcels. */
+  pallets: Count,
   spendCents: Cents,
 });
 export type RealOrdersCarrierShare = z.infer<typeof RealOrdersCarrierShare>;
@@ -161,6 +170,7 @@ export const RealOrders = z.object({
   alternatives: z.object({ total: Count, packages: z.array(RealOrdersPackage) }),
   /** What the filters can pick from: everything in the range, before the other filters. */
   options: z.object({
+    /** Parcel and freight carriers. */
     carriers: z.array(Option),
     services: z.array(Option.extend({ carrierId: Id })),
     countries: z.array(z.string()),

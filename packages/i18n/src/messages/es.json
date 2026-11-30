@@ -2453,7 +2453,7 @@
       "includeFake": "Incluir datos de prueba",
       "exportCsv": "Exportar CSV",
       "loading": "Cargando…",
-      "empty": "No hay etiquetas compradas en este periodo.",
+      "empty": "No hay etiquetas compradas ni flete recogido en este periodo.",
       "summary": "Resumen",
       "tiles": {
         "packages": "Paquetes",
@@ -2477,6 +2477,8 @@
         "OTHER": "Otro"
       },
       "carrierChart": "Gasto por transportista",
+      "freightBadge": "Flete",
+      "pallets": "{count, plural, one {# tarima} other {# tarimas}}",
       "serviceTable": "Reparto por servicio",
       "laneChart": "Coste mediano de etiqueta por ruta, por semana",
       "laneNote": "El gráfico muestra {count, plural, one {la ruta con más envíos} other {las # rutas con más envíos}}; la tabla incluye todas.",
