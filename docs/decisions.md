@@ -149,6 +149,11 @@ positive quantities and dimensions, single-row settings. **Keep them when editin
   `secret.clear`, reason `urlChanged`), so keys never follow a URL to another server. A path-only change, or a
   first URL where there was none, keeps them. Exception (2026-10-27, carriers ship review): Bridge Source has no
   default host, so its first base URL is a move too, and credentials saved before it are cleared.
+- **Samples don't need a lot by default** (2026-11-30, #240; changes SPEC-lumexia decision 3): a product whose SKU
+  ends in `S` (the 4oz samples, `BASE1480S` for `BASE1480`) is a sample. With no lot override it never needs a
+  lot, whatever its Lumexia types; an override of `true` still turns lots on. Samples link to their full size's
+  item, so the type rules alone would demand a lot for every sample. Variations (e.g. a "Pack Size: Sample"
+  option) aren't covered: lot rules are per product.
 - **Shipping providers** (2026-10-27, SPEC-carriers): labels go through a `ShippingProvider` seam, one adapter per
   provider, each enabled separately with its own encrypted credentials (`ShippingProviderAccount`); only enabled
   providers are queried and their rates are merged, cheapest pre-selected. **ShipStation** API v2 is the first

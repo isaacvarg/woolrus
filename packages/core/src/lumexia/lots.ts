@@ -25,7 +25,7 @@ import { notifyOrderChanged } from "../workflow/notify";
 import { type LotCode, parseLotCode } from "./codes";
 import { lumexiaClientFor } from "./connection";
 import { loadLots, lotOrder, lotSnapshot, writeLots } from "./lot-store";
-import { needsLot } from "./needs-lot";
+import { lotRuleProductSelect, needsLot } from "./needs-lot";
 import { type LotSlot, removeLotFrom, replaceLotIn, scanLotInto, setLotQuantityIn } from "./split";
 
 // Lot capture at Packing (SPEC-lumexia "Capturing lots"). Each write runs like a packing write:
@@ -57,17 +57,7 @@ const boxLines = (tx: DbTx, packageId: string) =>
       orderItem: {
         select: {
           name: true,
-          product: {
-            select: {
-              physical: true,
-              lumexiaItemId: true,
-              lumexiaItemRef: true,
-              lumexiaItemTypeId: true,
-              lumexiaProcurementTypeId: true,
-              lumexiaInventoryTypeId: true,
-              lotOverride: true,
-            },
-          },
+          product: { select: { ...lotRuleProductSelect, lumexiaItemRef: true } },
         },
       },
     },

@@ -18,7 +18,7 @@ import { AppError, notFound } from "../errors";
 import { issueInclude, toIssueView } from "../exceptions/issues";
 import { toVoidView, voidInclude } from "../exceptions/voids";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
-import { needsLot } from "../lumexia/needs-lot";
+import { lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
 import { lineAndPackageNoteCounts, noteCounts } from "../notes/targets";
 import { type Actor, assertCan } from "../permissions";
 import { loadSettings } from "../settings/service";
@@ -379,16 +379,6 @@ export function toAttributes(stored: Prisma.JsonValue): LineAttribute[] {
   return parsed.success ? parsed.data : [];
 }
 
-/** What `needsLot` reads from a line's product. */
-const lotRuleProductFields = {
-  physical: true,
-  lumexiaItemId: true,
-  lumexiaItemTypeId: true,
-  lumexiaProcurementTypeId: true,
-  lumexiaInventoryTypeId: true,
-  lotOverride: true,
-} as const;
-
 /** One order for its detail page, with the buttons the caller may use. */
 export async function getOrder(
   db: DbTx,
@@ -404,7 +394,7 @@ export async function getOrder(
       items: {
         orderBy: { createdAt: "asc" },
         include: {
-          product: { select: lotRuleProductFields },
+          product: { select: lotRuleProductSelect },
           voids: { where: { undoneAt: null }, select: { quantity: true } },
           pickedBy: { select: nameFields },
         },
