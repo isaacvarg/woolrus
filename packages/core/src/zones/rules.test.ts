@@ -18,12 +18,17 @@ const matches = (condition: ZoneRuleCondition, o = order([line()])) =>
   matchesZoneRule([condition], o);
 
 describe("zone rule conditions", () => {
-  it("lineItem: an active line with the exact SKU, or the name ignoring case", () => {
+  it("lineItem: an active line with the exact SKU, the name, or part of the name", () => {
     expect(matches({ type: "lineItem", match: "sku", value: "WIDGET" })).toBe(true);
     expect(matches({ type: "lineItem", match: "sku", value: "widget" })).toBe(false);
     expect(matches({ type: "lineItem", match: "name", value: "wIDGET" })).toBe(true);
+    expect(matches({ type: "lineItem", match: "nameContains", value: "idg" })).toBe(true);
+    expect(matches({ type: "lineItem", match: "nameContains", value: "gadget" })).toBe(false);
     const voided = order([line({ activeQuantity: 0 })]);
     expect(matches({ type: "lineItem", match: "sku", value: "WIDGET" }, voided)).toBe(false);
+    expect(matches({ type: "lineItem", match: "nameContains", value: "widget" }, voided)).toBe(
+      false,
+    );
   });
 
   it("shippingMethod: the method contains the text, ignoring case", () => {

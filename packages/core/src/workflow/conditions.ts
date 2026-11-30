@@ -4,14 +4,17 @@ import type { LineItemCondition, ShippingMethodCondition } from "@woolrus/contra
 
 export type ConditionItem = { sku: string | null; name: string };
 
-/** Any line has the exact SKU, or the name ignoring case. */
+/** Any line has the exact SKU, the name ignoring case, or a name containing the text ignoring case. */
 export function matchesLineItem(
   condition: LineItemCondition,
   items: readonly ConditionItem[],
 ): boolean {
   if (condition.match === "sku") return items.some((item) => item.sku === condition.value);
-  const name = condition.value.toLowerCase();
-  return items.some((item) => item.name.toLowerCase() === name);
+  const text = condition.value.toLowerCase();
+  if (condition.match === "nameContains") {
+    return items.some((item) => item.name.toLowerCase().includes(text));
+  }
+  return items.some((item) => item.name.toLowerCase() === text);
 }
 
 /** The shipping method contains the text, ignoring case. No method never matches. */

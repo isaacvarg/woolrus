@@ -5,10 +5,13 @@ import { z } from "zod";
 
 const RuleText = z.string().trim().min(1).max(200);
 
-/** Any line has this SKU (exact) or name (case-insensitive exact), e.g. the Rush Order product. */
+/**
+ * Any line has this SKU (exact), this name (case-insensitive exact, e.g. the Rush Order product),
+ * or a name containing this text (case-insensitive, e.g. "Drum" for every drum variation).
+ */
 export const LineItemCondition = z.object({
   type: z.literal("lineItem"),
-  match: z.enum(["sku", "name"]),
+  match: z.enum(["sku", "name", "nameContains"]),
   value: RuleText,
 });
 export type LineItemCondition = z.infer<typeof LineItemCondition>;
