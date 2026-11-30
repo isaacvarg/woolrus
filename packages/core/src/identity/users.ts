@@ -16,6 +16,7 @@ import { AppError, notFound } from "../errors";
 import { withIdempotency } from "../idempotency";
 import { queues } from "../jobs";
 import { type Actor, assertCan } from "../permissions";
+import { notifyOrderChanged } from "../workflow/notify";
 import { grantDefaultZone } from "../zones/access";
 import { hashBadgeCode, hashPin, newBadgeCode } from "./credentials";
 import { openInvitation } from "./sign-in";
@@ -37,7 +38,12 @@ const summarySelect = {
   pinLockedUntil: true,
   sessions: { select: { updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 1 },
   stationActivations: { select: { startedAt: true }, orderBy: { startedAt: "desc" }, take: 1 },
-  zones: { select: { zoneId: true }, orderBy: { zone: { position: "asc" } } },
+  // Archived zones stay off: the user page can't show them, and saving them back is refused.
+  zones: {
+    where: { zone: { archivedAt: null } },
+    select: { zoneId: true },
+    orderBy: { zone: { position: "asc" } },
+  },
 } satisfies Prisma.UserSelect;
 
 type UserRow = Prisma.UserGetPayload<{ select: typeof summarySelect }>;
@@ -320,6 +326,7 @@ export async function setUserZones(
       data: zoneIds.map((zoneId) => ({ userId: id, zoneId })),
       skipDuplicates: true,
     });
+    await releaseClaimsOutside(tx, actor, id, zoneIds);
     await recordAudit(tx, actor, {
       entityType: "User",
       entityId: id,
@@ -329,6 +336,39 @@ export async function setUserZones(
     });
     return summary(tx, id);
   });
+}
+
+/**
+ * Claims don't outlive zone access: the user's claims on open orders outside `zoneIds` are released,
+ * each audited like a release. An Admin works in every zone, so keeps theirs.
+ */
+async function releaseClaimsOutside(tx: DbTx, actor: Actor, userId: string, zoneIds: string[]) {
+  const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { roles: true } });
+  if (user.roles.includes("ADMIN")) return;
+  const claimed = await tx.order.findMany({
+    where: {
+      claimedById: userId,
+      zoneId: { notIn: zoneIds },
+      status: { notIn: ["COMPLETED", "CANCELLED"] },
+    },
+    select: { id: true, status: true, version: true },
+    orderBy: { id: "asc" },
+  });
+  for (const order of claimed) {
+    const updated = await tx.order.update({
+      where: { id: order.id },
+      data: { claimedById: null, claimedAt: null, version: { increment: 1 } },
+    });
+    await recordAudit(tx, actor, {
+      entityType: "Order",
+      entityId: order.id,
+      orderId: order.id,
+      action: "order.release",
+      before: { claimedById: userId, version: order.version },
+      after: { claimedById: null, version: updated.version },
+    });
+    await notifyOrderChanged(tx, { id: order.id, status: order.status });
+  }
 }
 
 /**

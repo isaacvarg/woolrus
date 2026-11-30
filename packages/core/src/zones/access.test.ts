@@ -4,6 +4,7 @@ import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { completePack } from "../packing/complete";
 import type { UserActor } from "../permissions";
+import { createBatch } from "../picking/batches";
 import { completePick } from "../picking/complete";
 import { getBatchSuggestions } from "../picking/queries";
 import { claim, claimMany, takeOver } from "../workflow/claims";
@@ -178,6 +179,26 @@ describe("zone access", () => {
       // Admins work in every zone.
       await claim(db, admin, input);
       expect(await orderRow(order.id)).toMatchObject({ claimedById: admin.userId });
+    });
+
+    it("refuses pick-together over orders in a zone the user doesn't have, and moves nothing", async () => {
+      const picker = await createActor(db, ["PICKER"]);
+      const a = await createOrder(db, { zoneId: annex.id });
+      const b = await createOrder(db, { zoneId: annex.id });
+      const input = {
+        orders: [a, b].map(({ order }) => ({ id: order.id, expectedVersion: 1 })),
+        idempotencyKey: crypto.randomUUID(),
+      };
+
+      await expect(createBatch(db, picker, input)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+      expect(await orderRow(a.order.id)).toMatchObject({ status: "PENDING", claimedById: null });
+
+      await db.userZone.create({ data: { userId: picker.userId, zoneId: annex.id } });
+      await createBatch(db, picker, { ...input, idempotencyKey: crypto.randomUUID() });
+      expect(await orderRow(a.order.id)).toMatchObject({
+        status: "PICKING",
+        claimedById: picker.userId,
+      });
     });
 
     it("claims in a zone the user has", async () => {

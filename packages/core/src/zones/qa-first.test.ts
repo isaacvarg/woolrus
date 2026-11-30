@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder, type OrderSpec } from "../../test/factories";
 import { reportIssue } from "../exceptions/issues";
+import { voidItem } from "../exceptions/voids";
 import { completePack, lockNextPacking } from "../packing/complete";
 import { getPackView } from "../packing/queries";
 import { addPallet, packRemaining } from "../packing/service";
@@ -341,6 +342,24 @@ describe("QA before packing (SPEC-zones criterion 7)", () => {
       qaVerifiedQuantity: 0,
       qaVerifiedAt: null,
       qaVerifiedById: null,
+    });
+  });
+
+  it("a void after line QA keeps the line's verification within what's still picked", async () => {
+    const { qa, order, drum } = await inQa();
+    await setVerified(db, qa, { orderItemId: drum.id, verified: true, idempotencyKey: key() });
+    const admin = await createActor(db, ["ADMIN"]);
+    await voidItem(db, admin, {
+      orderId: order.id,
+      orderItemId: drum.id,
+      quantity: 1,
+      reason: "Damaged",
+    });
+    // Two units are left, both already checked: the line stays verified.
+    expect(await lineRow(drum.id)).toMatchObject({
+      pickedQuantity: 2,
+      qaVerifiedQuantity: 2,
+      qaVerifiedById: qa.userId,
     });
   });
 });

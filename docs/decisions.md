@@ -108,6 +108,13 @@ Full model in `packages/db/prisma/schema/*.prisma`. Changes from the SRS's secti
   kind; a hand-written `CHECK (requested_by_id <> approved_by_id)` enforces it in the database too. Each
   `ApprovalKind` names a permission (`permissions.ts`), never hardcoded names, and the kind's module adds it.
   A reason (1–200 characters) is always required.
+- **Moving an order into a pick → QA → pack zone** (SPEC-zones review, 2026-11-25): it lands on the first stage
+  of the new zone's order that it hasn't done, and parcel packing never counts as done for freight. So a Standard
+  order that is packed, or already in QA, lands in the freight zone's **QA**, not in Packing: QA checks the
+  picked lines, and Packing then turns the boxes into pallets. Landing in Packing would skip line QA, since
+  nothing between Packing and Ready checks it there. In a pick → pack → QA freight zone it lands in Packing.
+  This replaces the spec's first draft ("already packed for parcels → back to Packing"). A claim moves with the
+  order only while the order keeps its stage and the claim's holder works in the new zone.
 - **WooCommerce payloads** are stored raw (`rawPayload` jsonb) so fields can be promoted to columns later.
 - **Settings** is a single row; secrets are stored AES-GCM-encrypted with `SETTINGS_ENCRYPTION_KEY`.
 - **Returns** (`ReturnRequest`, `ReturnItem`), **manifests**, **priority rules**, **webhook inbox** and

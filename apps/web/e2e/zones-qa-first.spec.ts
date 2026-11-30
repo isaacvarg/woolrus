@@ -102,6 +102,14 @@ test("QA verifies the picked lines, then the packer builds a pallet and the orde
 
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect.poll(async () => (await orderRow(order.id)).status).toBe("READY");
+  // Packing is the last stage here: the order goes to Ready, not on to QA.
+  await expect(
+    page.getByRole("alert").filter({ hasText: `Order ${order.number} is now in Ready.` }),
+  ).toBeVisible();
   expect(await db.shippingRate.count({ where: { package: { orderId: order.id } } })).toBe(0);
   expect(await db.shippingLabel.count({ where: { package: { orderId: order.id } } })).toBe(0);
+
+  // A freight zone has no Ready queue (the Freight board stands in for it).
+  const response = await page.goto(`/z/${zone.id}/queue/ready`);
+  expect(response?.status()).toBe(404);
 });

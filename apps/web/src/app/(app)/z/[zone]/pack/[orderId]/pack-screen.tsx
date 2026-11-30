@@ -34,7 +34,7 @@ import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { playScanSound, useScanner } from "@/lib/scanner";
 import { randomUUID } from "@/lib/uuid";
-import { useZonePath } from "@/lib/zones";
+import { useZonePath, useZones } from "@/lib/zones";
 import { ScanBanner, type ScanOutcome } from "../../pick/[orderId]/pick-screen";
 import { BoxDialog } from "./box-dialog";
 import { type LineCandidate, LotDialog, LotPickerDialog, WhichLineDialog } from "./lot-dialogs";
@@ -455,6 +455,8 @@ function PackLayout({
   // A weight above the box's max asks for a reason first; the same mutation saves it with one.
   // Finishing waits for the writes before it, so the server sees the packages as they were left.
   const inZone = useZonePath();
+  // Where QA comes before packing, a packed order is done: it goes to Ready, not on to QA.
+  const nextStatus = useZones().current?.stageOrder === "PICK_QA_PACK" ? "READY" : "QA";
   const complete = useMutation({
     scope: { id: writeScope },
     mutationFn: ({ after, approval }: Complete) =>
@@ -465,7 +467,7 @@ function PackLayout({
         approval,
       }),
     onSuccess: ({ nextOrderId }, { after }) => {
-      toast.success(t("order.moved", { number: order.number, status: t("status.QA") }));
+      toast.success(t("order.moved", { number: order.number, status: t(`status.${nextStatus}`) }));
       if (nextOrderId) router.push(inZone(`/pack/${nextOrderId}`));
       else {
         if (after === "next") toast.success(t("pack.noneLeft"));
@@ -520,6 +522,14 @@ function PackLayout({
 
   const toPack = view.lines.filter((l) => l.unassigned > 0 || l.tooMany > 0);
   const unassignedUnits = view.lines.reduce((sum, l) => sum + l.unassigned, 0);
+  // Package numbers don't close up after a discard, and leftover boxes count too, so a pallet's
+  // "n of N" comes from its place among the live pallets.
+  const pallets = view.packages
+    .filter((p) => p.kind === "PALLET")
+    .sort((a, b) => a.number - b.number);
+  const palletPlace = new Map(
+    pallets.map((p, i) => [p.id, { position: i + 1, total: pallets.length }]),
+  );
   const putIn = (line: PackLine, delta: number) =>
     selected && move.mutate({ pkg: selected, line, delta });
 
@@ -613,7 +623,7 @@ function PackLayout({
                   <PackageCard
                     key={pkg.id}
                     pkg={pkg}
-                    total={view.packages.length}
+                    place={palletPlace.get(pkg.id)}
                     lines={view.lines}
                     isSelected={pkg.id === selected?.id}
                     disabled={!canPack}
@@ -1112,7 +1122,7 @@ function PlacardRow({
 
 function PackageCard({
   pkg,
-  total,
+  place,
   lines,
   isSelected,
   disabled,
@@ -1139,8 +1149,8 @@ function PackageCard({
   weighing: boolean;
   onWeigh: (weightOz: number, overrideReason?: string) => void;
   pkg: PackPackage;
-  /** Live packages on the order, for "Pallet 2 of 3". */
-  total: number;
+  /** A pallet's place among the order's live pallets, for "Pallet 2 of 3". */
+  place?: { position: number; total: number };
   lines: PackLine[];
   isSelected: boolean;
   disabled: boolean;
@@ -1179,7 +1189,10 @@ function PackageCard({
           <span className="flex items-center gap-2">
             <span className="text-xl font-bold">
               {pallet
-                ? t("pack.pallet", { number: pkg.number, total })
+                ? t("pack.pallet", {
+                    number: place?.position ?? pkg.number,
+                    total: place?.total ?? 1,
+                  })
                 : t("pack.package", { number: pkg.number })}
             </span>
             {pkg.items.some((it) => it.needsLot && it.lots.length === 0) && (

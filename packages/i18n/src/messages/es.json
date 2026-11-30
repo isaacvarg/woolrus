@@ -1541,6 +1541,7 @@
         "packCheckBlocked": "Paquete {package}: el control {check, select, OVER_MAX {de peso máximo} UNDER_MIN {de peso mínimo} WEIGHT_OFF {de peso estimado} WEIGHT_STALE {de volver a pesar} NO_FIT {de tamaño} BOX_NOT_SCANNED {de caja escaneada} CUSTOM_DIMENSIONS {de tamaño personalizado} other {de empaque}} necesita la aprobación de QA o de un administrador.",
         "lotMissing": "{line} en el paquete {package} necesita un lote.",
         "lotWrongItem": "{line} en el paquete {package} tiene el lote {lotNumber}, que pertenece a otro artículo. Reemplázalo o quítalo.",
+        "packageNotBox": "El paquete {package} es una tarima. Esta zona solo envía cajas: cámbiala por una caja.",
         "packageNotPallet": "El paquete {package} es una caja. Los pedidos de carga solo se envían en tarimas.",
         "palletNoDimensions": "La tarima {package} necesita su largo, ancho y alto.",
         "lineNotVerified": "{line}: {verified} de {expected} verificados."

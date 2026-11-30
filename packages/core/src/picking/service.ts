@@ -331,7 +331,13 @@ export async function reconcilePick(tx: DbTx, itemId: string): Promise<void> {
   // A void was undone: the line needs more units again.
   if (pickStatus === "PICKED" && pickedQuantity < active) pickStatus = "PENDING";
   if (pickStatus === row.pickStatus && pickedQuantity === row.pickedQuantity) return;
-  await tx.orderItem.update({ where: { id: itemId }, data: { pickStatus, pickedQuantity } });
+  // Line QA (pick → QA → pack) can't count more units than are left picked (hand-written CHECK).
+  // Units already checked stay checked, so a line verified in full stays verified.
+  const qaVerifiedQuantity = Math.min(row.qaVerifiedQuantity, pickedQuantity);
+  await tx.orderItem.update({
+    where: { id: itemId },
+    data: { pickStatus, pickedQuantity, qaVerifiedQuantity },
+  });
 }
 
 /** The pick screen for one order (SPEC-picking "Reads"). */

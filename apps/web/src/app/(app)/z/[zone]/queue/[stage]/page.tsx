@@ -2,8 +2,9 @@ import { isQueryTrue } from "@woolrus/contracts";
 import { can, ruleFor } from "@woolrus/core";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { queueBySlug } from "@/lib/queues";
+import { queuesFor } from "@/lib/queues";
 import { currentActor } from "@/server/actor";
+import { currentZones } from "@/server/zones";
 import { QueueTable } from "./queue-table";
 
 export default async function QueuePage({
@@ -11,7 +12,9 @@ export default async function QueuePage({
   searchParams,
 }: PageProps<"/z/[zone]/queue/[stage]">) {
   const { zone, stage } = await params;
-  const queue = queueBySlug(stage);
+  // Only the zone's own queues: a freight zone has no Ready queue (the layout checked the zone).
+  const area = (await currentZones()).find((z) => z.id === zone);
+  const queue = area && queuesFor(area).find((q) => q.slug === stage);
   // `?late=1`: the dashboard's SLA alert links here for the orders past their SLA only.
   const lateOnly = isQueryTrue((await searchParams).late);
   if (!queue) notFound();

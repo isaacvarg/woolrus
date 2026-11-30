@@ -21,6 +21,7 @@ import { lockOrders } from "../workflow/lock";
 import { displayName, holderName, nameFields } from "../workflow/people";
 import { queueOrderBy } from "../workflow/queries";
 import { transition } from "../workflow/service";
+import { assertWorksInAll } from "../zones/access";
 import { isDone, isWorkLine, lineInclude, toPickLine } from "./service";
 import { shelfKey } from "./shelf";
 import { pickOrder } from "./sort";
@@ -332,6 +333,12 @@ export async function createBatch(
         // In id order, so two batches over the same orders can't deadlock; transition re-locks each
         // row, which it already holds.
         const locked = new Map((await lockOrders(tx, ids)).map((o) => [o.id, o]));
+        // A zone the picker doesn't work in refuses the lot as FORBIDDEN, as claim many does.
+        await assertWorksInAll(
+          tx,
+          actor,
+          [...locked.values()].map((o) => o.zoneId),
+        );
         const failures: OrderFailure[] = [];
         const alreadyPicking: string[] = [];
         for (const { id: orderId, expectedVersion } of orders) {

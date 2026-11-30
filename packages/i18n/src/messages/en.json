@@ -1541,6 +1541,7 @@
         "packCheckBlocked": "Package {package}: the {check, select, OVER_MAX {over max} UNDER_MIN {under min} WEIGHT_OFF {off the estimate} WEIGHT_STALE {re-weigh} NO_FIT {doesn't fit} BOX_NOT_SCANNED {box not scanned} CUSTOM_DIMENSIONS {custom size} other {packing}} check needs a QA or Admin approval.",
         "lotMissing": "{line} in package {package} needs a lot.",
         "lotWrongItem": "{line} in package {package} has lot {lotNumber}, which belongs to a different item. Replace or remove it.",
+        "packageNotBox": "Package {package} is a pallet. This zone ships boxes only: replace it with a box.",
         "packageNotPallet": "Package {package} is a box. Freight orders ship on pallets only.",
         "palletNoDimensions": "Pallet {package} needs its length, width and height.",
         "lineNotVerified": "{line}: {verified} of {expected} verified."

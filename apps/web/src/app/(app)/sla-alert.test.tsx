@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import type { SlaStage } from "@woolrus/contracts";
 import { messages } from "@woolrus/i18n";
 import { NextIntlClientProvider } from "next-intl";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { SlaAlertStrip } from "./sla-alert";
 
@@ -11,10 +12,16 @@ import { SlaAlertStrip } from "./sla-alert";
 
 const none: Record<SlaStage, number> = { PENDING: 0, PICKING: 0, PACKING: 0, QA: 0, READY: 0 };
 
-function show(late: Record<SlaStage, number> | undefined, locale: "en" | "es" = "en") {
+const standard = { id: "z1", stageOrder: "PICK_PACK_QA", shippingMode: "CARRIER_LABELS" } as const;
+
+function show(
+  late: Record<SlaStage, number> | undefined,
+  locale: "en" | "es" = "en",
+  zone: ComponentProps<typeof SlaAlertStrip>["zone"] = standard,
+) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages[locale]} timeZone="UTC">
-      <SlaAlertStrip late={late} zoneId="z1" />
+      <SlaAlertStrip late={late} zone={zone} />
     </NextIntlClientProvider>,
   );
 }
@@ -50,6 +57,18 @@ describe("SlaAlertStrip", () => {
     cleanup();
     show({ ...none, READY: 1 });
     expect(screen.getByRole("status").textContent).toBe("1 in Ready past SLA");
+  });
+
+  it("follows a pick → QA → pack freight zone: its stage order, and Ready on the Freight board", () => {
+    const freight = { id: "f1", stageOrder: "PICK_QA_PACK", shippingMode: "FREIGHT" } as const;
+    show({ ...none, PACKING: 2, QA: 1, READY: 1 }, "en", freight);
+
+    const links = within(screen.getByRole("status")).getAllByRole("link");
+    expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+      ["1 in QA", "/z/f1/queue/qa?late=1"],
+      ["2 in Packing", "/z/f1/queue/packing?late=1"],
+      ["1 in Ready", "/z/f1/freight"],
+    ]);
   });
 
   it("speaks Spanish", () => {
