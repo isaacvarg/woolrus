@@ -1,5 +1,5 @@
 import type { Db } from "@woolrus/db";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder, type OrderSpec } from "../../test/factories";
 import { refetch, refreshRates } from "../carriers/rates";
@@ -19,7 +19,6 @@ import { completeQaWithLabels } from "../qa/complete";
 import { getQaScreen } from "../qa/queries";
 import { setVerified } from "../qa/verify";
 import { shipOrders } from "../shipping/ship";
-import { setPalletsPackedHook } from "../workflow/gates";
 
 // SPEC-zones #235: a freight zone (pick → pack → QA) packs pallets, fetches no rates, buys no
 // labels and doesn't ship from Ready. Carrier-label zones keep boxes only.
@@ -32,7 +31,6 @@ beforeEach(async () => {
     `DELETE FROM pgboss.job WHERE name IN ('rates.fetch', 'labels.purchase')`,
   );
 });
-afterEach(() => setPalletsPackedHook(null));
 
 const key = () => crypto.randomUUID();
 const jobs = async () =>
@@ -232,23 +230,26 @@ describe("freight pick → pack → QA (SPEC-zones criteria 5–7)", () => {
     });
   });
 
-  it("asks the pallets packed hook (freight's placards) and passes without one", async () => {
+  // This file imports nothing from `freight/placards`: the check must hold without it (fail closed).
+  it("asks freight's require-placards check, which holds without importing freight", async () => {
     const { packer, order } = await freightPacking({
       packages: [{ pallet: true, items: [{ line: 0, quantity: 4 }] }],
     });
-    const asked: string[] = [];
-    setPalletsPackedHook(async (_tx, orderId) => {
-      asked.push(orderId);
-      return [{ messageKey: "errors.workflow.gate.palletNoDimensions", params: { package: 9 } }];
+    await db.settings.upsert({
+      where: { id: 1 },
+      create: { id: 1, freightRequirePlacards: true },
+      update: { freightRequirePlacards: true },
     });
     await expect(
       completePack(db, packer, { orderId: order.id, expectedVersion: 2, after: "queue" }),
     ).rejects.toMatchObject({
-      unmet: [{ messageKey: "errors.workflow.gate.palletNoDimensions", params: { package: 9 } }],
+      unmet: [{ messageKey: "errors.freight.placardsMissing", params: { package: 1 } }],
     });
-    expect(asked).toEqual([order.id]);
 
-    setPalletsPackedHook(null);
+    await db.package.updateMany({
+      where: { orderId: order.id },
+      data: { placardPrintedAt: new Date(), placardAppliedAt: new Date() },
+    });
     await completePack(db, packer, { orderId: order.id, expectedVersion: 2, after: "queue" });
     expect((await orderRow(order.id)).status).toBe("QA");
   });

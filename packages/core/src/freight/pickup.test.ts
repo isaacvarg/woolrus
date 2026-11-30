@@ -92,6 +92,11 @@ describe("markPickedUp", () => {
       await db.auditEvent.findMany({ where: { actorId: admin.userId, at: now } })
     ).map((a) => a.action);
     expect(actions).toEqual(expect.arrayContaining(["order.pickedUp", "pickUp"]));
+    expect(
+      await db.auditEvent.findFirstOrThrow({
+        where: { entityType: "FreightBooking", action: "pickUp" },
+      }),
+    ).toMatchObject({ orderId });
     const stage = await db.orderStageEvent.findFirstOrThrow({
       where: { orderId, toStatus: "COMPLETED" },
     });

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Db, Role } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
+import { createOrder } from "../../test/factories";
 import { acceptInvitation } from "../identity/sign-in";
 import { createStationUser, listUsers, setUserZones } from "../identity/users";
 import type { UserActor } from "../permissions";
@@ -94,6 +95,42 @@ describe("setUserZones", () => {
     await expect(
       setUserZones(db, admin, { id: crypto.randomUUID(), zoneIds: [annex] }),
     ).rejects.toMatchObject({ kind: "NOT_FOUND" });
+  });
+
+  it("leaves archived zones off the summary, so saving the user's other zones still works", async () => {
+    const picker = await createActor(db, ["PICKER"]);
+    const old = await zone(admin, "Old");
+    await setUserZones(db, admin, { id: picker.userId, zoneIds: [standard, old] });
+    await archiveZone(db, admin, { id: old });
+
+    const listed = (await listUsers(db, admin)).users.find((u) => u.id === picker.userId);
+    expect(listed?.zoneIds).toEqual([standard]);
+    const saved = await setUserZones(db, admin, {
+      id: picker.userId,
+      zoneIds: [...(listed?.zoneIds ?? []), annex],
+    });
+    expect(saved.zoneIds).toEqual([standard, annex]);
+  });
+
+  it("releases the user's claims in the zones taken away, audited", async () => {
+    const picker = await createActor(db, ["PICKER"], { zoneIds: [standard, annex] });
+    const claim = { status: "PICKING" as const, claimedById: picker.userId, claimedAt: new Date() };
+    const kept = await createOrder(db, claim);
+    const lost = await createOrder(db, { ...claim, zoneId: annex });
+
+    await setUserZones(db, admin, { id: picker.userId, zoneIds: [standard] });
+
+    const row = (id: string) => db.order.findUniqueOrThrow({ where: { id } });
+    expect(await row(kept.order.id)).toMatchObject({ claimedById: picker.userId });
+    expect(await row(lost.order.id)).toMatchObject({
+      claimedById: null,
+      claimedAt: null,
+      version: lost.order.version + 1,
+    });
+    const audit = await db.auditEvent.findFirstOrThrow({
+      where: { entityId: lost.order.id, action: "order.release" },
+    });
+    expect(audit).toMatchObject({ actorId: admin.userId, orderId: lost.order.id });
   });
 
   it.each(["PICKER", "PACKER", "QA", "SHIPPER"] satisfies Role[])("forbids a %s", async (role) => {

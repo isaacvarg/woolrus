@@ -1,0 +1,30 @@
+{
+  "en": {
+    "FreightBooking_create": "Opened a freight booking (needs quote)",
+    "FreightBooking_reopen": "Reopened the freight booking (needs quote)",
+    "FreightBooking_book": "Booked the freight, BOL {bol}",
+    "FreightBooking_update": "Edited the freight booking, BOL {bol}",
+    "FreightBooking_requote": "Sent the freight booking back for a new quote",
+    "FreightBooking_cancel": "Cancelled the freight booking",
+    "FreightBooking_pickUp": "Recorded the freight pickup",
+    "FreightBooking_noteDraft_update": "Edited the freight customer note",
+    "FreightBooking_noteDraft_reset": "Reset the freight customer note to its template",
+    "FreightBooking_note_send": "Sent the freight customer note",
+    "FreightBooking_note_skip": "Skipped the freight customer note",
+    "freightPaperwork_print": "Printed the pallet paperwork"
+  },
+  "es": {
+    "FreightBooking_create": "Abrió una reserva de flete (falta cotizar)",
+    "FreightBooking_reopen": "Reabrió la reserva de flete (falta cotizar)",
+    "FreightBooking_book": "Reservó el flete, BOL {bol}",
+    "FreightBooking_update": "Editó la reserva de flete, BOL {bol}",
+    "FreightBooking_requote": "Devolvió la reserva de flete para cotizar de nuevo",
+    "FreightBooking_cancel": "Canceló la reserva de flete",
+    "FreightBooking_pickUp": "Registró la recogida del flete",
+    "FreightBooking_noteDraft_update": "Editó la nota de flete para el cliente",
+    "FreightBooking_noteDraft_reset": "Restableció la nota de flete para el cliente a su plantilla",
+    "FreightBooking_note_send": "Envió la nota de flete al cliente",
+    "FreightBooking_note_skip": "Omitió la nota de flete para el cliente",
+    "freightPaperwork_print": "Imprimió la documentación de las tarimas"
+  }
+}

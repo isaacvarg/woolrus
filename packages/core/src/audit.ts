@@ -19,6 +19,8 @@ export const ORDER_SCOPED_ENTITIES = [
   "Note",
   "QualityIssue",
   "ItemVoid",
+  "FreightBooking",
+  "FreightPaperwork",
 ] as const;
 
 export type OrderScopedEntity = (typeof ORDER_SCOPED_ENTITIES)[number];

@@ -2,7 +2,7 @@
 
 **Milestone:** M6 · **Depends on:** `workflow` (the state machine and gates it makes zone-aware), `identity` (users,
 roles), `store-sync` (import, where rules run), `picking`, `packing`, `qa` (their queues and next-order helpers) ·
-**Used by:** `freight` (freight-mode zones, the freight area) · **State:** in progress (spec approved 2026-11-24; tickets #232–#238 all built; review next) · **Issue:** [#229](https://github.com/isaacvarg/woolrus/issues/229)
+**Used by:** `freight` (freight-mode zones, the freight area) · **State:** in progress (spec approved 2026-11-24; tickets #232–#238 built; review fixes merged) · **Issue:** [#229](https://github.com/isaacvarg/woolrus/issues/229)
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `zones`.
@@ -124,14 +124,21 @@ reason. It is audited with both zone names.
   that check.
 - **Finished work is kept:** picks, packages, QA checks. The order lands on the **first stage of the new zone's
   order that the order hasn't completed**, worked out from its stage events and gates:
-  - Not yet picked → PENDING (or stays PICKING if picking is under way, with the claim kept).
+  - Not yet picked → PENDING (or stays PICKING if picking is under way, with the claim kept while its holder works in
+    the new zone).
   - Picked, not packed, not QA'd → the new zone's stage after picking.
-  - Already packed for parcels and moving to a freight zone → back to PACKING, so boxes become pallets. Packages
-    are kept for the packer to change.
+  - Already packed for parcels and moving to a freight zone: parcel packing doesn't count as done for freight.
+    In a *pick → QA → pack* zone the order lands in **QA** (from PACKING, QA or READY), which checks the picked
+    lines; Packing then turns the boxes into pallets. In a *pick → pack → QA* freight zone it goes back to
+    PACKING. Packages are kept for the packer to change (`docs/decisions.md`, "Moving an order into a pick → QA
+    → pack zone").
+  - Moving out of freight: pallets are kept but refused by the carrier `packed` gate until they are boxes, and
+    a booking still waiting for a quote is cancelled.
   - Already in or past QA with carrier labels: rates and selected rates are cleared, since freight doesn't use
     them.
   - ON_HOLD orders keep the hold. `heldFromStatus` is recomputed the same way.
-- The live claim is released when the order changes status. Live updates notify both zones' queues.
+- The live claim is released when the order changes status, or when its holder doesn't work in the new zone.
+  Taking a zone away from a user releases their claims there too. Live updates notify both zones' queues.
 
 ### Zone-aware workflow (amends `workflow`)
 
@@ -155,7 +162,10 @@ New gates in `workflow/gates.ts`, using the existing snapshot:
   Critical issue is open. Blocking packing-check trips don't apply yet, since there are no packages.
 - `palletsPacked`: `packed`, plus every live package is a `PALLET` with length, width, height and weight set. When
   `freight`'s "require placards" setting is on, it also needs placards printed and marked applied. `freight`
-  provides that check through a gate hook, so `workflow` doesn't depend on `freight`.
+  provides that check through a gate hook, so `workflow` doesn't depend on `freight`. In *pick → QA → pack*,
+  Packing is the last stage, so the gate also refuses a lot for another item (lots are scanned while packing)
+  and an open Critical issue, as `verified` does after packing elsewhere.
+- `packed` in a carrier-label zone refuses a `PALLET` (`packageNotBox`): a move out of freight keeps pallets.
 - `verifiedNoLabels`: `verified` without the rate and label checks, and items checked per package as today.
 
 `ship` and `shippable` don't change for carrier-label zones. Freight zones complete through `freight`'s `pickedUp`

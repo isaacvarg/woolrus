@@ -7,10 +7,12 @@ import type {
   PickStatus,
   QaBoxConfirm,
   ShippingMode,
+  StageOrder,
   WorkflowStatus,
 } from "@woolrus/db";
 import type { ErrorCode } from "@woolrus/i18n";
 import { notFound, type UnmetCondition } from "../errors";
+import { placardsUnmet } from "../freight/gates";
 import { type LotRuleSettings, needsLot } from "../lumexia/needs-lot";
 import { loadCheckSettings } from "../packing/check-inputs";
 import { evaluateOrderTrips } from "../packing/trips";
@@ -92,11 +94,13 @@ export type GateSnapshot = {
   overMaxMode: PackCheckMode;
   /** The order's zone's shipping mode; absent reads as carrier labels. */
   shippingMode?: ShippingMode;
+  /** The order's zone's stage order; absent reads as pick → pack → QA. */
+  stageOrder?: StageOrder;
   /**
-   * What the pallets packed hook still needs (`freight`'s placards). Asked only while a freight
-   * order is in Packing, the one place the gate is asked; empty otherwise and by default.
+   * What freight's require-placards check still needs (`freight/gates.ts`). Asked only while a
+   * freight order is in Packing, the one place the gate is asked; empty otherwise and by default.
    */
-  palletHookUnmet?: UnmetCondition[];
+  freightUnmet?: UnmetCondition[];
   /**
    * The freight booking, read only while a freight order is Ready (the one place `freightBooked`
    * is asked); null when it has none. `complete`: carrier, cost and BOL are all set.
@@ -163,6 +167,10 @@ function packed(snap: GateSnapshot, { approved }: GateOptions): UnmetCondition[]
   const packages = snap.packages.flatMap((p) => [
     ...(p.items.length === 0 ? [unmet("packageEmpty", { package: p.number })] : []),
     ...(!p.hasBox && !p.hasDimensions ? [unmet("packageNoBox", { package: p.number })] : []),
+    // A move out of a freight zone keeps its pallets; parcel rates and labels can't take them.
+    ...(snap.shippingMode !== "FREIGHT" && p.kind === "PALLET"
+      ? [unmet("packageNotBox", { package: p.number })]
+      : []),
     ...(p.weightOz === null ? [unmet("packageNoWeight", { package: p.number })] : []),
     // Only reachable if the box's max was lowered, or the box changed, under an existing weight.
     // On block the OVER_MAX trip stands in for it, and an approval, not a reason, lets it through.
@@ -197,14 +205,18 @@ function packed(snap: GateSnapshot, { approved }: GateOptions): UnmetCondition[]
 
 /**
  * Freight packing (SPEC-zones "Gates"): packed, and every live package a pallet with all three
- * dimensions and a weight, plus whatever the pallets packed hook asks (`freight`'s placards).
+ * dimensions and a weight, plus freight's require-placards check.
+ * In pick → QA → pack, Packing is the last stage, so it also refuses what QA would have refused
+ * after packing: a lot for another item (lots are scanned while packing) and an open Critical issue.
  */
 function palletsPacked(snap: GateSnapshot, options: GateOptions): UnmetCondition[] {
   const pallets = snap.packages.flatMap((p) => {
     if (p.kind !== "PALLET") return [unmet("packageNotPallet", { package: p.number })];
     return p.hasDimensions ? [] : [unmet("palletNoDimensions", { package: p.number })];
   });
-  return [...packed(snap, options), ...pallets, ...(snap.palletHookUnmet ?? [])];
+  const last =
+    snap.stageOrder === "PICK_QA_PACK" ? [...wrongItemLots(snap), ...critical(snap)] : [];
+  return [...packed(snap, options), ...pallets, ...last, ...(snap.freightUnmet ?? [])];
 }
 
 /** Freight QA (SPEC-zones "Gates"): verified, items checked per package, with no rates or labels. */
@@ -224,11 +236,7 @@ function itemsVerified(snap: GateSnapshot): UnmetCondition[] {
       ? []
       : [unmet("lineNotVerified", { line: l.name, verified, expected: l.pickedQuantity })];
   });
-  const critical =
-    snap.openCriticalIssues > 0
-      ? [unmet("criticalIssueOpen", { count: snap.openCriticalIssues })]
-      : [];
-  return [...allVoidedCondition(snap), ...lines, ...critical];
+  return [...allVoidedCondition(snap), ...lines, ...critical(snap)];
 }
 
 function verified(snap: GateSnapshot): UnmetCondition[] {
@@ -249,10 +257,16 @@ function verified(snap: GateSnapshot): UnmetCondition[] {
         : []),
     ];
   });
-  // A lot for another item is a mix-up, so it blocks the label (SPEC-lumexia decision 6).
-  // NOT_FOUND and UNVERIFIED only warn on the QA screen.
+  return [...allVoidedCondition(snap), ...conditions, ...wrongItemLots(snap), ...critical(snap)];
+}
+
+/**
+ * A lot for another item is a mix-up, so it blocks the label (SPEC-lumexia decision 6), or Ready
+ * when nothing comes after packing. NOT_FOUND and UNVERIFIED only warn on the QA screen.
+ */
+function wrongItemLots(snap: GateSnapshot): UnmetCondition[] {
   const lineName = new Map(snap.lines.map((l) => [l.id, l.name]));
-  const wrongLots = snap.packages.flatMap((p) =>
+  return snap.packages.flatMap((p) =>
     p.items.flatMap((it) =>
       it.wrongItemLots.map((lotNumber) =>
         unmet("lotWrongItem", {
@@ -263,11 +277,12 @@ function verified(snap: GateSnapshot): UnmetCondition[] {
       ),
     ),
   );
-  const critical =
-    snap.openCriticalIssues > 0
-      ? [unmet("criticalIssueOpen", { count: snap.openCriticalIssues })]
-      : [];
-  return [...allVoidedCondition(snap), ...conditions, ...wrongLots, ...critical];
+}
+
+function critical(snap: GateSnapshot): UnmetCondition[] {
+  return snap.openCriticalIssues > 0
+    ? [unmet("criticalIssueOpen", { count: snap.openCriticalIssues })]
+    : [];
 }
 
 function shippable(snap: GateSnapshot): UnmetCondition[] {
@@ -315,20 +330,6 @@ const gates: Record<GateKind, (snap: GateSnapshot, options: GateOptions) => Unme
   freightBooked,
 };
 
-/**
- * Extra conditions for the pallets packed gate, read in the gate's own transaction. `freight`
- * registers one for its "require placards" setting, so `workflow` doesn't depend on `freight`.
- * With none registered the gate asks nothing more.
- */
-export type PalletsPackedHook = (tx: DbTx, orderId: string) => Promise<UnmetCondition[]>;
-
-let palletsPackedHook: PalletsPackedHook | null = null;
-
-/** Registers (or, with null, removes) the pallets packed hook. */
-export function setPalletsPackedHook(hook: PalletsPackedHook | null): void {
-  palletsPackedHook = hook;
-}
-
 /** The conditions `kind` still needs; empty when the gate is met. */
 export function evaluateGate(
   kind: GateKind,
@@ -370,7 +371,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
     where: { id: orderId },
     select: {
       status: true,
-      zone: { select: { shippingMode: true } },
+      zone: { select: { shippingMode: true, stageOrder: true } },
       items: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -429,16 +430,16 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
   });
   if (!order) throw notFound();
   const shippingMode = order.zone.shippingMode;
-  const hook = order.status === "PACKING" && shippingMode === "FREIGHT" ? palletsPackedHook : null;
+  const asksPlacards = order.status === "PACKING" && shippingMode === "FREIGHT";
   const readsBooking = order.status === "READY" && shippingMode === "FREIGHT";
-  const [openCriticalIssues, settings, checkSettings, trips, palletHookUnmet, booking] =
+  const [openCriticalIssues, settings, checkSettings, trips, freightUnmet, booking] =
     await Promise.all([
       tx.qualityIssue.count({ where: { orderId, status: "OPEN", severity: "CRITICAL" } }),
       gateSettings(tx),
       loadCheckSettings(tx),
       // Only Packing asks the packed gate, so other stages skip the extra reads.
       order.status === "PACKING" ? evaluateOrderTrips(tx, orderId) : [],
-      hook ? hook(tx, orderId) : [],
+      asksPlacards ? placardsUnmet(tx, orderId) : [],
       readsBooking
         ? tx.freightBooking.findUnique({
             where: { orderId },
@@ -459,7 +460,8 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
     openCriticalIssues,
     overMaxMode: checkSettings.packCheckOverMax,
     shippingMode,
-    palletHookUnmet,
+    stageOrder: order.zone.stageOrder,
+    freightUnmet,
     ...(readsBooking
       ? {
           freightBooking: booking && {

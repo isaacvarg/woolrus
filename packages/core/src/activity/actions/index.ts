@@ -1,4 +1,5 @@
 import { type ActivityCategory, activityMessageKey } from "@woolrus/contracts";
+import { freightActions } from "./freight";
 import { noteActions } from "./notes";
 import { packingActions } from "./packing";
 import { pickingActions } from "./picking";
@@ -23,6 +24,7 @@ export const actionRegistry = {
   ...packingActions,
   ...qaActions,
   ...shippingActions,
+  ...freightActions,
   ...problemActions,
   ...scanMissActions,
   ...noteActions,
@@ -50,6 +52,8 @@ const categoryByEntity: Readonly<Record<string, ActivityCategory>> = {
   PackageCheckTrip: "qa",
   Approval: "qa",
   ShippingLabel: "shipping",
+  FreightBooking: "shipping",
+  FreightPaperwork: "shipping",
   ItemVoid: "problems",
   QualityIssue: "problems",
   Note: "notes",

@@ -1,6 +1,7 @@
-import type { Db, DbTx, Order, WorkflowStatus } from "@woolrus/db";
+import type { Db, Order, WorkflowStatus } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
+import { cancelOpenBooking, isFreightBooked } from "../freight/gates";
 import { clearTrips } from "../packing/trips";
 import { type Actor, assertCan } from "../permissions";
 import { orderFlow } from "../workflow/flow";
@@ -8,6 +9,7 @@ import { liveLabelStatuses } from "../workflow/gates";
 import { lockOrder } from "../workflow/lock";
 import type { ZoneFlow } from "../workflow/machine";
 import { notifyOrderChanged } from "../workflow/notify";
+import { userWorksIn } from "./access";
 
 // Moving an order to another zone (SPEC-zones "Moving an order"). Finished work is kept: picks,
 // packages and QA checks. The order lands on the first stage of the new zone's order that it
@@ -59,19 +61,6 @@ export function landingStatus(
   return "READY";
 }
 
-/**
- * Whether `freight` has booked the order with a carrier; a booked order can't change zone.
- * `freight` registers it, so `zones` doesn't depend on `freight`. With none, nothing is booked.
- */
-export type FreightBookedHook = (tx: DbTx, orderId: string) => Promise<boolean>;
-
-let freightBookedHook: FreightBookedHook | null = null;
-
-/** Registers (or, with null, removes) the freight booked check. */
-export function setFreightBookedHook(hook: FreightBookedHook | null): void {
-  freightBookedHook = hook;
-}
-
 export type MoveOrderToZoneInput = {
   orderId: string;
   zoneId: string;
@@ -118,7 +107,7 @@ export async function moveOrderToZone(
       where: { status: { in: [...liveLabelStatuses] }, package: { orderId } },
     });
     if (liveLabels > 0) throw new AppError("CONFLICT", "errors.zones.liveLabels");
-    if (freightBookedHook && (await freightBookedHook(tx, orderId))) {
+    if (await isFreightBooked(tx, orderId)) {
       throw new AppError("CONFLICT", "errors.zones.freightBooked");
     }
 
@@ -135,6 +124,10 @@ export async function moveOrderToZone(
     const status = held ? order.status : (landed as WorkflowStatus);
     const heldFromStatus = held ? landed : null;
     const moved = status !== order.status;
+    // The claim goes with the stage: kept while the order stays where it is, if its holder works in
+    // the new zone (claims never outlive zone access).
+    const keepsClaim =
+      !moved && order.claimedById !== null && (await userWorksIn(tx, order.claimedById, zoneId));
 
     const updated = await tx.order.update({
       where: { id: orderId },
@@ -145,13 +138,15 @@ export async function moveOrderToZone(
         status,
         heldFromStatus,
         version: { increment: 1 },
-        // The claim goes with the stage: kept while the order stays where it is.
-        ...(moved ? { statusChangedAt: now, claimedById: null, claimedAt: null } : {}),
+        ...(moved ? { statusChangedAt: now } : {}),
+        ...(keepsClaim ? {} : { claimedById: null, claimedAt: null }),
         // Freight quotes nothing; a rate job still running for the old zone is discarded.
         ...(toFlow.shippingMode === "FREIGHT" ? { rateGeneration: { increment: 1 } } : {}),
       },
     });
 
+    // Out of freight, its open booking has nothing left to book (a booked one was refused above).
+    if (toFlow.shippingMode !== "FREIGHT") await cancelOpenBooking(tx, actor, orderId);
     if (toFlow.shippingMode === "FREIGHT") {
       await tx.shippingRate.deleteMany({ where: { package: { orderId } } });
       await tx.package.updateMany({

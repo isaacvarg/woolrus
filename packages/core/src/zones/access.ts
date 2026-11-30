@@ -24,6 +24,29 @@ export async function hasZoneAccess(tx: DbTx, actor: Actor, zoneId: string): Pro
 }
 
 /**
+ * Refuses the lot as FORBIDDEN when any of the zones is one the actor doesn't work in: starting
+ * work on several orders at once (claim many, pick together) is all or nothing on access.
+ */
+export async function assertWorksInAll(
+  tx: DbTx,
+  actor: Actor,
+  zoneIds: Iterable<string>,
+): Promise<void> {
+  for (const zoneId of new Set(zoneIds)) {
+    if (!(await hasZoneAccess(tx, actor, zoneId))) throw forbidden();
+  }
+}
+
+/** Whether a user (a claim's holder, say) works in the zone: an Admin always does. */
+export async function userWorksIn(tx: DbTx, userId: string, zoneId: string): Promise<boolean> {
+  const user = await tx.user.findUnique({
+    where: { id: userId },
+    select: { roles: true, zones: { where: { zoneId }, select: { zoneId: true } } },
+  });
+  return user !== null && (user.roles.includes("ADMIN") || user.zones.length > 0);
+}
+
+/**
  * Refuses a zone the actor doesn't work in with FORBIDDEN, and an unknown zone with NOT_FOUND
  * (only to those who could see it: anyone else gets FORBIDDEN, so ids learn nothing).
  */
