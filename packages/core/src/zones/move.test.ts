@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder, type OrderSpec } from "../../test/factories";
 import { carrierFlow, type ZoneFlow } from "../workflow/machine";
+import { completePacking } from "../workflow/service";
 import { landingStatus, moveOrderToZone, setFreightBookedHook } from "./move";
 
 // SPEC-zones "Moving an order" (#237): an Admin moves an order to another zone. Finished work is
@@ -57,8 +58,8 @@ describe("moveOrderToZone", () => {
   const reason = "customer asked for a pallet";
 
   /** An order in Standard, moved to Freight by an Admin. */
-  async function move(spec: OrderSpec) {
-    const freight = await freightZone();
+  async function move(spec: OrderSpec, zone?: { id: string }) {
+    const freight = zone ?? (await freightZone());
     const actor = await admin();
     const built = await createOrder(db, { version: 4, ...spec });
     const result = await moveOrderToZone(db, actor, {
@@ -94,18 +95,36 @@ describe("moveOrderToZone", () => {
   });
 
   it("keeps a Picking order in Picking with its claim and picks", async () => {
-    const picker = await createActor(db, ["PICKER"]);
-    const claimedAt = new Date();
-    const { row, items } = await move({
-      status: "PICKING",
-      claimedById: picker.userId,
-      claimedAt,
-      lines: [{ quantity: 3, pickStatus: "PICKED", pickedQuantity: 1 }],
+    const freight = await freightZone();
+    const picker = await createActor(db, ["PICKER"], {
+      zoneIds: [await standardZoneId(db), freight.id],
     });
+    const claimedAt = new Date();
+    const { row, items } = await move(
+      {
+        status: "PICKING",
+        claimedById: picker.userId,
+        claimedAt,
+        lines: [{ quantity: 3, pickStatus: "PICKED", pickedQuantity: 1 }],
+      },
+      freight,
+    );
 
     expect(row).toMatchObject({ status: "PICKING", claimedById: picker.userId, claimedAt });
     const line = await db.orderItem.findUniqueOrThrow({ where: { id: items[0]?.id } });
     expect(line.pickedQuantity).toBe(1);
+  });
+
+  it("releases the claim of a holder who doesn't work in the new zone", async () => {
+    const picker = await createActor(db, ["PICKER"]);
+    const { row } = await move({
+      status: "PICKING",
+      claimedById: picker.userId,
+      claimedAt: new Date(),
+      lines: [{ quantity: 3, pickStatus: "PICKED", pickedQuantity: 1 }],
+    });
+
+    expect(row).toMatchObject({ status: "PICKING", claimedById: null, claimedAt: null });
   });
 
   it("sends a picked parcel order in Packing to the freight zone's QA, releasing the claim", async () => {
@@ -191,6 +210,65 @@ describe("moveOrderToZone", () => {
     });
 
     expect(await orderRow(order.id)).toMatchObject({ zoneId: standard, status: "PACKING" });
+  });
+
+  it("moves a packed freight order back to Standard, where its pallets must become boxes", async () => {
+    const freight = await freightZone();
+    const actor = await admin();
+    const standard = await standardZoneId(db);
+    const { order } = await createOrder(db, {
+      zoneId: freight.id,
+      status: "PACKING",
+      lines: picked,
+      packages: [{ pallet: true, weightOz: 9_600, items: [{ line: 0, quantity: 2 }] }],
+    });
+    const { version } = await moveOrderToZone(db, actor, {
+      orderId: order.id,
+      zoneId: standard,
+      reason: "ships as parcels",
+      expectedVersion: order.version,
+    });
+
+    expect(await orderRow(order.id)).toMatchObject({ zoneId: standard, status: "PACKING" });
+    const packer = await createActor(db, ["PACKER"]);
+    await db.order.update({
+      where: { id: order.id },
+      data: { claimedById: packer.userId, claimedAt: new Date() },
+    });
+    await expect(
+      completePacking(db, packer, { orderId: order.id, expectedVersion: version }),
+    ).rejects.toMatchObject({
+      unmet: [{ messageKey: "errors.workflow.gate.packageNotBox", params: { package: 1 } }],
+    });
+  });
+
+  it("cancels a booking still waiting for a quote when a freight order leaves freight", async () => {
+    const freight = await freightZone();
+    const actor = await admin();
+    const { order } = await createOrder(db, {
+      zoneId: freight.id,
+      status: "READY",
+      lines: picked,
+      packages: [{ pallet: true, weightOz: 9_600, items: [{ line: 0, quantity: 2 }] }],
+    });
+    const booking = await db.freightBooking.create({
+      data: { orderId: order.id, currency: order.currency },
+    });
+
+    await moveOrderToZone(db, actor, {
+      orderId: order.id,
+      zoneId: await standardZoneId(db),
+      reason: "ships as parcels",
+      expectedVersion: order.version,
+    });
+
+    expect(await db.freightBooking.findUniqueOrThrow({ where: { id: booking.id } })).toMatchObject({
+      status: "CANCELLED",
+    });
+    const audit = await db.auditEvent.findFirstOrThrow({
+      where: { entityId: booking.id, action: "cancel" },
+    });
+    expect(audit).toMatchObject({ actorId: actor.userId });
   });
 
   describe("refusals", () => {

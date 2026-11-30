@@ -8,6 +8,7 @@ import { liveLabelStatuses } from "../workflow/gates";
 import { lockOrder } from "../workflow/lock";
 import type { ZoneFlow } from "../workflow/machine";
 import { notifyOrderChanged } from "../workflow/notify";
+import { userWorksIn } from "./access";
 
 // Moving an order to another zone (SPEC-zones "Moving an order"). Finished work is kept: picks,
 // packages and QA checks. The order lands on the first stage of the new zone's order that it
@@ -81,6 +82,31 @@ export type MoveOrderToZoneInput = {
 
 const closedStatuses: readonly WorkflowStatus[] = ["COMPLETED", "CANCELLED"];
 
+/**
+ * Leaving freight, a booking still waiting for a quote is cancelled, as cancelling the order does,
+ * so it can't linger once the order no longer belongs to the board. A BOOKED one refused the move,
+ * and back in a freight zone, reaching Ready reopens a cancelled booking (SPEC-freight).
+ */
+async function cancelWaitingBooking(tx: DbTx, actor: Actor, orderId: string, now: Date) {
+  const booking = await tx.freightBooking.findUnique({
+    where: { orderId },
+    select: { id: true, status: true },
+  });
+  if (booking?.status !== "NEEDS_QUOTE") return;
+  await tx.freightBooking.update({
+    where: { id: booking.id },
+    data: { status: "CANCELLED", version: { increment: 1 } },
+  });
+  await recordAudit(tx, actor, {
+    entityType: "FreightBooking",
+    entityId: booking.id,
+    action: "cancel",
+    before: { status: booking.status },
+    after: { status: "CANCELLED", reason: "order.moveZone" },
+    at: now,
+  });
+}
+
 export async function moveOrderToZone(
   db: Db,
   actor: Actor,
@@ -135,6 +161,10 @@ export async function moveOrderToZone(
     const status = held ? order.status : (landed as WorkflowStatus);
     const heldFromStatus = held ? landed : null;
     const moved = status !== order.status;
+    // The claim goes with the stage: kept while the order stays where it is, if its holder works in
+    // the new zone (claims never outlive zone access).
+    const keepsClaim =
+      !moved && order.claimedById !== null && (await userWorksIn(tx, order.claimedById, zoneId));
 
     const updated = await tx.order.update({
       where: { id: orderId },
@@ -145,13 +175,16 @@ export async function moveOrderToZone(
         status,
         heldFromStatus,
         version: { increment: 1 },
-        // The claim goes with the stage: kept while the order stays where it is.
-        ...(moved ? { statusChangedAt: now, claimedById: null, claimedAt: null } : {}),
+        ...(moved ? { statusChangedAt: now } : {}),
+        ...(keepsClaim ? {} : { claimedById: null, claimedAt: null }),
         // Freight quotes nothing; a rate job still running for the old zone is discarded.
         ...(toFlow.shippingMode === "FREIGHT" ? { rateGeneration: { increment: 1 } } : {}),
       },
     });
 
+    if (fromFlow.shippingMode === "FREIGHT" && toFlow.shippingMode !== "FREIGHT") {
+      await cancelWaitingBooking(tx, actor, orderId, now);
+    }
     if (toFlow.shippingMode === "FREIGHT") {
       await tx.shippingRate.deleteMany({ where: { package: { orderId } } });
       await tx.package.updateMany({

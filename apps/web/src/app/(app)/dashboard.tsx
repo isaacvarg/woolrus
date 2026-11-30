@@ -50,7 +50,7 @@ export function Dashboard({ canReadReports }: { canReadReports: boolean }) {
   return (
     <div className="space-y-6">
       <ZoneFilter zones={zones} zone={zone} onChange={setChosen} />
-      <SlaAlert zoneId={zone?.id ?? null} />
+      <SlaAlert zone={zone ?? null} />
       <StatTiles zoneId={zone?.id ?? null} />
       <ReportTiles canRead={canReadReports} />
       <ActivityChart />

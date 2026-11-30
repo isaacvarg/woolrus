@@ -253,7 +253,8 @@ function PickLayout({
       client.picking.complete({ orderId: order.id, expectedVersion: order.version, after }),
     onMutate: () => setUnmet(null),
     onSuccess: ({ nextOrderId }, after) => {
-      toast.success(t("order.moved", { number: order.number, status: t("status.PACKING") }));
+      const status = t(packsNext ? "status.PACKING" : "status.QA");
+      toast.success(t("order.moved", { number: order.number, status }));
       if (after === "pack") router.push(inZone(`/pack/${order.id}`));
       else if (nextOrderId) router.push(inZone(`/pick/${nextOrderId}`));
       else {

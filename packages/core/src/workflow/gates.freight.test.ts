@@ -85,11 +85,41 @@ describe("palletsPacked gate", () => {
     ]);
   });
 
+  it("in pick → QA → pack, also fails with a wrong-item lot or an open Critical issue", () => {
+    // Packing is the last stage there: no QA after it would catch either.
+    const items = [
+      {
+        orderItemId: "line-1",
+        quantity: 2,
+        qaVerified: false,
+        lotUnits: 2,
+        wrongItemLots: ["L-9"],
+      },
+    ];
+    const snap = snapshot({ packages: [pallet({ items })], openCriticalIssues: 1 });
+    expect(keys("palletsPacked", { ...snap, stageOrder: "PICK_QA_PACK" })).toEqual([
+      "lotWrongItem",
+      "criticalIssueOpen",
+    ]);
+    // In pick → pack → QA, QA (verifiedNoLabels) checks them after packing.
+    expect(keys("palletsPacked", { ...snap, stageOrder: "PICK_PACK_QA" })).toEqual([]);
+  });
+
   it("adds what the pallets packed hook reported", () => {
     const placards = { messageKey: "errors.workflow.gate.palletNoDimensions" as const, params: {} };
     expect(evaluateGate("palletsPacked", snapshot({ palletHookUnmet: [placards] }))).toEqual([
       placards,
     ]);
+  });
+});
+
+describe("packed gate in a carrier-label zone", () => {
+  it("fails with a pallet, which a move from freight can leave behind", () => {
+    const snap = snapshot({ shippingMode: "CARRIER_LABELS" });
+    expect(evaluateGate("packed", snap)).toEqual([
+      { messageKey: "errors.workflow.gate.packageNotBox", params: { package: 1 } },
+    ]);
+    expect(keys("packed", { ...snap, shippingMode: undefined })).toEqual(["packageNotBox"]);
   });
 });
 

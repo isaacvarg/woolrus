@@ -13,10 +13,6 @@ export const queues = [
 
 export type Queue = (typeof queues)[number];
 
-export function queueBySlug(slug: string): Queue | undefined {
-  return queues.find((queue) => queue.slug === slug);
-}
-
 const byStage = (stage: QueueStage) => queues.find((queue) => queue.stage === stage) as Queue;
 
 /**
