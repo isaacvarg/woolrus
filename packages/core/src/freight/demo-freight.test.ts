@@ -92,6 +92,20 @@ describe("seedDemoFreight", () => {
     expect(customers).not.toContain("Cera Pura");
   });
 
+  it("marks printed placards applied and records the pickup on an Admin, as the app would", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    // Seed the freight orders again now that an Admin exists (its ids are 9,600,000+).
+    await db.order.deleteMany({ where: { wooOrderId: { gte: 9_600_000, lt: 9_700_000 } } });
+    await seedDemoFreight(db, { now });
+    const printed = await db.package.findMany({
+      where: { order: { zoneId }, kind: "PALLET", placardPrintedAt: { not: null } },
+    });
+    expect(printed.length).toBeGreaterThan(0);
+    for (const pallet of printed) expect(pallet.placardAppliedAt).toEqual(pallet.placardPrintedAt);
+    const pickedUp = await db.freightBooking.findFirstOrThrow({ where: { status: "PICKED_UP" } });
+    expect(pickedUp.pickedUpById).toBe(admin.userId);
+  });
+
   it("adds nothing when run again", async () => {
     const count = () =>
       Promise.all([db.order.count(), db.freightBooking.count(), db.user.count(), db.note.count()]);

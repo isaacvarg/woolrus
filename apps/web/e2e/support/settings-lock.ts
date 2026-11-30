@@ -1,4 +1,4 @@
-import { createDb } from "@woolrus/db";
+import { createDb, type Prisma } from "@woolrus/db";
 
 const db = createDb();
 const SETTINGS_LOCK = 4_242_001;
@@ -28,4 +28,26 @@ export function withSettingsLock<T>(fn: () => Promise<T>): Promise<T> {
     },
     { maxWait: 60_000, timeout: HOLD_MS },
   );
+}
+
+/**
+ * Runs `fn` with these settings, restoring each one after, under the settings lock. Keep `fn`
+ * short: a test killed by its timeout inside it skips the restore.
+ */
+export function withSettings<T>(
+  patch: Prisma.SettingsUpdateInput,
+  fn: () => Promise<T>,
+): Promise<T> {
+  return withSettingsLock(async () => {
+    const before = await db.settings.findUniqueOrThrow({ where: { id: 1 } });
+    await db.settings.update({ where: { id: 1 }, data: patch });
+    try {
+      return await fn();
+    } finally {
+      const restore = Object.fromEntries(
+        Object.keys(patch).map((key) => [key, before[key as keyof typeof before]]),
+      );
+      await db.settings.update({ where: { id: 1 }, data: restore });
+    }
+  });
 }

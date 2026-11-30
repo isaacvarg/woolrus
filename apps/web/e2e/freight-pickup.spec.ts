@@ -3,7 +3,7 @@ import { pushToWoo } from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
-import { withSettingsLock } from "./support/settings-lock";
+import { withSettings } from "./support/settings-lock";
 import { fakeStoreFor } from "./support/shipping";
 
 // Picked up (SPEC-freight, #246): an Admin marks a booked freight order picked up on the Freight
@@ -36,17 +36,8 @@ const TEMPLATE = "Your pallets left today. BOL {bol}.";
 const DRAFT = "Your pallets left today. BOL BOL-104233.";
 
 /** Runs `fn` with `Settings.freightNoteMode` set to `mode`, restored after, under the settings lock. */
-function withNoteMode(mode: "ASK" | "AUTO", fn: () => Promise<void>) {
-  return withSettingsLock(async () => {
-    const { freightNoteMode } = await db.settings.findUniqueOrThrow({ where: { id: 1 } });
-    await db.settings.update({ where: { id: 1 }, data: { freightNoteMode: mode } });
-    try {
-      await fn();
-    } finally {
-      await db.settings.update({ where: { id: 1 }, data: { freightNoteMode } });
-    }
-  });
-}
+const withNoteMode = (mode: "ASK" | "AUTO", fn: () => Promise<void>) =>
+  withSettings({ freightNoteMode: mode }, fn);
 
 const customerNotes = (orderId: string) =>
   db.note.findMany({ where: { orderId, visibility: "CUSTOMER" } });

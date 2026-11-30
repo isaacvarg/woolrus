@@ -1,22 +1,17 @@
 import { expect, type Page, test } from "@playwright/test";
-import {
-  FakeStoreAdapter,
-  pushToWoo,
-  realOrders,
-  type StoreAdapter,
-  syncOrders,
-  systemActor,
-} from "@woolrus/core";
-import { createDb, type Prisma } from "@woolrus/db";
+import { pushToWoo, realOrders, syncOrders, systemActor } from "@woolrus/core";
+import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
-import { withSettingsLock } from "./support/settings-lock";
+import { crew, openInQueue, storeWithOrder } from "./support/import";
+import { withSettings, withSettingsLock } from "./support/settings-lock";
 import { fakeStoreFor } from "./support/shipping";
 
 // The freight journey end to end (SPEC-freight success criterion 11, #251). A zone rule places an
 // imported order in a pick → QA → pack freight zone; the crew picks it, QA verifies it and the
 // packer builds two pallets. QA prints the placards and invoice. The Scheduler books it with a BOL.
-// Packing reopens and a third pallet is added, which brings back Re-quote needed; the Scheduler books it
-// again. An Admin marks it picked up, editing the customer note; the woo.push job then completes
+// An Admin reopens packing, which brings back Re-quote needed (a freight zone has no Ready queue to
+// repack from, and reopening is what re-quotes; a pallet change alone is `requote.test.ts`). The
+// packer adds a third pallet and the Scheduler books it again. An Admin marks it picked up, editing the customer note; the woo.push job then completes
 // it in the (fake) store with the BOL and the note, and its cost shows in Real orders spend.
 //
 // The import is store-sync's real `syncOrders` fed by an in-memory store, as in the zones journey,
@@ -26,10 +21,11 @@ import { fakeStoreFor } from "./support/shipping";
 const db = createDb();
 const zoneIds: string[] = [];
 const carrierIds: string[] = [];
-const importedIds: number[] = [];
+// By id: `fakeStoreFor` points the order at another Woo id before the end.
+const orderIds: string[] = [];
 
 test.afterAll(async () => {
-  await db.order.deleteMany({ where: { wooOrderId: { in: importedIds.splice(0) } } });
+  await db.order.deleteMany({ where: { id: { in: orderIds.splice(0) } } });
   await db.zone.updateMany({ where: { id: { in: zoneIds } }, data: { archivedAt: new Date() } });
   await db.freightCarrier.updateMany({
     where: { id: { in: carrierIds } },
@@ -40,64 +36,6 @@ test.afterAll(async () => {
 // The first visit to a page, and the first call of each procedure, compiles it in dev, which can
 // take longer than the default 5 s.
 const slowRender = { timeout: 30_000 };
-
-// Far above the demo seed's ids; random because both projects run at once.
-const randomWooId = () => 1_000_000_000 + Math.floor(Math.random() * 1_000_000_000);
-
-/** A store with one new `processing` order shipped by `method`, for `syncOrders` to import. */
-function storeWithOrder(customer: string, method: string, sku: string) {
-  const wooOrderId = randomWooId();
-  const fake = new FakeStoreAdapter();
-  const name = { first_name: "E2E", last_name: customer };
-  const created = fake.addOrder({
-    billing: { ...name, email: "freight@example.test" },
-    shipping: {
-      ...name,
-      address_1: "500 Industrial Blvd",
-      city: "Austin",
-      state: "TX",
-      postcode: "78744",
-      country: "US",
-    },
-    shipping_lines: [{ method_title: method, total: "0.00" }],
-    // No product: a line whose product isn't in the catalog, so nothing touches real products.
-    lines: [{ id: wooOrderId, product: 0, name: "E2E pail", sku, quantity: 4 }],
-  });
-  const order = { ...created, id: wooOrderId, number: String(wooOrderId) };
-  // The fake numbers orders from 1000, which other imports use: this one gets an id of its own.
-  fake.getOrder = async (id) => (id === wooOrderId ? order : null);
-  return { store: fake as StoreAdapter, wooOrderId };
-}
-
-/** Runs `fn` with these settings, restored after, under the settings lock. Keep `fn` short. */
-function withSettings<T>(patch: Prisma.SettingsUpdateInput, fn: () => Promise<T>): Promise<T> {
-  return withSettingsLock(async () => {
-    const before = await db.settings.findUniqueOrThrow({ where: { id: 1 } });
-    await db.settings.update({ where: { id: 1 }, data: patch });
-    try {
-      return await fn();
-    } finally {
-      const restore = Object.fromEntries(
-        Object.keys(patch).map((key) => [key, before[key as keyof typeof before]]),
-      );
-      await db.settings.update({ where: { id: 1 }, data: restore });
-    }
-  });
-}
-
-/** Signs in a fresh user with `role` who works in `zoneId` only. */
-async function crew(page: Page, role: "PICKER" | "QA" | "PACKER" | "SCHEDULER", zoneId: string) {
-  const user = await signInAs(page, [role]);
-  await db.userZone.deleteMany({ where: { userId: user.id } });
-  await db.userZone.create({ data: { userId: user.id, zoneId } });
-  return user;
-}
-
-async function openInQueue(page: Page, path: string, search: string, number: string) {
-  await page.goto(path);
-  await page.getByRole("searchbox", { name: "Search orders" }).fill(search, slowRender);
-  return page.getByRole("row", { name: new RegExp(number) });
-}
 
 async function addPallet(page: Page, size: [string, string, string], weightLb: string) {
   await page.getByRole("button", { name: "Add pallet" }).click();
@@ -155,12 +93,10 @@ test("a freight order goes from import to picked up, booked twice, and is comple
 
   // Import: this test's own rule (its own shipping method, so it matches nothing else) places it.
   // Not "Freight": the dev seed's rule sends those to its own Freight zone, and it comes first.
-  const { store, wooOrderId } = storeWithOrder(
-    `${tag} pallets`,
-    `${tag} LTL pallet`,
-    `${tag.replace(" ", "-")}-PAIL`,
-  );
-  importedIds.push(wooOrderId);
+  const { store, wooOrderId } = storeWithOrder(`${tag} pallets`, `${tag} LTL pallet`, {
+    sku: `${tag.replace(" ", "-")}-PAIL`,
+    item: "E2E pail",
+  });
   const order = await withSettingsLock(async () => {
     const last = await db.zoneRule.aggregate({ _max: { position: true } });
     const rule = await db.zoneRule.create({
@@ -175,6 +111,7 @@ test("a freight order goes from import to picked up, booked twice, and is comple
       const run = await syncOrders(db, store, { type: "ORDERS_WEBHOOK", orderIds: [wooOrderId] });
       expect(run).toMatchObject({ status: "SUCCEEDED", imported: 1 });
       const imported = await db.order.findUniqueOrThrow({ where: { wooOrderId } });
+      orderIds.push(imported.id);
       expect(imported).toMatchObject({ status: "PENDING", zoneId: zone.id, zoneSource: "RULE" });
       return imported;
     } finally {
@@ -268,8 +205,8 @@ test("a freight order goes from import to picked up, booked twice, and is comple
     noteDraft: "Your pallets are on their way. BOL BOL-251-A.",
   });
 
-  // An Admin sends it back to Packing from the order page (a freight zone has no Ready queue),
-  // and the packer adds a third pallet.
+  // An Admin sends it back to Packing from the order page (a freight zone has no Ready queue to
+  // repack from). Reopening packing is what re-quotes; then the packer adds a third pallet.
   await signInAs(page, ["ADMIN"]);
   await page.goto(`/orders/${order.id}`);
   await page.getByRole("button", { name: "Force status" }).click(slowRender);
@@ -310,13 +247,12 @@ test("a freight order goes from import to picked up, booked twice, and is comple
     ["PALLET", 1],
   ]);
 
-  // Back on the board first as Re-quote needed, with the old booking kept; the Scheduler re-books.
+  // Back on the board as Re-quote needed, with the old booking kept; the Scheduler re-books.
   await crew(page, "SCHEDULER", zone.id);
   await page.goto(`/z/${zone.id}/freight`, slowRender);
-  await expect(rows.first()).toContainText(`#${order.number}`, slowRender);
-  await expect(rows.first()).toContainText("Re-quote needed");
-  await expect(rows.first()).toContainText("BOL-251-A");
-  await expect(rows.first()).toContainText("3 pallets");
+  await expect(boardRow).toContainText("Re-quote needed", slowRender);
+  await expect(boardRow).toContainText("BOL-251-A");
+  await expect(boardRow).toContainText("3 pallets");
   dialog = await openBooking(page, zone.id, order.number);
   await expect(dialog.getByLabel("BOL number")).toHaveValue("BOL-251-A", slowRender);
   await dialog.getByLabel("Cost (USD)").fill("510");

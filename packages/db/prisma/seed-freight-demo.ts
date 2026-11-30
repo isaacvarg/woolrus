@@ -148,6 +148,11 @@ export async function seedDemoFreight(db: Db, { now = new Date() }: { now?: Date
     where: { email: "demo-freight@example.test" },
     select: { id: true },
   });
+  // Whoever marks it picked up is an Admin in the app; any one will do here.
+  const admin = await db.user.findFirst({
+    where: { roles: { has: "ADMIN" }, active: true },
+    select: { id: true },
+  });
   const carrier = await ddsCarrier(db);
   const catalog = await upsertProducts(db);
 
@@ -227,6 +232,9 @@ export async function seedDemoFreight(db: Db, { now = new Date() }: { now?: Date
             heightIn: pallet.size[2],
             weightOz: pallet.lb * 16,
             placardPrintedAt: printedAt,
+            // Printed placards are on the pallets, as `freightRequirePlacards` would insist.
+            placardAppliedAt: printedAt,
+            placardAppliedById: printedAt ? worker : null,
           },
         });
         for (const [line, quantity] of pallet.items) {
@@ -295,6 +303,7 @@ export async function seedDemoFreight(db: Db, { now = new Date() }: { now?: Date
               : pickedUpAt,
           noteId: note?.id ?? null,
           pickedUpAt,
+          pickedUpById: pickedUp ? (admin?.id ?? null) : null,
         },
       });
     });
