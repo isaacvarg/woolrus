@@ -211,6 +211,9 @@ test("combine from suggestions, pick and pack on a tablet, one label, ship, both
 
       // 4. QA (desktop): the rates job's work, then verify both orders' units and buy one label.
       rated = await rateWithDemo(lead.id);
+      // Leave the last screen first: signed out, its refetch would redirect to sign-in and abort
+      // the next goto.
+      await page.goto("about:blank");
       await page.context().clearCookies();
       const qa = await signInAs(page, ["QA"]);
       await page.goto("/queue/qa");
@@ -251,6 +254,9 @@ test("combine from suggestions, pick and pack on a tablet, one label, ship, both
       progress("label bought");
 
       // 5. Ship (desktop): one tick ships the group (the label was never printed: confirm).
+      // Leave the last screen first: signed out, its refetch would redirect to sign-in and abort
+      // the next goto.
+      await page.goto("about:blank");
       await page.context().clearCookies();
       await signInAs(page, ["SHIPPER"]);
       await page.goto("/queue/ready");
