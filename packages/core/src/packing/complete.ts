@@ -1,6 +1,6 @@
 import type { CompletePackInput, CompletePackResult } from "@woolrus/contracts";
 import type { Db, DbTx } from "@woolrus/db";
-import { unitOrderedAt, unitPriority } from "../combine/queries";
+import { unitOrderedAt, unitOrders, unitPriority } from "../combine/queries";
 import { createTextNote } from "../notes/service";
 import { type Actor, assertCan } from "../permissions";
 import { formatWeight } from "../settings/format";
@@ -90,7 +90,8 @@ export async function completePack(
       { orderId, expectedVersion, kind: "completePacking", approval: verified },
       { now },
     );
-    await noteStaleWeights(tx, actor, orderId);
+    // A combined order's packages are the lead's (SPEC-combined-orders "Packing").
+    await noteStaleWeights(tx, actor, (await unitOrders(tx, orderId)).leadId);
 
     if (after === "next") {
       // The next order comes from the zone the packer is working in.

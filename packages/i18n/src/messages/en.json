@@ -1071,6 +1071,8 @@
   "combined": {
     "badge": "Combined",
     "badgeTitle": "Combined with {numbers}",
+    "orderChip": "#{number} ×{count}",
+    "orderChipLabel": "{count} for order #{number}",
     "shipsWith": "Ships with {numbers}.",
     "viewCombined": "View combined order",
     "column": "Combined",

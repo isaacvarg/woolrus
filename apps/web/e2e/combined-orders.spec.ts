@@ -123,3 +123,63 @@ test("the Pending queue shows a combined order as one row with the Combined badg
   await expect(badge).toContainText(/Combined\s*×2/);
   await expect(badge).toHaveAttribute("title", `Combined with #${second.number}`);
 });
+
+test("a Packer packs a combined order: one card per product with order chips, shared boxes", async ({
+  page,
+}) => {
+  const customerName = `E2E combine ${crypto.randomUUID()}`;
+  const street = `${Math.floor(Math.random() * 1_000_000)} Pack Rd`;
+  const lead = await createOrder({
+    customerName,
+    street,
+    status: "PACKING",
+    quantity: 2,
+    ownProduct: true,
+    orderedAt: new Date(Date.now() - 60 * 60_000),
+  });
+  const member = await createOrder({ customerName, street, status: "PACKING", quantity: 1 });
+  // The member ordered the same product as the lead.
+  const { productId } = await db.orderItem.findFirstOrThrow({ where: { orderId: lead.id } });
+  await db.orderItem.updateMany({ where: { orderId: member.id }, data: { productId } });
+  const admin = await db.user.findFirstOrThrow({ select: { id: true } });
+  const group = await db.orderGroup.create({
+    data: { leadOrderId: lead.id, createdById: admin.id },
+  });
+  await db.order.updateMany({
+    where: { id: { in: [lead.id, member.id] } },
+    data: { groupId: group.id, version: { increment: 1 } },
+  });
+
+  await signInAs(page, ["PACKER"]);
+  await page.goto("/queue/packing");
+  await page.getByRole("searchbox", { name: "Search orders" }).fill(customerName);
+  await page
+    .getByRole("row", { name: new RegExp(lead.number) })
+    .getByRole("button", { name: "Start packing" })
+    .click(slowRender);
+  await expect(page).toHaveURL(new RegExp(`/pack/${lead.id}`), slowRender);
+
+  // Both orders' units of the same product on one card, with a chip per order.
+  const item = page.getByTestId("pack-item");
+  await expect(item).toHaveCount(1, slowRender);
+  await expect(item.getByTestId("pack-left")).toHaveText("3 left");
+  const chips = item.getByTestId("order-chip");
+  await expect(chips).toHaveText([`#${lead.number} ×2`, `#${member.number} ×1`]);
+
+  await page.getByRole("button", { name: "Add package" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a box" });
+  await dialog.getByLabel("Length").fill("12");
+  await dialog.getByLabel("Width").fill("9");
+  await dialog.getByLabel("Height").fill("4");
+  await dialog.getByRole("button", { name: "Use this size" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Three taps fill the lead's line, then the member's, into the lead's box.
+  const put = item.getByRole("button", { name: /^Put one .* in the selected package$/ });
+  for (const left of ["2 left", "1 left", "0 left"]) {
+    await put.click();
+    await expect(item.getByTestId("pack-left")).toHaveText(left);
+  }
+  const box = page.getByTestId("pack-package");
+  await expect(box.getByTestId("order-chip")).toHaveText([`#${lead.number}`, `#${member.number}`]);
+});
