@@ -1820,7 +1820,8 @@
       "zoneMismatch": "These orders are in different zones. Move one to the other's zone first.",
       "freightZone": "Orders in a freight zone can't be combined.",
       "labelBought": "Order #{number} has a shipping label. Void it with a repack first.",
-      "tooMany": "A combined order holds at most 10 orders."
+      "tooMany": "A combined order holds at most 10 orders.",
+      "splitFirst": "Order #{number} is in a combined order. Split it from the group before cancelling it."
     }
   },
   "emails": {

@@ -1,12 +1,13 @@
 import type { CompletePackInput, CompletePackResult } from "@woolrus/contracts";
 import type { Db, DbTx } from "@woolrus/db";
+import { unitOrderedAt, unitPriority } from "../combine/queries";
 import { createTextNote } from "../notes/service";
 import { type Actor, assertCan } from "../permissions";
 import { formatWeight } from "../settings/format";
 import { loadSettings } from "../settings/service";
 import { toNumber } from "../units";
-import { claimExpiryMinutes, writeClaim } from "../workflow/claims";
-import { lockOrder } from "../workflow/lock";
+import { claimExpiryMinutes, claimUnit } from "../workflow/claims";
+import { lockUnit } from "../workflow/lock";
 import { completeStage } from "../workflow/service";
 import { assertZoneAccess } from "../zones/access";
 import { verifyPackApproval } from "./approval";
@@ -32,13 +33,16 @@ export async function lockNextPacking(
   await assertZoneAccess(tx, actor, zoneId);
   const cutoff = new Date(now.getTime() - (await claimExpiryMinutes(tx)) * 60_000);
   const [row] = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM orders
-    WHERE status = 'PACKING' AND zone_id = ${zoneId}::uuid
-      AND (claimed_by_id IS NULL OR claimed_by_id = ${actor.userId}::uuid
-        OR claimed_at IS NULL OR claimed_at <= ${cutoff})
-    ORDER BY priority DESC, ordered_at ASC, id ASC
+    SELECT o.id FROM orders o
+    LEFT JOIN order_groups g ON g.id = o.group_id
+    WHERE o.status = 'PACKING' AND o.zone_id = ${zoneId}::uuid
+      AND (o.claimed_by_id IS NULL OR o.claimed_by_id = ${actor.userId}::uuid
+        OR o.claimed_at IS NULL OR o.claimed_at <= ${cutoff})
+      -- A combined order is one unit: its lead stands for it, in its queue place.
+      AND (g.id IS NULL OR g.lead_order_id = o.id)
+    ORDER BY ${unitPriority} DESC, ${unitOrderedAt} ASC, o.id ASC
     LIMIT 1
-    FOR UPDATE SKIP LOCKED`;
+    FOR UPDATE OF o SKIP LOCKED`;
   return row ?? null;
 }
 
@@ -92,7 +96,7 @@ export async function completePack(
       // The next order comes from the zone the packer is working in.
       const next = await lockNextPacking(tx, actor, finished.zoneId, now);
       if (!next) return { nextOrderId: null };
-      await writeClaim(tx, actor, await lockOrder(tx, next.id), {
+      await claimUnit(tx, actor, await lockUnit(tx, next.id), {
         action: "order.claim",
         live: false,
         now,

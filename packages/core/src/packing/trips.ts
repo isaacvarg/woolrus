@@ -1,5 +1,6 @@
 import { PackCheck, type PackCheckStat, type Trip } from "@woolrus/contracts";
 import type { Db, DbTx } from "@woolrus/db";
+import { unitOrders } from "../combine/queries";
 import { type Actor, assertCan } from "../permissions";
 import { lineInclude } from "../picking/lines";
 import { loadCheckSettings, toCheckPackage, unitOf } from "./check-inputs";
@@ -14,10 +15,12 @@ export type PackageTrips = { packageId: string; number: number; trips: Trip[] };
 
 /** Every live package's trips, evaluated now with the current settings, in package order. */
 export async function evaluateOrderTrips(tx: DbTx, orderId: string): Promise<PackageTrips[]> {
+  // A combined order's packages may hold any member's lines (SPEC-combined-orders).
+  const unit = await unitOrders(tx, orderId);
   const [rows, packages, settings] = await Promise.all([
-    tx.orderItem.findMany({ where: { orderId }, include: lineInclude }),
+    tx.orderItem.findMany({ where: { orderId: { in: unit.orderIds } }, include: lineInclude }),
     tx.package.findMany({
-      where: { orderId, discardedAt: null },
+      where: { orderId: unit.leadId, discardedAt: null },
       include: { box: true, items: { select: { orderItemId: true, quantity: true } } },
       orderBy: { number: "asc" },
     }),

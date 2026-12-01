@@ -1820,7 +1820,8 @@
       "zoneMismatch": "Estos pedidos están en zonas distintas. Mueve uno a la zona del otro primero.",
       "freightZone": "Los pedidos de una zona de flete no se pueden combinar.",
       "labelBought": "El pedido #{number} tiene una etiqueta de envío. Anúlala primero con un reempaque.",
-      "tooMany": "Un pedido combinado tiene como máximo 10 pedidos."
+      "tooMany": "Un pedido combinado tiene como máximo 10 pedidos.",
+      "splitFirst": "El pedido #{number} está en un pedido combinado. Sepáralo del grupo antes de cancelarlo."
     }
   },
   "emails": {

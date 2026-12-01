@@ -91,3 +91,35 @@ test("a Picker sees no Combine action", async ({ page }) => {
   await expect(page.getByTestId("order-status")).toBeVisible(slowRender);
   await expect(page.getByRole("button", { name: "Combine with…" })).toHaveCount(0);
 });
+
+test("the Pending queue shows a combined order as one row with the Combined badge", async ({
+  page,
+}) => {
+  const customerName = `E2E combine ${crypto.randomUUID()}`;
+  const street = `${Math.floor(Math.random() * 1_000_000)} Queue Rd`;
+  const first = await createOrder({
+    customerName,
+    street,
+    orderedAt: new Date(Date.now() - 60 * 60_000),
+  });
+  const second = await createOrder({ customerName, street, quantity: 3 });
+  // Combined as combineOrders leaves them: the earlier order leads.
+  const admin = await db.user.findFirstOrThrow({ select: { id: true } });
+  const group = await db.orderGroup.create({
+    data: { leadOrderId: first.id, createdById: admin.id },
+  });
+  await db.order.updateMany({
+    where: { id: { in: [first.id, second.id] } },
+    data: { groupId: group.id, version: { increment: 1 } },
+  });
+
+  await signInAs(page, ["PICKER"]);
+  await page.goto("/queue/pending");
+  await page.getByRole("searchbox", { name: "Search orders" }).fill(customerName);
+  const rows = page.getByRole("row").filter({ hasText: customerName });
+  await expect(rows).toHaveCount(1, slowRender);
+  await expect(rows).toContainText(`#${first.number}`);
+  const badge = rows.getByTestId("combined-badge");
+  await expect(badge).toContainText(/Combined\s*×2/);
+  await expect(badge).toHaveAttribute("title", `Combined with #${second.number}`);
+});
