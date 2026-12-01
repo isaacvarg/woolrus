@@ -52,16 +52,27 @@ describe("OrderView.combined", () => {
     expect((await getOrder(db, admin, { id: alone.order.id })).combined).toBeNull();
   });
 
-  it("offers Combine to an Admin on a Pending order that isn't combined", async () => {
+  it("offers Combine to an Admin at any active stage, and Split on a member (#269)", async () => {
     const { admin, member, alone } = await combined();
     const picker = await createActor(db, ["PICKER"]);
     const picking = await createOrder(db, { status: "PICKING" });
+    const held = await createOrder(db, {
+      status: "ON_HOLD",
+      heldFromStatus: "PENDING",
+      holdReason: "x",
+    });
 
-    expect((await getOrder(db, admin, { id: alone.order.id })).allowedActions).toContain("combine");
-    expect((await getOrder(db, admin, { id: member.order.id })).allowedActions).not.toContain(
+    const aloneActions = (await getOrder(db, admin, { id: alone.order.id })).allowedActions;
+    expect(aloneActions).toContain("combine");
+    expect(aloneActions).not.toContain("split");
+    // On a member, Combine adds orders to its combined order.
+    expect((await getOrder(db, admin, { id: member.order.id })).allowedActions).toEqual(
+      expect.arrayContaining(["combine", "split", "cancel"]),
+    );
+    expect((await getOrder(db, admin, { id: picking.order.id })).allowedActions).toContain(
       "combine",
     );
-    expect((await getOrder(db, admin, { id: picking.order.id })).allowedActions).not.toContain(
+    expect((await getOrder(db, admin, { id: held.order.id })).allowedActions).not.toContain(
       "combine",
     );
     expect((await getOrder(db, picker, { id: alone.order.id })).allowedActions).not.toContain(

@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
+import { SplitDialog } from "@/components/combined/split-dialog";
 import { AllVoidedBanner } from "@/components/exceptions/all-voided-banner";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Button, Radio, RadioGroup, TextField } from "@/components/ui/fields";
@@ -297,6 +298,13 @@ export function OrderActions({ order, userId }: { order: OrderView; userId: stri
           />
         )}
         {can("combine") && <CombineDialog order={order} />}
+        {can("split") && order.combined && (
+          <SplitDialog
+            groupId={order.combined.groupId}
+            member={{ id: order.id, number: order.number }}
+            label={t("order.actions.split")}
+          />
+        )}
       </div>
     </div>
   );

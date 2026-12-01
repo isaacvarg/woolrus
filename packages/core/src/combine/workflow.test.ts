@@ -260,16 +260,33 @@ describe("holds, resumes and overrides on a combined order", () => {
     expect((await row(member.id)).status).toBe("PACKING");
   });
 
-  it("refuses to cancel a member until it is split out", async () => {
+  it("cancels a member by splitting it out first (#269)", async () => {
     const admin = await createActor(db, ["ADMIN"]);
-    const { member } = await pendingPair();
+    const { lead, member } = await pendingPair();
 
-    await expect(
-      cancel(db, admin, { orderId: member.id, expectedVersion: 1, reason: "Customer asked" }),
-    ).rejects.toMatchObject({
-      messageKey: "errors.combine.splitFirst",
-      params: { number: "1240" },
+    const cancelled = await cancel(db, admin, {
+      orderId: member.id,
+      expectedVersion: 1,
+      reason: "Customer asked",
     });
+
+    expect(cancelled).toMatchObject({ status: "CANCELLED", groupId: null });
+    // A pair split in two dissolves; the lead carries on alone.
+    expect(await row(lead.id)).toMatchObject({ status: "PENDING", groupId: null });
+    expect(
+      await db.auditEvent.count({ where: { orderId: member.id, action: "order.split" } }),
+    ).toBe(1);
+  });
+
+  it("refuses to cancel a member for anyone who can't split it", async () => {
+    const { member } = await pendingPair();
+    for (const role of ["SCHEDULER", "SHIPPER"] as const) {
+      const actor = await createActor(db, [role]);
+      await expect(
+        cancel(db, actor, { orderId: member.id, expectedVersion: 1, reason: "Customer asked" }),
+      ).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    }
+    expect(await row(member.id)).toMatchObject({ status: "PENDING", version: 1 });
   });
 });
 

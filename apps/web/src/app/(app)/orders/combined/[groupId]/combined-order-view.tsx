@@ -5,14 +5,23 @@ import type { CombinedOrderMember } from "@woolrus/contracts";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useOrderNumbers } from "@/components/combined/combined-badge";
+import { SplitDialog } from "@/components/combined/split-dialog";
 import { useErrorMessage } from "@/lib/errors";
 import { orpc } from "@/lib/orpc";
+import { CombineDialog } from "../../[id]/combine-dialog";
 
 /**
- * One combined order: its members, lead first, and each member's items. The shared packages,
- * labels, merged history and the hold/split actions come with later tickets (#264, #268, #269).
+ * One combined order: its members, lead first, and each member's items. An Admin adds orders,
+ * splits one out or splits them all (#269); a dissolved group's page is read-only. The shared
+ * packages, labels and merged history come with #268.
  */
-export function CombinedOrderView({ groupId }: { groupId: string }) {
+export function CombinedOrderView({
+  groupId,
+  canCombine,
+}: {
+  groupId: string;
+  canCombine: boolean;
+}) {
   const t = useTranslations();
   const format = useFormatter();
   const list = useOrderNumbers();
@@ -27,7 +36,9 @@ export function CombinedOrderView({ groupId }: { groupId: string }) {
       </p>
     );
   }
-  const { members, dissolvedAt, createdBy, createdAt, leadOrderId } = group.data;
+  const { members, dissolvedAt, createdBy, createdAt, leadOrderId, version } = group.data;
+  // A dissolved group is history: nothing on it can change.
+  const editable = canCombine && dissolvedAt === null;
   return (
     <section className="mx-auto max-w-6xl space-y-6">
       <header className="space-y-2">
@@ -41,6 +52,12 @@ export function CombinedOrderView({ groupId }: { groupId: string }) {
               time: format.relativeTime(createdAt),
             })}
           </p>
+        )}
+        {editable && (
+          <div className="flex flex-wrap gap-2">
+            <CombineDialog group={{ id: groupId, version, size: members.length }} />
+            <SplitDialog groupId={groupId} version={version} />
+          </div>
         )}
       </header>
       {dissolvedAt && (
@@ -60,6 +77,7 @@ export function CombinedOrderView({ groupId }: { groupId: string }) {
                 <th>{t("queue.customer")}</th>
                 <th>{t("orders.status")}</th>
                 <th>{t("combined.items")}</th>
+                {editable && <th className="sr-only">{t("combined.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -82,6 +100,16 @@ export function CombinedOrderView({ groupId }: { groupId: string }) {
                   </td>
                   <td>{t(`status.${member.status}`)}</td>
                   <td className="tabular-nums">{member.itemCount}</td>
+                  {editable && (
+                    <td className="text-end">
+                      <SplitDialog
+                        groupId={groupId}
+                        version={version}
+                        member={{ id: member.id, number: member.number }}
+                        className="btn-outline btn-sm"
+                      />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

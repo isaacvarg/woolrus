@@ -3,19 +3,24 @@ import {
   type CombinedOrderView,
   type CombineOrdersInput,
 } from "@woolrus/contracts";
-import type { Db, DbTx } from "@woolrus/db";
+import type { Db, DbTx, WorkflowStatus } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { AppError, forbidden, notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
+import { orderFlow } from "../workflow/flow";
 import { liveLabelStatuses } from "../workflow/gates";
 import { lockOrders } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { getCombinedOrder } from "./queries";
+import { earliestStage, resetBoxChecks, resetLineQa, stageOrder } from "./stages";
 
 // Combining orders (SPEC-combined-orders "Combining"). An Admin's choice, never automatic: the
 // orders must go to the same address (address key), in one non-freight zone, with no live label.
-// Pending orders form a new group (#262) or join a live one (#263, the suggestions' "Add to #lead");
-// combining orders further along comes with #269.
+// Orders form a new group (#262) or join a live one (#263, the suggestions' "Add to #lead"), at any
+// stage before a label: the group then goes back to its members' earliest stage (#269).
+
+/** Statuses an order can be combined in: active and not held. */
+const combinable: readonly WorkflowStatus[] = ["PENDING", "PICKING", "PACKING", "QA", "READY"];
 
 const invalid = () =>
   new AppError("BAD_REQUEST", "errors.validation", { orders: "errors.field.invalid" });
@@ -78,7 +83,7 @@ export async function combineOrders(
     if (group && members.some((m) => m.groupId !== group.id)) throw stale();
 
     const blocked = all.find(
-      (m) => m.status !== "PENDING" || (joining.includes(m.id) && m.groupId !== null),
+      (m) => !combinable.includes(m.status) || (joining.includes(m.id) && m.groupId !== null),
     );
     if (blocked) {
       throw new AppError("CONFLICT", "errors.combine.notCombinable", undefined, {
@@ -124,14 +129,45 @@ export async function combineOrders(
       sorted.filter((m) => m.id !== leadId && !members.includes(m)).map((m) => m.id),
     );
 
+    // Every member goes to the earliest stage of any (step 3). Picks and packed units stay; the
+    // shared boxes' QA, box confirmation and rates don't, since the boxes now serve more orders.
+    const flow = await orderFlow(tx, leadId);
+    const stage = earliestStage(
+      flow,
+      all.map((m) => m.status),
+    );
+    await resetBoxChecks(tx, leadId);
+    const beforeQa = stageOrder(flow).indexOf(stage) < stageOrder(flow).indexOf("QA");
+
     const joined = sorted.filter((m) => joining.includes(m.id));
     for (const member of sorted) {
       const isNew = joining.includes(member.id);
+      const moves = member.status !== stage;
       const updated = await tx.order.update({
         where: { id: member.id },
         // Claims go: the group is worked as one unit from here (SPEC-combined-orders step 3).
-        data: { groupId: saved.id, claimedById: null, claimedAt: null, version: { increment: 1 } },
+        data: {
+          groupId: saved.id,
+          claimedById: null,
+          claimedAt: null,
+          version: { increment: 1 },
+          ...(moves ? { status: stage, statusChangedAt: now } : {}),
+        },
       });
+      if (moves) {
+        if (beforeQa) await resetLineQa(tx, member.id);
+        await tx.orderStageEvent.create({
+          data: {
+            orderId: member.id,
+            fromStatus: member.status,
+            toStatus: stage,
+            actorId: actor.userId,
+            stationId: actor.stationId,
+            reason: reasonText,
+            at: now,
+          },
+        });
+      }
       // A member names the orders that joined it; a joining order, every other one.
       const others = isNew ? sorted.filter((m) => m.id !== member.id) : joined;
       await recordAudit(tx, actor, {
@@ -139,9 +175,10 @@ export async function combineOrders(
         entityId: member.id,
         orderId: member.id,
         action: "order.combine",
-        before: { groupId: member.groupId, version: member.version },
+        before: { groupId: member.groupId, status: member.status, version: member.version },
         after: {
           groupId: saved.id,
+          status: updated.status,
           leadOrderId: leadId,
           combinedWith: others.map((m) => m.number),
           reason: reasonText,
@@ -174,7 +211,11 @@ function missing(): never {
  * The lead owns every package of the group: a member's packages move to it, numbered after the
  * lead's own (discarded ones included, since numbers aren't reused). Their rates no longer hold.
  */
-async function movePackagesToLead(tx: DbTx, leadId: string, memberIds: string[]): Promise<void> {
+export async function movePackagesToLead(
+  tx: DbTx,
+  leadId: string,
+  memberIds: string[],
+): Promise<void> {
   const moving = await tx.package.findMany({
     where: { orderId: { in: memberIds } },
     orderBy: [{ order: { orderedAt: "asc" } }, { number: "asc" }],

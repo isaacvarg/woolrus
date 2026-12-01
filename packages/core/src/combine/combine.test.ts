@@ -186,14 +186,14 @@ describe("combineOrders", () => {
       expect(moved).toMatchObject({ orderId: lead.id, number: 1 });
     });
 
-    it("refuses a stale group, another address, a non-Pending order and an 11th member", async () => {
+    it("refuses a stale group, another address, a held order and an 11th member", async () => {
       const { actor, view } = await grouped();
       const elsewhere = await pending({ shippingAddress: { ...address, address1: "9 Elm St" } });
       await expect(combine(actor, [elsewhere], { group: view })).rejects.toMatchObject({
         messageKey: "errors.combine.addressMismatch",
       });
-      const picking = await pending({ status: "PICKING" });
-      await expect(combine(actor, [picking], { group: view })).rejects.toMatchObject({
+      const held = await pending({ status: "ON_HOLD", heldFromStatus: "PENDING", holdReason: "x" });
+      await expect(combine(actor, [held], { group: view })).rejects.toMatchObject({
         messageKey: "errors.combine.notCombinable",
       });
       const fresh = await pending();
@@ -206,6 +206,124 @@ describe("combineOrders", () => {
         messageKey: "errors.combine.tooMany",
       });
       expect(await row(fresh.id)).toMatchObject({ groupId: null });
+    });
+  });
+
+  describe("past Pending (#269)", () => {
+    it("sends every member to the earliest stage, keeping picks and packed units", async () => {
+      const actor = await admin();
+      const picker = await createActor(db, ["PACKER"]);
+      const { order: packing, packages } = await createOrder(db, {
+        status: "PACKING",
+        number: "1234",
+        orderedAt: minutesAgo(60),
+        shippingAddress: address,
+        claimedById: picker.userId,
+        claimedAt: new Date(),
+        lines: [{ quantity: 2, pickStatus: "PICKED" }],
+        packages: [
+          { items: [{ line: 0, quantity: 2, verified: true }], rates: [{ selected: true }] },
+        ],
+      });
+      const box = packages[0];
+      if (!box) throw new Error("fixture");
+      await db.package.update({
+        where: { id: box.id },
+        data: { boxConfirmedAt: new Date(), boxConfirmedById: actor.userId, ratesStatus: "READY" },
+      });
+      const fresh = await pending({ number: "1240", orderedAt: minutesAgo(10) });
+
+      const view = await combine(actor, [packing, fresh]);
+
+      expect(view.leadOrderId).toBe(packing.id);
+      for (const id of [packing.id, fresh.id]) {
+        expect(await row(id)).toMatchObject({ status: "PENDING", claimedById: null });
+      }
+      // Picks and packed units stay; the box's QA, confirmation and rates don't.
+      expect(await db.orderItem.findFirstOrThrow({ where: { orderId: packing.id } })).toMatchObject(
+        {
+          pickedQuantity: 2,
+        },
+      );
+      expect(await db.packageItem.findFirstOrThrow({ where: { packageId: box.id } })).toMatchObject(
+        {
+          quantity: 2,
+          qaVerifiedQuantity: 0,
+          qaVerifiedAt: null,
+        },
+      );
+      expect(await db.package.findUniqueOrThrow({ where: { id: box.id } })).toMatchObject({
+        boxConfirmedAt: null,
+        ratesStatus: "STALE",
+      });
+      // Only the order that moved gets a stage event.
+      const events = await db.orderStageEvent.findMany();
+      expect(events.map((e) => [e.orderId, e.fromStatus, e.toStatus, e.reason])).toEqual([
+        [packing.id, "PACKING", "PENDING", reason],
+      ]);
+      const audit = await db.auditEvent.findFirstOrThrow({
+        where: { orderId: packing.id, action: "order.combine" },
+      });
+      expect(audit.before).toMatchObject({ status: "PACKING" });
+      expect(audit.after).toMatchObject({ status: "PENDING" });
+    });
+
+    it("moves a member's packages to the lead, renumbered, in the zone's stage order", async () => {
+      const actor = await admin();
+      const { order: lead } = await createOrder(db, {
+        status: "READY",
+        orderedAt: minutesAgo(60),
+        shippingAddress: address,
+        lines: [{ pickStatus: "PICKED" }],
+        packages: [{ items: [{ line: 0, quantity: 1 }] }],
+      });
+      const { order: qa, packages } = await createOrder(db, {
+        status: "QA",
+        orderedAt: minutesAgo(30),
+        shippingAddress: address,
+        lines: [{ pickStatus: "PICKED" }],
+        packages: [{ items: [{ line: 0, quantity: 1 }] }],
+      });
+
+      await combine(actor, [lead, qa]);
+
+      for (const id of [lead.id, qa.id]) expect((await row(id)).status).toBe("QA");
+      expect(await db.package.findUniqueOrThrow({ where: { id: packages[0]?.id } })).toMatchObject({
+        orderId: lead.id,
+        number: 2,
+      });
+    });
+
+    it("adds a Pending order to a group in Packing: the group goes back to Pending", async () => {
+      const actor = await admin();
+      const a = await pending({ status: "PACKING", orderedAt: minutesAgo(60) });
+      const b = await pending({ status: "PACKING", orderedAt: minutesAgo(50) });
+      const view = await combine(actor, [a, b]);
+      expect((await row(a.id)).status).toBe("PACKING");
+      const c = await pending();
+
+      await combine(actor, [c], { group: view });
+      for (const o of [a, b, c]) expect((await row(o.id)).status).toBe("PENDING");
+    });
+
+    it("refuses an order whose label is still live, and allows it once voided", async () => {
+      const actor = await admin();
+      const a = await pending();
+      const { order: b, packages } = await createOrder(db, {
+        status: "READY",
+        shippingAddress: address,
+        lines: [{ quantity: 1, pickStatus: "PICKED" }],
+        packages: [{ items: [{ line: 0, quantity: 1 }], label: "ACTIVE" }],
+      });
+      await expect(combine(actor, [a, b])).rejects.toMatchObject({
+        messageKey: "errors.combine.labelBought",
+      });
+      await db.shippingLabel.updateMany({
+        where: { packageId: packages[0]?.id },
+        data: { status: "VOIDED" },
+      });
+      await combine(actor, [a, b]);
+      expect(await row(b.id)).toMatchObject({ status: "PENDING" });
     });
   });
 
@@ -273,8 +391,6 @@ describe("combineOrders", () => {
       ["on hold", { status: "ON_HOLD", heldFromStatus: "PENDING", holdReason: "x" }],
       ["completed", { status: "COMPLETED" }],
       ["cancelled", { status: "CANCELLED" }],
-      // Combining past Pending comes with #269 (SPEC-combined-orders "Combining", step 3).
-      ["picking", { status: "PICKING" }],
     ] as const)("an order that is %s", async (_, spec) => {
       const a = await pending();
       const b = await pending(spec);

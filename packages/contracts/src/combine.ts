@@ -28,6 +28,23 @@ export const CombineOrdersInput = z
   });
 export type CombineOrdersInput = z.infer<typeof CombineOrdersInput>;
 
+/** Split one order out of a combined order; `expectedVersion` is the group's. */
+export const SplitOrderInput = z.object({
+  groupId: Id,
+  orderId: Id,
+  expectedVersion: ExpectedVersion,
+  reason: Reason,
+});
+export type SplitOrderInput = z.infer<typeof SplitOrderInput>;
+
+/** Split every order out: the combined order dissolves. */
+export const SplitGroupInput = z.object({
+  groupId: Id,
+  expectedVersion: ExpectedVersion,
+  reason: Reason,
+});
+export type SplitGroupInput = z.infer<typeof SplitGroupInput>;
+
 /** A line of a member, as the combined order page lists it. */
 export const CombinedOrderLine = z.object({
   id: Id,
@@ -124,9 +141,27 @@ export const combine = {
       path: "/orders/combine",
       tags,
       summary:
-        "Combine 2–10 Pending orders to the same address into one combined order, or add Pending orders to one (admin)",
+        "Combine 2–10 orders to the same address into one combined order, or add orders to one, before a label is bought (admin)",
     })
     .input(CombineOrdersInput)
+    .output(CombinedOrderView),
+  split: base
+    .route({
+      method: "POST",
+      path: "/orders/combined/{groupId}/split",
+      tags,
+      summary: "Split one order out of a combined order, before a label is bought (admin)",
+    })
+    .input(SplitOrderInput)
+    .output(CombinedOrderView),
+  splitAll: base
+    .route({
+      method: "POST",
+      path: "/orders/combined/{groupId}/split-all",
+      tags,
+      summary: "Split every order out of a combined order, dissolving it (admin)",
+    })
+    .input(SplitGroupInput)
     .output(CombinedOrderView),
   suggestions: base
     .route({
