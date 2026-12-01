@@ -16,7 +16,7 @@ import { hasZoneAccess } from "../zones/access";
 import { claimExpiryMinutes, holdsClaim, isClaimLive } from "./claims";
 import { isFreight, orderFlow } from "./flow";
 import { evaluateGate, type GateSnapshot, loadGateSnapshot } from "./gates";
-import { lockOrder } from "./lock";
+import { lockUnit } from "./lock";
 import {
   ruleFor,
   type StageCompletion,
@@ -38,6 +38,11 @@ export type TransitionInput = {
   reason?: string;
   /** Lets blocking packing check trips through the packed gate (SPEC-packing A1); verified first. */
   approval?: VerifiedApproval;
+  /**
+   * A combined order's screen checks the group's version instead of the order's
+   * (SPEC-combined-orders). Without it, the order's own version is checked, as for any order.
+   */
+  expectedGroupVersion?: number;
 };
 
 export type TransitionOptions = {
@@ -54,7 +59,7 @@ const activeStatuses: readonly WorkflowStatus[] = ["PENDING", "PICKING", "PACKIN
 export async function transition(
   tx: DbTx,
   actor: Actor,
-  { orderId, expectedVersion, to, kind, reason, approval }: TransitionInput,
+  { orderId, expectedVersion, expectedGroupVersion, to, kind, reason, approval }: TransitionInput,
   { now = new Date(), ignoreClaimExpiry = false }: TransitionOptions = {},
 ): Promise<Order> {
   const reasonText = reason?.trim() || null;
@@ -69,8 +74,20 @@ export async function transition(
   // Settings before the order lock, as in claims.ts: the same lock order everywhere, or a claim and
   // a transition racing on one order can deadlock.
   const expiryMinutes = await claimExpiryMinutes(tx);
-  const order = await lockOrder(tx, orderId);
-  if (order.version !== expectedVersion) throw new AppError("CONFLICT", "errors.workflow.stale");
+  // An order in a combined order moves with its group (SPEC-combined-orders "Group-aware workflow"):
+  // every member is locked, and the checks below run once, on the order asked for.
+  const { order, members, group } = await lockUnit(tx, orderId);
+  const stale =
+    expectedGroupVersion !== undefined
+      ? group === null || group.version !== expectedGroupVersion
+      : order.version !== expectedVersion;
+  if (stale) throw new AppError("CONFLICT", "errors.workflow.stale");
+  // Cancelling one member splits it out first; that comes with splitting (#269).
+  if (group && kind === "cancel") {
+    throw new AppError("CONFLICT", "errors.combine.splitFirst", undefined, {
+      params: { number: await orderNumber(tx, orderId) },
+    });
+  }
 
   const flow = await orderFlow(tx, orderId);
   const move = transitionFor(order.status, to, kind, flow);
@@ -111,76 +128,105 @@ export async function transition(
   }
 
   const claims = move.claim === "claims";
-  const updated = await tx.order.update({
-    where: { id: orderId },
-    data: {
-      status: to,
-      statusChangedAt: now,
-      version: { increment: 1 },
-      claimedById: claims ? actor.userId : null,
-      claimedAt: claims ? now : null,
-      holdReason: to === "ON_HOLD" ? reasonText : null,
-      heldFromStatus:
-        to === "ON_HOLD" && activeStatuses.includes(order.status) ? order.status : null,
-      completedAt: to === "COMPLETED" ? now : null,
-    },
-  });
+  // The lead owns the unit's packages: trips, box confirmations and rates are on its packages.
+  const leadId = group?.leadOrderId ?? orderId;
+  const fromPacking =
+    order.status === "PACKING" ||
+    (order.status === "ON_HOLD" && order.heldFromStatus === "PACKING");
 
-  await tx.orderStageEvent.create({
-    data: {
-      orderId,
-      fromStatus: order.status,
-      toStatus: to,
-      actorId: actor.userId,
-      stationId: actor.stationId,
-      reason: reasonText,
+  let result: Order | undefined;
+  for (const member of members) {
+    const updated = await tx.order.update({
+      where: { id: member.id },
+      data: {
+        status: to,
+        statusChangedAt: now,
+        version: { increment: 1 },
+        claimedById: claims ? actor.userId : null,
+        claimedAt: claims ? now : null,
+        holdReason: to === "ON_HOLD" ? reasonText : null,
+        heldFromStatus:
+          to === "ON_HOLD" && activeStatuses.includes(member.status) ? member.status : null,
+        completedAt: to === "COMPLETED" ? now : null,
+      },
+    });
+    if (member.id === orderId) result = updated;
+
+    await tx.orderStageEvent.create({
+      data: {
+        orderId: member.id,
+        fromStatus: member.status,
+        toStatus: to,
+        actorId: actor.userId,
+        stationId: actor.stationId,
+        reason: reasonText,
+        at: now,
+      },
+    });
+    await recordAudit(tx, actor, {
+      entityType: "Order",
+      entityId: member.id,
+      orderId: member.id,
+      action: `order.${kind}`,
+      before: { status: member.status, version: member.version },
+      after: {
+        status: to,
+        version: updated.version,
+        ...(reasonText ? { reason: reasonText } : {}),
+        ...(group ? { groupId: group.id } : {}),
+      },
       at: now,
-    },
-  });
-  await recordAudit(tx, actor, {
-    entityType: "Order",
-    entityId: orderId,
-    orderId,
-    action: `order.${kind}`,
-    before: { status: order.status, version: order.version },
-    after: { status: to, version: updated.version, ...(reasonText ? { reason: reasonText } : {}) },
-    at: now,
-  });
+    });
+    // Back to picking, the lines' QA (pick → QA → pack) no longer stands: picks may change.
+    if (to === "PENDING" || to === "PICKING") {
+      await tx.orderItem.updateMany({
+        where: { orderId: member.id, qaVerifiedQuantity: { gt: 0 } },
+        data: { qaVerifiedQuantity: 0, qaVerifiedAt: null, qaVerifiedById: null },
+      });
+    }
+  }
+  if (!result) throw new AppError("CONFLICT", "errors.workflow.stale");
+  if (group) {
+    await tx.orderGroup.update({ where: { id: group.id }, data: { version: { increment: 1 } } });
+  }
+
   // SPEC-packing A1: leaving Packing for QA saves the trips as they stand (completePacking and an
   // Admin's forceStatus alike, including from a hold placed in Packing: decision 16, skipping the
   // gate hides nothing); any way back into Packing deletes them, as QA verification is reset.
   // An approval is recorded only for the trips it let through; its id goes on their rows.
-  const fromPacking =
-    order.status === "PACKING" ||
-    (order.status === "ON_HOLD" && order.heldFromStatus === "PACKING");
   // The stage after Packing: QA, or Ready when QA came first (SPEC-zones).
   if (fromPacking && to === stageTarget(flow, "completePacking")) {
-    const approvalId = await recordPackApproval(tx, actor, { orderId, approval, snapshot, now });
+    const approvalId = await recordPackApproval(tx, actor, {
+      orderId: leadId,
+      approval,
+      snapshot,
+      now,
+    });
     // The gate's own evaluation when it ran (it reads trips only in Packing), so the saved rows
     // are exactly what it passed.
     const evaluated =
       snapshot && order.status === "PACKING"
         ? snapshot.packages.map((p) => ({ packageId: p.id, number: p.number, trips: p.trips }))
         : undefined;
-    await saveTrips(tx, orderId, { now, approvalId, evaluated });
-  } else if (to === "PACKING") await clearTrips(tx, orderId);
-  // Back to picking, the lines' QA (pick → QA → pack) no longer stands: picks may change.
-  if (to === "PENDING" || to === "PICKING") {
-    await tx.orderItem.updateMany({
-      where: { orderId, qaVerifiedQuantity: { gt: 0 } },
-      data: { qaVerifiedQuantity: 0, qaVerifiedAt: null, qaVerifiedById: null },
-    });
-  }
+    await saveTrips(tx, leadId, { now, approvalId, evaluated });
+  } else if (to === "PACKING") await clearTrips(tx, leadId);
   // A freight order gets its booking on reaching Ready, and loses it with a cancel (SPEC-freight).
-  if (isFreight(flow)) await followFreightOrder(tx, actor, updated, to, kind);
-  await notifyOrderChanged(tx, { id: orderId, status: to });
+  // Freight zones can't hold combined orders, so this is always the order alone.
+  if (isFreight(flow)) await followFreightOrder(tx, actor, result, to, kind);
+  for (const member of members) await notifyOrderChanged(tx, { id: member.id, status: to });
 
   // FR-PACK-07: rates for every package, on this transaction so a rolled-back move asks for none.
   // Freight zones quote nothing: their orders are booked outside Woolrus (SPEC-zones).
   if (kind === "completePacking" && !isFreight(flow)) {
-    return { ...updated, rateGeneration: await requestRateFetch(tx, orderId) };
+    const rateGeneration = await requestRateFetch(tx, leadId);
+    return { ...result, rateGeneration };
   }
-  return updated;
+  return result;
+}
+
+async function orderNumber(tx: DbTx, orderId: string): Promise<string> {
+  const row = await tx.order.findUnique({ where: { id: orderId }, select: { number: true } });
+  return row?.number ?? "";
 }
 
 export type StageInput = { orderId: string; expectedVersion: number };

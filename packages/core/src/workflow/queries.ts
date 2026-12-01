@@ -14,7 +14,7 @@ import {
 } from "@woolrus/contracts";
 import { type DbTx, Prisma, type WorkflowStatus } from "@woolrus/db";
 import { z } from "zod";
-import { combinedRefs } from "../combine/queries";
+import { combinedRefs, unitOrderedAt, unitPriority } from "../combine/queries";
 import { AppError, notFound } from "../errors";
 import { issueInclude, toIssueView } from "../exceptions/issues";
 import { toVoidView, voidInclude } from "../exceptions/voids";
@@ -104,20 +104,41 @@ function lateFilter(lateBefore: Date | null): Prisma.Sql {
 /** LIKE treats `%`, `_` and `\` as syntax; search text is literal. */
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-function searchFilter(search: string | undefined): Prisma.Sql {
+function searchFilter(
+  search: string | undefined,
+  { members = false }: { members?: boolean } = {},
+): Prisma.Sql {
   const text = search?.trim().replace(/^#/, "").trim();
   if (!text) return Prisma.empty;
   const literal = escapeLike(text);
-  return Prisma.sql`AND (o.number ILIKE ${`${literal}%`} OR o.customer_name ILIKE ${`%${literal}%`})`;
+  const number = `${literal}%`;
+  const name = `%${literal}%`;
+  // A queue row stands for its whole combined order: any member's number or name finds it.
+  const member = members
+    ? Prisma.sql`OR (o.group_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM orders sm WHERE sm.group_id = o.group_id
+          AND (sm.number ILIKE ${number} OR sm.customer_name ILIKE ${name})))`
+    : Prisma.empty;
+  return Prisma.sql`AND (o.number ILIKE ${number} OR o.customer_name ILIKE ${name} ${member})`;
 }
 
+/** Past the cursor in queue order, by the unit's sort keys (`unitPriority`, `unitOrderedAt`). */
 function afterCursor(cursor: Cursor | null): Prisma.Sql {
   if (!cursor) return Prisma.empty;
   const { priority, orderedAt, id } = cursor;
-  return Prisma.sql`AND (o.priority < ${priority}
-    OR (o.priority = ${priority} AND (o.ordered_at > ${orderedAt}
-      OR (o.ordered_at = ${orderedAt} AND o.id > ${id}::uuid))))`;
+  return Prisma.sql`AND (${unitPriority} < ${priority}
+    OR (${unitPriority} = ${priority} AND (${unitOrderedAt} > ${orderedAt}
+      OR (${unitOrderedAt} = ${orderedAt} AND o.id > ${id}::uuid))))`;
 }
+
+/**
+ * This queue's orders, each with the unit it is worked in: its combined order's lead, or itself.
+ * The per-order counts below add up per unit, so a combined order's row counts every member.
+ */
+const stageUnits = (stage: QueueStage, zoneId: string) => Prisma.sql`(
+  SELECT so.id, COALESCE(sg.lead_order_id, so.id) AS unit_id
+  FROM orders so LEFT JOIN order_groups sg ON sg.id = so.group_id
+  WHERE so.status = ${stage}::workflow_status AND so.zone_id = ${zoneId}::uuid)`;
 
 type QueueSqlRow = {
   id: string;
@@ -175,8 +196,8 @@ export async function listQueue(
   const lateBefore = stage === "ON_HOLD" ? null : slaCutoff(stageSlas(settings)[stage], now);
 
   const rows = await db.$queryRaw<QueueSqlRow[]>`
-    SELECT o.id, o.number, o.customer_name AS "customerName", o.pii_redacted_at IS NOT NULL AS "piiRedacted", o.priority,
-      o.ordered_at AS "orderedAt", o.status_changed_at AS "stageEnteredAt",
+    SELECT o.id, o.number, o.customer_name AS "customerName", o.pii_redacted_at IS NOT NULL AS "piiRedacted",
+      ${unitPriority}::int AS priority, ${unitOrderedAt} AS "orderedAt", o.status_changed_at AS "stageEnteredAt",
       o.claimed_by_id AS "claimedById", o.claimed_at AS "claimedAt", u.name AS "claimerName", u.email AS "claimerEmail",
       o.external_change_detected_at IS NOT NULL AS "externalChange",
       o.hold_reason AS "holdReason", o.held_from_status::text AS "heldFromStatus", o.version,
@@ -186,7 +207,8 @@ export async function listQueue(
           WHERE v.order_item_id = i.id AND v.undone_at IS NULL
         ), 0), 0))
         FROM order_items i LEFT JOIN products p ON p.id = i.product_id
-        WHERE i.order_id = o.id AND COALESCE(p.physical, true)
+        WHERE COALESCE(p.physical, true) AND (i.order_id = o.id
+          OR (o.group_id IS NOT NULL AND i.order_id IN (SELECT m.id FROM orders m WHERE m.group_id = o.group_id)))
       ), 0)::int AS "itemCount",
       COALESCE(qi.open_count, 0)::int AS "openIssueCount",
       qi.top_severity AS "topOpenSeverity",
@@ -202,22 +224,21 @@ export async function listQueue(
     FROM orders o
     LEFT JOIN users u ON u.id = o.claimed_by_id AND o.claimed_at > ${claimCutoff}
     -- One grouped subquery each, over this stage's orders only.
+    LEFT JOIN order_groups g ON g.id = o.group_id
     LEFT JOIN (
-      SELECT q.order_id, COUNT(*) AS open_count,
+      SELECT su.unit_id, COUNT(*) AS open_count,
         (ARRAY['CRITICAL', 'MAJOR', 'MINOR'])[MIN(CASE q.severity::text
           WHEN 'CRITICAL' THEN 1 WHEN 'MAJOR' THEN 2 ELSE 3 END)] AS top_severity
-      FROM quality_issues q
+      FROM quality_issues q JOIN ${stageUnits(stage, zoneId)} su ON su.id = q.order_id
       WHERE q.status = 'OPEN'
-        AND q.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
-      GROUP BY q.order_id
-    ) qi ON qi.order_id = o.id
+      GROUP BY su.unit_id
+    ) qi ON qi.unit_id = o.id
     LEFT JOIN (
-      SELECT v.order_id, COUNT(*) AS unresolved_count
-      FROM item_voids v
+      SELECT su.unit_id, COUNT(*) AS unresolved_count
+      FROM item_voids v JOIN ${stageUnits(stage, zoneId)} su ON su.id = v.order_id
       WHERE v.undone_at IS NULL AND v.resolved_at IS NULL
-        AND v.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
-      GROUP BY v.order_id
-    ) uv ON uv.order_id = o.id
+      GROUP BY su.unit_id
+    ) uv ON uv.unit_id = o.id
     -- Unacknowledged packing check trips: the QA queue's badge only (SPEC-packing A1).
     LEFT JOIN (
       SELECT p.order_id, COUNT(*) AS open_trips
@@ -261,18 +282,18 @@ export async function listQueue(
       GROUP BY p.order_id
     ) pl ON pl.order_id = o.id
     WHERE o.status = ${stage}::workflow_status AND o.zone_id = ${zoneId}::uuid
-      ${searchFilter(search)}
+      -- One row per combined order: its lead's (SPEC-combined-orders "Queues and lists").
+      AND (g.id IS NULL OR g.lead_order_id = o.id)
+      ${searchFilter(search, { members: true })}
       ${late ? lateFilter(lateBefore) : Prisma.empty}
       ${afterCursor(after)}
-    ORDER BY o.priority DESC, o.ordered_at ASC, o.id ASC
+    ORDER BY ${unitPriority} DESC, ${unitOrderedAt} ASC, o.id ASC
     LIMIT ${pageSize + 1}`;
 
   const page = rows.slice(0, pageSize);
   const last = page.at(-1);
-  const notes = await noteCounts(
-    db,
-    page.map((r) => r.id),
-  );
+  const ids = page.map((r) => r.id);
+  const [notes, groups] = await Promise.all([noteCounts(db, ids), combinedRefs(db, ids)]);
   return {
     rows: page.map((r) => ({
       id: r.id,
@@ -305,6 +326,7 @@ export async function listQueue(
       packageCount: r.packageCount,
       shippingSummary: r.shippingSummary,
       printState: printStateOf(r),
+      combined: groups.get(r.id) ?? null,
     })),
     nextCursor: rows.length > pageSize && last ? encodeCursor(last) : null,
   };
@@ -335,7 +357,10 @@ export async function queueCounts(
     SELECT o.status::text AS status, COUNT(*)::int AS total,
       COUNT(*) FILTER (WHERE ${late})::int AS late
     FROM orders o
+    LEFT JOIN order_groups g ON g.id = o.group_id
     WHERE o.status = ANY(${QueueStage.options}::workflow_status[]) AND o.zone_id = ${zoneId}::uuid
+      -- A combined order counts once, as its lead, as listQueue shows it.
+      AND (g.id IS NULL OR g.lead_order_id = o.id)
     GROUP BY o.status`;
 
   const zeros = <S extends string>(stages: readonly S[]) =>

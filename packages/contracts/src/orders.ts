@@ -139,6 +139,15 @@ export const QualityIssueSeverity = z.enum(["MINOR", "MAJOR", "CRITICAL"]);
 export type QualityIssueSeverity = z.infer<typeof QualityIssueSeverity>;
 
 /** One queue row. Sorted by priority, then oldest order first. */
+/**
+ * The combined order an order is in (SPEC-combined-orders), or null. `numbers` are every member's,
+ * the lead's first, then by order date.
+ */
+export const OrderCombined = z
+  .object({ groupId: Id, leadOrderId: Id, numbers: z.array(z.string()) })
+  .nullable();
+export type OrderCombined = z.infer<typeof OrderCombined>;
+
 export const QueueRow = z.object({
   id: Id,
   number: z.string(),
@@ -172,6 +181,11 @@ export const QueueRow = z.object({
   packageCount: z.number().int(),
   shippingSummary: z.string().nullable(),
   printState: PrintState,
+  /**
+   * The row stands for a combined order (its lead's row): the counts, priority and dates are the
+   * group's (SPEC-combined-orders "Queues and lists").
+   */
+  combined: OrderCombined,
 });
 export type QueueRow = z.infer<typeof QueueRow>;
 
@@ -254,15 +268,6 @@ export const OrderAction = z.enum([
   "combine",
 ]);
 export type OrderAction = z.infer<typeof OrderAction>;
-
-/**
- * The combined order an order is in (SPEC-combined-orders), or null. `numbers` are every member's,
- * the lead's first, then by order date.
- */
-export const OrderCombined = z
-  .object({ groupId: Id, leadOrderId: Id, numbers: z.array(z.string()) })
-  .nullable();
-export type OrderCombined = z.infer<typeof OrderCombined>;
 
 /** A WooCommerce address as stored on the order. Every field may be missing. */
 export const OrderAddress = z.object({
