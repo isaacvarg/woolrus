@@ -4,6 +4,7 @@ import type { ErrorCode } from "@woolrus/i18n";
 import type { StoreAdapter } from "../adapters/woocommerce/adapter";
 import { StoreError, type StoreErrorKind } from "../adapters/woocommerce/errors";
 import { recordAudit } from "../audit";
+import { combinedRefs, packageOwner } from "../combine/queries";
 import { markNotePushed, type NoteToPush, notesToPush } from "../notes/push";
 import { shippingActor } from "../permissions";
 import { loadSettings } from "../settings/service";
@@ -24,6 +25,9 @@ import { trackingProvider } from "./tracking-provider";
 // Freight (SPEC-freight "Picked up"): a picked-up booking stands in for the labels. Its BOL is the
 // tracking number: one AST item when tracking is on and the carrier has an AST provider, otherwise
 // one tracking note with the carrier, the BOL and its tracking link.
+
+// Combined orders (SPEC-combined-orders "Shipping and Woo push"): each member pushes on its own, with
+// the lead's labels as its tracking and a private note naming the orders it shipped with.
 
 /** Kinds worth another try: the store may be back soon. Everything else needs a person. */
 const transientKinds: readonly StoreErrorKind[] = ["unreachable", "rateLimited", "badResponse"];
@@ -168,12 +172,28 @@ async function pushLocked(db: Db, store: StoreAdapter, orderId: string): Promise
     }
   }
 
+  const together = await shippedTogetherText(db, orderId);
+  if (together) await post(together, false);
+
   for (const note of await notesToPush(db, orderId)) {
     const wooNoteId = await post(noteText(note), note.visibility === "CUSTOMER");
     await markNotePushed(db, { noteId: note.id, wooNoteId });
   }
 
   await store.completeOrder(wooId);
+}
+
+/** The private note on a member of a combined order; null for an order shipped alone. */
+async function shippedTogetherText(db: Db, orderId: string): Promise<string | null> {
+  const ref = (await combinedRefs(db, [orderId])).get(orderId);
+  if (!ref) return null;
+  const { number } = await db.order.findUniqueOrThrow({
+    where: { id: orderId },
+    select: { number: true },
+  });
+  const others = ref.numbers.filter((n) => n !== number).map((n) => `#${n}`);
+  if (others.length === 0) return null;
+  return `Shipped together with ${others.length === 1 ? "order" : "orders"} ${others.join(", ")}`;
 }
 
 /** WooCommerce emails a customer note without stripping markup, so staff text goes as plain text. */
@@ -194,13 +214,16 @@ export function noteText(note: NoteToPush): string {
   return `${head} ${plain(note.content)}${tail}`;
 }
 
-/** The order's active labels that have a number, in package order. */
-function numberedLabels(db: Db, orderId: string) {
+/**
+ * The order's active labels that have a number, in package order: in a combined order, the lead's,
+ * which every member shares.
+ */
+async function numberedLabels(db: Db, orderId: string) {
   return db.shippingLabel.findMany({
     where: {
       status: "ACTIVE",
       trackingNumber: { not: null },
-      package: { orderId, discardedAt: null },
+      package: { orderId: await packageOwner(db, orderId), discardedAt: null },
     },
     include: {
       package: { select: { number: true } },
@@ -220,6 +243,7 @@ const providerOf = (label: Awaited<ReturnType<typeof numberedLabels>>[number]) =
 /**
  * One AST item per label that has none stored. The order's items are listed once, so a label whose
  * add succeeded but whose response was lost is matched by its number instead of added again.
+ * A label stores one item id, its owner's: a combined order's other members match by number only.
  */
 async function pushTrackingItems(
   db: Db,
@@ -227,7 +251,10 @@ async function pushTrackingItems(
   orderId: string,
   wooId: number,
 ): Promise<void> {
-  const pending = (await numberedLabels(db, orderId)).filter((l) => l.wooTrackingId === null);
+  const owner = (await packageOwner(db, orderId)) === orderId;
+  const pending = (await numberedLabels(db, orderId)).filter(
+    (l) => !owner || l.wooTrackingId === null,
+  );
   if (pending.length === 0) return;
   const items = await store.listShipmentTrackings(wooId);
   const taken = new Set<string>();
@@ -248,7 +275,12 @@ async function pushTrackingItems(
       ).trackingId;
     }
     taken.add(trackingId);
-    await db.shippingLabel.update({ where: { id: label.id }, data: { wooTrackingId: trackingId } });
+    if (owner) {
+      await db.shippingLabel.update({
+        where: { id: label.id },
+        data: { wooTrackingId: trackingId },
+      });
+    }
   }
 }
 

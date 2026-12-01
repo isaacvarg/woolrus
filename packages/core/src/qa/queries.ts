@@ -11,6 +11,7 @@ import type {
 import type { DbTx, Prisma } from "@woolrus/db";
 import { cheapestPurchasable } from "../carriers/compare";
 import { quoteOnlyProviders } from "../carriers/rates";
+import { unitOrders } from "../combine/queries";
 import { notFound } from "../errors";
 import { openCriticalIssues } from "../exceptions/queries";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
@@ -45,7 +46,9 @@ const packageInclude = {
       packedBy: { select: nameFields },
       qaVerifiedBy: { select: nameFields },
       lots: { orderBy: lotOrder },
-      orderItem: { include: { pickedBy: { select: nameFields } } },
+      orderItem: {
+        include: { pickedBy: { select: nameFields }, order: { select: { number: true } } },
+      },
     },
   },
   rates: { orderBy: [{ amountCents: "asc" }, { id: "asc" }] },
@@ -155,12 +158,17 @@ async function lineRows(
   tx: DbTx,
   gate: GateSnapshot,
   issueFor: (orderItemId: string) => string | null,
+  chip: (number: string) => string | null,
 ): Promise<QaRow[]> {
   const ids = verifiableLines(gate).map((l) => l.id);
   const items = await tx.orderItem.findMany({
     where: { id: { in: ids } },
     orderBy: { createdAt: "asc" },
-    include: { pickedBy: { select: nameFields }, qaVerifiedBy: { select: nameFields } },
+    include: {
+      pickedBy: { select: nameFields },
+      qaVerifiedBy: { select: nameFields },
+      order: { select: { number: true } },
+    },
   });
   const lotLines = new Set(gate.lines.filter((l) => l.needsLot).map((l) => l.id));
   return items.map((it) => ({
@@ -180,28 +188,34 @@ async function lineRows(
     // Lots are captured at packing, after QA, and checked by the packed gate there.
     needsLot: lotLines.has(it.id),
     lots: [],
+    orderNumber: chip(it.order.number),
   }));
 }
 
-/** The packages and gate as every QA write returns them. */
+/**
+ * The packages and gate as every QA write returns them. A combined order's are the lead's shared
+ * packages, every member's lines and issues, and each row names its order (SPEC-combined-orders).
+ */
 export async function qaResult(
   tx: DbTx,
   orderId: string,
   { now = new Date() }: QaOptions = {},
 ): Promise<QaResult> {
+  const unit = await unitOrders(tx, orderId);
   const [packages, issues, notes, gate, quoteOnly, forcedMoves, flow] = await Promise.all([
     tx.package.findMany({
-      where: { orderId, discardedAt: null },
+      where: { orderId: unit.leadId, discardedAt: null },
       include: packageInclude,
       orderBy: { number: "asc" },
     }),
-    openCriticalIssues(tx, orderId),
-    lineAndPackageNoteCounts(tx, orderId),
+    Promise.all(unit.orderIds.map((id) => openCriticalIssues(tx, id))).then((all) => all.flat()),
+    lineAndPackageNoteCounts(tx, unit.orderIds),
     loadGateSnapshot(tx, orderId),
     quoteOnlyProviders(tx),
-    forcedIntoQa(tx, orderId),
+    forcedIntoQa(tx, unit.leadId),
     orderFlow(tx, orderId),
   ]);
+  const chip = (number: string) => (unit.groupId ? number : null);
   const qaFirst = flow.stageOrder === "PICK_QA_PACK";
 
   // The gate already read the lot rules for each line.
@@ -244,6 +258,7 @@ export async function qaResult(
         criticalIssueId: issueFor(pkg.id, it.orderItemId),
         needsLot: lotLines.has(it.orderItemId),
         lots: toLotDtos(it.lots),
+        orderNumber: chip(it.orderItem.order.number),
       })),
       label: label ? toLabel(label) : null,
       rates: pkg.rates.map((r) => ({
@@ -274,7 +289,7 @@ export async function qaResult(
     issues.find((i) => i.orderItemId === orderItemId)?.id ?? null;
   return {
     packages: view,
-    lines: qaFirst ? await lineRows(tx, gate, lineIssue) : [],
+    lines: qaFirst ? await lineRows(tx, gate, lineIssue, chip) : [],
     orderIssueIds: issues.filter((i) => !i.orderItemId && !i.packageId).map((i) => i.id),
     purchase: purchaseState(packages),
     // Buying the labels is Complete QA's own job, so a missing label isn't something to fix first.

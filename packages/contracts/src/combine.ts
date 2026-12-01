@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { base, Id } from "./base";
 import { ExpectedVersion, Reason, WorkflowStatus } from "./orders";
+import { LabelState } from "./qa";
 
 // Combined orders (SPEC-combined-orders "API"): orders to the same address picked, packed and
 // shipped as one, each still its own order in WooCommerce.
@@ -57,6 +58,34 @@ export const CombinedOrderMember = z.object({
 });
 export type CombinedOrderMember = z.infer<typeof CombinedOrderMember>;
 
+/**
+ * A package the lead owns and every member's units share, with its live label (or its latest one),
+ * read-only on the combined order page and a member's Shipping tab.
+ */
+export const CombinedPackage = z.object({
+  id: Id,
+  number: z.number().int(),
+  boxName: z.string().nullable(),
+  /** Each line's units in the package, with the number of the order the line is on. */
+  items: z.array(
+    z.object({
+      orderItemId: Id,
+      name: z.string(),
+      quantity: z.number().int(),
+      orderNumber: z.string(),
+    }),
+  ),
+  label: z
+    .object({
+      id: Id,
+      status: LabelState,
+      carrierCode: z.string(),
+      trackingNumber: z.string().nullable(),
+    })
+    .nullable(),
+});
+export type CombinedPackage = z.infer<typeof CombinedPackage>;
+
 /** The combined order page: its members, the lead first, then by order date. */
 export const CombinedOrderView = z.object({
   id: Id,
@@ -67,6 +96,8 @@ export const CombinedOrderView = z.object({
   dissolvedAt: z.date().nullable(),
   version: z.number().int(),
   members: z.array(CombinedOrderMember),
+  /** The lead's packages, shared by every member (SPEC-combined-orders, decision 1). */
+  packages: z.array(CombinedPackage),
 });
 export type CombinedOrderView = z.infer<typeof CombinedOrderView>;
 

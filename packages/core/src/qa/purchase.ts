@@ -20,7 +20,7 @@ import { type Actor, can } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { buildCustoms, customsLines } from "../shipping/customs";
 import { liveLabelStatuses } from "../workflow/gates";
-import { lockOrder } from "../workflow/lock";
+import { lockUnit } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { transition } from "../workflow/service";
 import { isStored } from "./complete";
@@ -80,6 +80,20 @@ const labelInclude = {
 type Label = Prisma.ShippingLabelGetPayload<{ include: typeof labelInclude }>;
 type LabelPackage = NonNullable<Label["package"]>;
 
+/**
+ * The reference a label carries: the order number, or for a combined order the lead's number plus
+ * how many orders ship with it (`1234+1`), short enough for any carrier (SPEC-combined-orders, open
+ * question 1).
+ */
+async function labelReference(
+  db: Db,
+  order: { number: string; groupId: string | null },
+): Promise<string> {
+  if (order.groupId === null) return order.number;
+  const members = await db.order.count({ where: { groupId: order.groupId } });
+  return members > 1 ? `${order.number}+${members - 1}` : order.number;
+}
+
 class Purchase {
   constructor(
     private readonly db: Db,
@@ -120,6 +134,7 @@ class Purchase {
 
   /** The shipment the provider books from, rebuilt from the package and the order. */
   private async shipment(pkg: LabelPackage): Promise<RateRequest | ErrorCode> {
+    // The lead's: its ship-to serves its combined order (SPEC-combined-orders "QA, rates and labels").
     const order = await this.db.order.findUniqueOrThrow({ where: { id: this.orderId } });
     const to = resolveShipTo({ shippingAddress: order.shipTo, billingAddress: null });
     const from = ShipFromAddress.safeParse((await loadSettings(this.db)).shipFromAddress);
@@ -131,7 +146,7 @@ class Purchase {
     const declaration = abroad ? buildCustoms(customsLines(pkg.items)) : null;
     if (declaration && !declaration.complete) return "errors.shipping.customsIncomplete";
     return {
-      orderNumber: order.number,
+      orderNumber: await labelReference(this.db, order),
       shipFrom: from.data,
       shipTo,
       residential: order.shipToResidential ?? !shipTo.company,
@@ -338,7 +353,8 @@ class Purchase {
     if (!can(actor, "order.qa")) return;
 
     await this.db.$transaction(async (tx) => {
-      const order = await lockOrder(tx, this.orderId);
+      // The whole combined order: the move below takes every member with it.
+      const { order } = await lockUnit(tx, this.orderId);
       if (order.status !== "QA" || order.claimedById !== user.id) return;
       const packages = await tx.package.findMany({
         where: { orderId: this.orderId },

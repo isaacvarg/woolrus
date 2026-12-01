@@ -2,6 +2,7 @@ import type { CompleteQaOrderInput, OrderDetail } from "@woolrus/contracts";
 import type { Db, DbTx, LabelStatus, Order } from "@woolrus/db";
 import type { ErrorCode } from "@woolrus/i18n";
 import { recordAudit } from "../audit";
+import { packageOwner, unitOrders } from "../combine/queries";
 import { enqueue } from "../enqueue";
 import { AppError, type UnmetCondition } from "../errors";
 import { uuidv7 } from "../ids";
@@ -83,11 +84,12 @@ export function purchasePreconditions({
   return conditions;
 }
 
-/** The packages and providers `purchasePreconditions` reads. */
+/** The packages and providers `purchasePreconditions` reads: the lead's, in a combined order. */
 async function loadPurchaseInputs(tx: DbTx, orderId: string) {
+  const owner = await packageOwner(tx, orderId);
   const [packages, accounts, customsMissing] = await Promise.all([
     tx.package.findMany({
-      where: { orderId, discardedAt: null },
+      where: { orderId: owner, discardedAt: null },
       orderBy: { number: "asc" },
       select: {
         number: true,
@@ -99,7 +101,7 @@ async function loadPurchaseInputs(tx: DbTx, orderId: string) {
       },
     }),
     tx.shippingProviderAccount.findMany({ where: { enabled: true }, select: { provider: true } }),
-    missingCustomsByPackage(tx, orderId),
+    missingCustomsByPackage(tx, owner),
   ]);
   return {
     packages: packages.map((p) => ({
@@ -138,7 +140,8 @@ export type CompleteQaInput = {
  * to Packing when QA comes before packing. No purchase and no cost guard (SPEC-zones). With every package's label bought and stored,
  * it only moves the order to Ready. Otherwise it records a `PURCHASING` label for each package
  * without one, queues `labels.purchase` and returns at once: the job buys the labels and makes the
- * move.
+ * move. A combined order buys one set of labels, on the lead's packages, and the job moves the
+ * whole group (SPEC-combined-orders "QA, rates and labels").
  */
 export async function completeQaWithLabels(
   db: Db,
@@ -161,8 +164,9 @@ export async function completeQaWithLabels(
       throw new AppError("CONFLICT", "errors.workflow.gateFailed", undefined, { unmet });
     }
 
+    const { leadId: owner, orderIds: members, groupId } = await unitOrders(tx, orderId);
     const packages = await tx.package.findMany({
-      where: { orderId, discardedAt: null },
+      where: { orderId: owner, discardedAt: null },
       orderBy: { number: "asc" },
       include: {
         rates: { where: { selected: true } },
@@ -183,14 +187,15 @@ export async function completeQaWithLabels(
     }
 
     const [labelCost, settings, charged] = await Promise.all([
-      labelCostCents(tx, orderId),
+      labelCostCents(tx, owner),
       loadSettings(tx),
-      tx.order.findUniqueOrThrow({
-        where: { id: orderId },
+      tx.order.findMany({
+        where: { id: { in: members } },
         select: { shippingChargedCents: true },
       }),
     ]);
-    const chargedCents = charged.shippingChargedCents;
+    // One label carries every member, so it's weighed against what they paid for shipping together.
+    const chargedCents = charged.reduce((sum, o) => sum + o.shippingChargedCents, 0);
     const guard = {
       ratio: settings.labelCostConfirmRatio,
       freeCents: settings.labelCostConfirmFreeCents,
@@ -227,10 +232,14 @@ export async function completeQaWithLabels(
       });
     }
 
-    const updated = await tx.order.update({
-      where: { id: orderId },
+    await tx.order.updateMany({
+      where: { id: { in: members } },
       data: { version: { increment: 1 }, claimedAt: now },
     });
+    if (groupId) {
+      await tx.orderGroup.update({ where: { id: groupId }, data: { version: { increment: 1 } } });
+    }
+    const updated = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
     await recordAudit(tx, actor, {
       entityType: "Order",
       entityId: orderId,
@@ -248,8 +257,8 @@ export async function completeQaWithLabels(
       await enqueue(
         tx,
         queues.labelsPurchase,
-        { orderId, requestedById: actor.userId },
-        { singletonKey: orderId },
+        { orderId: owner, requestedById: actor.userId },
+        { singletonKey: owner },
       );
     }
     await notifyOrderChanged(tx, { id: orderId, status: order.status });
