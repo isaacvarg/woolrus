@@ -182,7 +182,10 @@ export const PickBatchMember = z.object({
 });
 export type PickBatchMember = z.infer<typeof PickBatchMember>;
 
-/** One member order's line in a group: tapping it picks that order's line. */
+/**
+ * One slot's line in a group: tapping it picks that line. For a combined order's slot it is the
+ * aggregated line (`line.parts` names each member line) and names the slot's lead order.
+ */
 export const PickBatchChip = z.object({
   slot: z.number().int(),
   orderId: Id,

@@ -21,6 +21,7 @@ import { randomUUID } from "@/lib/uuid";
 import { LineMenu } from "../../../z/[zone]/pick/[orderId]/line-dialogs";
 import {
   canLinkOf,
+  OrderChips,
   ScanBanner,
   type ScanOutcome,
 } from "../../../z/[zone]/pick/[orderId]/pick-screen";
@@ -420,6 +421,7 @@ function Chip({
           </span>
           {showAttributes && <Attributes attributes={line.attributes} />}
           {line.substitutionNote && <span className="block text-sm">{line.substitutionNote}</span>}
+          {line.parts && <OrderChips parts={line.parts} />}
           <span className="block text-sm font-semibold">
             <span aria-hidden="true">{partial ? "◐" : statusIcon[line.pickStatus]}</span>{" "}
             {statusText}

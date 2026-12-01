@@ -542,7 +542,7 @@ function useFlash(at: number | null) {
 }
 
 /** Which order each unit of a combined order's line is for (SPEC-combined-orders "Picking"). */
-function OrderChips({ parts }: { parts: PickLinePart[] }) {
+export function OrderChips({ parts }: { parts: PickLinePart[] }) {
   const t = useTranslations();
   return (
     <ul className="flex flex-wrap gap-1" aria-label={t("pick.orderChips")}>
