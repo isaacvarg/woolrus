@@ -19,6 +19,10 @@ test.afterAll(async () => {
   const groupIds = [...new Set(ids.flatMap((o) => (o.groupId ? [o.groupId] : [])))];
   await db.order.updateMany({ where: { groupId: { in: groupIds } }, data: { groupId: null } });
   await db.orderGroup.deleteMany({ where: { id: { in: groupIds } } });
+  // Labels keep their package (Restrict): drop them before the orders.
+  await db.shippingLabel.deleteMany({
+    where: { package: { order: { customerName: { startsWith: "E2E combine " } } } },
+  });
   await deleteCreatedOrders();
 });
 
@@ -182,4 +186,64 @@ test("a Packer packs a combined order: one card per product with order chips, sh
   }
   const box = page.getByTestId("pack-package");
   await expect(box.getByTestId("order-chip")).toHaveText([`#${lead.number}`, `#${member.number}`]);
+});
+
+test("a member's Shipping tab and the combined page show the lead's shared box and label", async ({
+  page,
+}) => {
+  const customerName = `E2E combine ${crypto.randomUUID()}`;
+  const street = `${Math.floor(Math.random() * 1_000_000)} Ship Rd`;
+  const lead = await createOrder({
+    customerName,
+    street,
+    status: "READY",
+    quantity: 1,
+    orderedAt: new Date(Date.now() - 60 * 60_000),
+  });
+  const member = await createOrder({ customerName, street, status: "READY", quantity: 1 });
+  const admin = await db.user.findFirstOrThrow({ select: { id: true } });
+  const group = await db.orderGroup.create({
+    data: { leadOrderId: lead.id, createdById: admin.id },
+  });
+  await db.order.updateMany({
+    where: { id: { in: [lead.id, member.id] } },
+    data: { groupId: group.id },
+  });
+  const pkg = await db.package.create({ data: { orderId: lead.id, number: 1 } });
+  const items = await db.orderItem.findMany({ where: { orderId: { in: [lead.id, member.id] } } });
+  for (const item of items) {
+    await db.packageItem.create({
+      data: { packageId: pkg.id, orderItemId: item.id, quantity: item.quantity },
+    });
+  }
+  const tracking = `9400${Math.floor(Math.random() * 1_000_000)}`;
+  await db.shippingLabel.create({
+    data: {
+      packageId: pkg.id,
+      status: "ACTIVE",
+      provider: "SHIPSTATION",
+      idempotencyKey: crypto.randomUUID(),
+      carrierCode: "usps",
+      serviceCode: "usps_ground_advantage",
+      currency: "USD",
+      trackingNumber: tracking,
+    },
+  });
+
+  await signInAs(page, ["ADMIN"]);
+  await page.goto(`/orders/${member.id}?tab=shipping`);
+  await expect(page.getByText(`This order ships in the boxes of #${lead.number}`)).toBeVisible(
+    slowRender,
+  );
+  const shared = page.getByTestId("shared-packages");
+  await expect(shared.getByText(`Tracking ${tracking}`)).toBeVisible(slowRender);
+  await expect(shared.getByTestId("order-chip")).toHaveText([
+    `#${lead.number}`,
+    `#${member.number}`,
+  ]);
+
+  await page.goto(`/orders/combined/${group.id}`);
+  await expect(page.getByTestId("shared-packages").getByText(`Tracking ${tracking}`)).toBeVisible(
+    slowRender,
+  );
 });

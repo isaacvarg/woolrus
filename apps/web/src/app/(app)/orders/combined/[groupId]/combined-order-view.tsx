@@ -5,12 +5,13 @@ import type { CombinedOrderMember } from "@woolrus/contracts";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useOrderNumbers } from "@/components/combined/combined-badge";
+import { SharedPackages } from "@/components/combined/shared-packages";
 import { useErrorMessage } from "@/lib/errors";
 import { orpc } from "@/lib/orpc";
 
 /**
- * One combined order: its members, lead first, and each member's items. The shared packages,
- * labels, merged history and the hold/split actions come with later tickets (#264, #268, #269).
+ * One combined order: its members, lead first, the shared boxes and labels, and each member's
+ * items. The merged history and the hold/split actions come with later tickets.
  */
 export function CombinedOrderView({ groupId }: { groupId: string }) {
   const t = useTranslations();
@@ -27,7 +28,8 @@ export function CombinedOrderView({ groupId }: { groupId: string }) {
       </p>
     );
   }
-  const { members, dissolvedAt, createdBy, createdAt, leadOrderId } = group.data;
+  const { members, dissolvedAt, createdBy, createdAt, leadOrderId, packages } = group.data;
+  const leadNumber = members.find((m) => m.id === leadOrderId)?.number ?? "";
   return (
     <section className="mx-auto max-w-6xl space-y-6">
       <header className="space-y-2">
@@ -88,6 +90,8 @@ export function CombinedOrderView({ groupId }: { groupId: string }) {
           </table>
         </div>
       </section>
+
+      <SharedPackages packages={packages} leadNumber={leadNumber} />
 
       {members.map((member) => (
         <MemberItems key={member.id} member={member} />

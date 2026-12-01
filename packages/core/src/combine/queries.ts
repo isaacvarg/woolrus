@@ -1,4 +1,4 @@
-import type { CombinedOrderView, OrderCombined } from "@woolrus/contracts";
+import type { CombinedOrderView, CombinedPackage, OrderCombined } from "@woolrus/contracts";
 import { type DbTx, Prisma } from "@woolrus/db";
 import { notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
@@ -63,6 +63,69 @@ export async function unitOrders(
   return { leadId: first.leadOrderId, orderIds: rows.map((r) => r.id), groupId: first.groupId };
 }
 
+/**
+ * The order that owns each order's packages and labels: the lead of its live combined order, or the
+ * order itself. Orders that don't exist are absent.
+ */
+export async function packageOwners(
+  db: DbTx,
+  orderIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (orderIds.length === 0) return new Map();
+  const rows = await db.$queryRaw<{ id: string; ownerId: string }[]>`
+    SELECT o.id, COALESCE(g.lead_order_id, o.id) AS "ownerId"
+    FROM orders o LEFT JOIN order_groups g ON g.id = o.group_id
+    WHERE o.id = ANY(${[...orderIds]}::uuid[])`;
+  return new Map(rows.map((r) => [r.id, r.ownerId]));
+}
+
+/** `packageOwners` for one order: the order itself when it's alone or unknown. */
+export async function packageOwner(db: DbTx, orderId: string): Promise<string> {
+  return (await packageOwners(db, [orderId])).get(orderId) ?? orderId;
+}
+
+const liveLabels = new Set(["PURCHASING", "ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]);
+
+/** The lead's packages with each line's order and the live (or latest) label. */
+async function sharedPackages(db: DbTx, leadId: string): Promise<CombinedPackage[]> {
+  const packages = await db.package.findMany({
+    where: { orderId: leadId, discardedAt: null },
+    orderBy: { number: "asc" },
+    include: {
+      box: { select: { name: true } },
+      items: {
+        orderBy: [{ packedAt: "asc" }, { id: "asc" }],
+        include: {
+          orderItem: { select: { name: true, order: { select: { number: true } } } },
+        },
+      },
+      labels: { orderBy: { createdAt: "desc" } },
+    },
+  });
+  return packages.map((pkg) => {
+    const label = pkg.labels.find((l) => liveLabels.has(l.status)) ?? pkg.labels[0];
+    return {
+      id: pkg.id,
+      number: pkg.number,
+      boxName: pkg.box?.name ?? null,
+      items: pkg.items.map((it) => ({
+        orderItemId: it.orderItemId,
+        name: it.orderItem.name,
+        quantity: it.quantity,
+        orderNumber: it.orderItem.order.number,
+      })),
+      label: label
+        ? {
+            id: label.id,
+            status: label.status,
+            carrierCode: label.carrierCode,
+            trackingNumber: label.trackingNumber,
+          }
+        : null,
+    };
+  });
+}
+
 /** The combined order page: the group and its members with their items. */
 export async function getCombinedOrder(
   db: DbTx,
@@ -116,6 +179,7 @@ export async function getCombinedOrder(
   return {
     id: group.id,
     leadOrderId: group.leadOrderId,
+    packages: await sharedPackages(db, group.leadOrderId),
     createdAt: group.createdAt,
     createdBy: { name: displayName(group.createdBy) },
     dissolvedAt: group.dissolvedAt,

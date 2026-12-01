@@ -8,6 +8,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { type Key, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { CombinedBadge } from "@/components/combined/combined-badge";
+import { MemberShipping } from "@/components/combined/member-shipping";
 import { IssueCard } from "@/components/exceptions/issue-card";
 import {
   ReportIssueDialog,
@@ -207,13 +208,20 @@ function OrderLayout({
           {!pushFailed && (
             <WooPushStatus orderId={order.id} push={order.wooPush} canRetry={canRetryPush} />
           )}
-          {canPrint && (order.status === "READY" || order.status === "COMPLETED") && (
-            <OrderLabels orderId={order.id} />
-          )}
-          {order.packages.length > 0 ? (
-            <OrderShippingPanel orderId={order.id} canRefresh={canRefreshRates} />
+          {order.combined && order.combined.leadOrderId !== order.id ? (
+            // A member ships in the lead's boxes: shown read-only, worked on from the lead.
+            <MemberShipping combined={order.combined} />
           ) : (
-            <p className="opacity-70">{t("order.tabs.noPackages")}</p>
+            <>
+              {canPrint && (order.status === "READY" || order.status === "COMPLETED") && (
+                <OrderLabels orderId={order.id} />
+              )}
+              {order.packages.length > 0 ? (
+                <OrderShippingPanel orderId={order.id} canRefresh={canRefreshRates} />
+              ) : (
+                <p className="opacity-70">{t("order.tabs.noPackages")}</p>
+              )}
+            </>
           )}
         </TabPanel>
         <TabPanel id="issues" className="outline-none">
