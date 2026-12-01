@@ -5,12 +5,14 @@ import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { withSettingsLock } from "./support/settings-lock";
 import { inZone } from "./support/zones";
 
-// Suggested batches on the Pending queue (SPEC-picking A1, criterion 22; ticket #191).
+// Suggested batches on the Pending queue (SPEC-picking A1, criterion 22; ticket #191). Cards follow
+// the A2 layout (criterion 23; ticket #270).
 //
 // Suggestions span the whole Pending queue, which tests share. Each test's orders share a SKU of
 // their own (e2e lines have no product, so the SKU is what's on the shelf) and sit just below the
 // 2,000,000,000 that "Done, next order" tests use, so no other test takes them and they start a
-// card of their own. The card is found by its orders, not its position.
+// card of their own. The card is found by its orders, not its position: they're in the card's
+// closed disclosure, so they count as its text without being visible.
 
 const db = createDb();
 // After each test, not all: a test's leftover top orders would start cards ahead of the next one's.
@@ -43,9 +45,16 @@ test("Pick these starts a batch with exactly the card's orders, in queue order",
 
   await expect(page.getByRole("heading", { name: "Suggested batches" })).toBeVisible();
   const card = cardOf(page, orders[0]?.number as string);
-  for (const order of orders) await expect(card).toContainText(`#${order.number}`);
-  await expect(card).toContainText("3 orders · 6 items · 1 stop");
-  await expect(card).toContainText("E2E item ×6 · 3 orders");
+  await expect(card.getByRole("heading")).toHaveText("3 orders · 6 items");
+  await expect(card.getByTestId("suggestion-shared")).toHaveText("Shares: E2E item ×6");
+  await expect(card).not.toContainText("stop");
+
+  // The orders stay behind the disclosure until it's opened.
+  const chip = (number: string) => card.getByText(`#${number}`, { exact: true });
+  for (const order of orders) await expect(chip(order.number)).toBeHidden();
+  await card.locator("summary").filter({ hasText: "3 orders" }).click();
+  for (const order of orders) await expect(chip(order.number)).toBeVisible();
+  await expect(card).toContainText("E2E item ×6 in 3 orders");
 
   await card.getByRole("button", { name: "Pick these" }).click();
 
@@ -156,9 +165,8 @@ test("Select these ticks exactly the card's orders; unticking one picks the rest
   await expect(page.getByTestId("slot-3")).toHaveCount(0);
 });
 
-test("cards show their weight, weight incomplete, and an order too heavy for the cart (ticket #192)", async ({
-  page,
-}) => {
+// Ticket #192; since A2 (#270) the weight itself is off the card and only the badge is left.
+test("an order too heavy for the cart is badged, and no card shows a weight", async ({ page }) => {
   await signInAs(page, ["ADMIN", "PICKER"]);
   await withSettingsLock(async () => {
     const before = await (await page.request.get("/api/v1/settings")).json();
@@ -174,19 +182,23 @@ test("cards show their weight, weight incomplete, and an order too heavy for the
         orderedAt: new Date(2000, 0, 1),
         productSize: { weightOz: 9000, lengthIn: 20, widthIn: 20, heightIn: 20 },
       });
-      // E2E lines have no product, so no weight: 0 oz, and the card says so.
+      // E2E lines have no product, so no weight; A1 said "weight incomplete", A2 says nothing.
       const sharing = await sharingOrders();
       await page.goto("/queue/pending");
 
       const heavyCard = cardOf(page, heavy.number);
-      await expect(heavyCard).toContainText("562 lb 8 oz");
-      await expect(heavyCard).toContainText("Over cart weight");
-      await expect(heavyCard).not.toContainText("weight incomplete");
+      const badge = heavyCard.getByText("Over cart weight", { exact: true });
+      await expect(badge).toBeVisible();
+      // Beside the title, not in the summary.
+      await expect(heavyCard.getByRole("heading")).toHaveText("1 order · 1 item");
+      await expect(badge.locator("xpath=..")).toContainText("1 order · 1 item");
+      await expect(heavyCard).not.toContainText("562 lb");
       await expect(heavyCard.getByRole("button", { name: "Begin Picking" })).toBeVisible();
 
       const card = cardOf(page, sharing[0]?.number as string);
-      await expect(card.getByTestId("suggestion-weight")).toHaveText("0 ozweight incomplete");
       await expect(card).not.toContainText("Over cart weight");
+      await expect(card).not.toContainText("weight incomplete");
+      await expect(card).not.toContainText(" oz");
     } finally {
       await page.request.patch("/api/v1/settings", {
         data: {
