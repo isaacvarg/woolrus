@@ -9,13 +9,33 @@ import { inZone } from "./support/zones";
 // and renames the catch-all. Groups are global: tests hold the settings lock while they change
 // them, and name their own groups with a tag so `afterAll` can remove them after a timeout.
 //
-// Then the Pending queue's Groups view (criterion 28). The seeded "Samples" group (name contains
-// "Sample") is shared by every test, so the queue tests also hold the settings lock, and their
-// orders sit just below the suggestions tests' top priority: ahead of the demo orders, without
-// starting a suggestion card ahead of theirs.
+// Then the Pending queue's Groups view (criterion 28). The "Samples" group (name contains "Sample")
+// is shared by every test, so the queue tests also hold the settings lock, and their orders sit
+// just below the suggestions tests' top priority: ahead of the demo orders, without starting a
+// suggestion card ahead of theirs.
 
 const db = createDb();
 const tags: string[] = [];
+
+/**
+ * The dev seed's groups. CI doesn't seed, so the spec adds any that are missing and leaves them,
+ * as the seed would: the desktop and tablet projects share them. Names are unique ignoring case,
+ * so a project that loses the race skips the duplicate.
+ */
+const SHARED_GROUPS = [
+  { name: "Samples", filters: [{ type: "nameContains", value: "Sample" }] },
+  { name: "Pails", filters: [{ type: "nameContains", value: "Pail" }] },
+];
+
+test.beforeAll(async () => {
+  for (const group of SHARED_GROUPS) {
+    const { _max } = await db.pickGroup.aggregate({ _max: { position: true } });
+    await db.pickGroup.createMany({
+      data: [{ ...group, position: (_max.position ?? 0) + 1 }],
+      skipDuplicates: true,
+    });
+  }
+});
 
 test.afterEach(deleteCreatedOrders);
 
