@@ -12,6 +12,7 @@ import type {
   ShippingRate,
   WorkflowStatus,
 } from "@woolrus/db";
+import { orderAddressKey } from "../src/combine/address-key";
 import { defaultZone } from "../src/zones/service";
 
 /**
@@ -84,6 +85,8 @@ export type OrderSpec = Partial<
 > & {
   /** Defaults to the default zone (Standard). */
   zoneId?: string;
+  /** Defaults to 1 Main St, Austin; `addressKey` is set from it as import does. */
+  shippingAddress?: Record<string, string>;
   lines?: LineSpec[];
   packages?: PackageSpec[];
 };
@@ -121,8 +124,12 @@ export async function createOrder(db: Db, spec: OrderSpec = {}): Promise<BuiltOr
       currency: "USD",
       customerName: fields.customerName ?? "Test Customer",
       customerEmail: "customer@example.test",
-      shippingAddress: address,
+      shippingAddress: fields.shippingAddress ?? address,
       billingAddress: address,
+      addressKey: orderAddressKey({
+        shipTo: null,
+        shippingAddress: fields.shippingAddress ?? address,
+      }),
       totalCents: 2500,
       shippingMethod: fields.shippingMethod ?? "Flat rate",
       orderedAt: fields.orderedAt ?? new Date(),

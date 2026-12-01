@@ -546,7 +546,8 @@
       "takeOver": "Tomar el pedido",
       "applyExternalChange": "Aplicar cambios",
       "dismissExternalChange": "Descartar",
-      "moveZone": "Mover a zona"
+      "moveZone": "Mover a zona",
+      "combine": "Combinar con…"
     },
     "moved": "El pedido {number} está ahora en {status}.",
     "claimed": "Reclamaste el pedido {number}.",
@@ -1058,6 +1059,35 @@
     "pageOf": "Página {page} de {pages}",
     "total": "{count, plural, one {# pedido} other {# pedidos}}",
     "zone": "Zona"
+  },
+  "combined": {
+    "badge": "Combinado",
+    "badgeTitle": "Combinado con {numbers}",
+    "shipsWith": "Se envía con {numbers}.",
+    "viewCombined": "Ver pedido combinado",
+    "column": "Combinado",
+    "filter": "Pedidos combinados",
+    "filterAll": "Todos",
+    "filterCombined": "Combinados",
+    "filterNotCombined": "No combinados",
+    "dialogTitle": "Combinar con otros pedidos",
+    "dialogHint": "Elige pedidos pendientes que van a la misma dirección. Se surten, empacan y envían juntos con una sola etiqueta, y siguen siendo pedidos separados en WooCommerce.",
+    "find": "Buscar pedidos",
+    "findPlaceholder": "Número de pedido o cliente",
+    "noMatches": "Ningún otro pedido pendiente coincide.",
+    "selected": "{count, plural, one {# pedido elegido} other {# pedidos elegidos}}",
+    "defaultReason": "Misma dirección",
+    "submit": "Combinar",
+    "done": "Se combinaron los pedidos {numbers}.",
+    "pageTitle": "Pedido combinado {numbers}",
+    "lead": "Principal",
+    "leadHint": "El pedido más antiguo es el principal: sus cajas y su etiqueta sirven a todos los pedidos del grupo.",
+    "members": "Pedidos",
+    "number": "Pedido",
+    "items": "Artículos",
+    "itemsOf": "Artículos de #{number}",
+    "createdBy": "Combinado por {name} {time}",
+    "dissolved": "Este pedido combinado se separó {time}. Se muestra como estaba."
   },
   "voids": {
     "allVoided": {
@@ -1783,6 +1813,14 @@
       "placardNotPrinted": "El rótulo de esta tarima aún no está impreso. Pide a Admin o QA que lo impriman.",
       "noteAlreadySent": "La nota para el cliente ya se envió.",
       "noNoteDraft": "Este transportista no tiene plantilla de nota, así que no hay nota para el cliente que enviar."
+    },
+    "combine": {
+      "notCombinable": "El pedido #{number} no se puede combinar. Solo se combinan pedidos pendientes que no estén en espera ni en otro pedido combinado.",
+      "addressMismatch": "Estos pedidos no van a la misma dirección. Corrige primero la dirección de envío.",
+      "zoneMismatch": "Estos pedidos están en zonas distintas. Mueve uno a la zona del otro primero.",
+      "freightZone": "Los pedidos de una zona de flete no se pueden combinar.",
+      "labelBought": "El pedido #{number} tiene una etiqueta de envío. Anúlala primero con un reempaque.",
+      "tooMany": "Un pedido combinado tiene como máximo 10 pedidos."
     }
   },
   "emails": {

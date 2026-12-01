@@ -14,6 +14,7 @@ import {
 } from "@woolrus/contracts";
 import { type DbTx, Prisma, type WorkflowStatus } from "@woolrus/db";
 import { z } from "zod";
+import { combinedRefs } from "../combine/queries";
 import { AppError, notFound } from "../errors";
 import { issueInclude, toIssueView } from "../exceptions/issues";
 import { toVoidView, voidInclude } from "../exceptions/voids";
@@ -433,6 +434,7 @@ export async function getOrder(
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
   if (!detail) throw notFound();
+  const combined = (await combinedRefs(db, [id])).get(id) ?? null;
   const externalChange = externalChangeOf(order);
   const names = new Map(order.items.map((i) => [i.id, i.name]));
   const settings = await loadSettings(db);
@@ -500,12 +502,14 @@ export async function getOrder(
       pushedAt: order.wooPushedAt,
     },
     zone: { id: order.zone.id, name: order.zone.name, source: order.zoneSource },
+    combined,
     allowedActions: allowedActions(actor, {
       status: order.status,
       heldFromStatus: order.heldFromStatus,
       liveClaimHolderId: detail.claim?.userId ?? null,
       externalChange: externalChange !== null,
       flow: order.zone,
+      combined: combined !== null,
     }),
   };
 }
@@ -513,6 +517,8 @@ export async function getOrder(
 export type ListOrdersInput = {
   search?: string;
   statuses?: WorkflowStatus[];
+  /** Only orders in a live combined order, or only those in none (SPEC-combined-orders). */
+  combined?: boolean;
   sort?: OrderListSort;
   dir?: "asc" | "desc";
   page?: number;
@@ -542,9 +548,11 @@ export function orderListOrderBy(sort: OrderListSort, dir: "asc" | "desc"): Pris
 export const orderListWhere = ({
   search,
   statuses,
-}: Pick<ListOrdersInput, "search" | "statuses">) =>
+  combined,
+}: Pick<ListOrdersInput, "search" | "statuses" | "combined">) =>
   Prisma.sql`WHERE TRUE
     ${statuses?.length ? Prisma.sql`AND o.status = ANY(${statuses}::workflow_status[])` : Prisma.empty}
+    ${combined === undefined ? Prisma.empty : combined ? Prisma.sql`AND o.group_id IS NOT NULL` : Prisma.sql`AND o.group_id IS NULL`}
     ${searchFilter(search)}`;
 
 type OrderListSqlRow = {
@@ -559,26 +567,35 @@ type OrderListSqlRow = {
   externalChange: boolean;
   zoneId: string;
   zoneName: string;
+  version: number;
 };
 
 /** All Orders: every status, filtered, sorted and offset-paged with a total. */
 export async function listOrders(
   db: DbTx,
   actor: Actor,
-  { search, statuses, sort = "orderedAt", dir = "desc", page = 1, pageSize = 50 }: ListOrdersInput,
+  {
+    search,
+    statuses,
+    combined,
+    sort = "orderedAt",
+    dir = "desc",
+    page = 1,
+    pageSize = 50,
+  }: ListOrdersInput,
 ): Promise<OrderListPage> {
   assertCan(actor, "order.read");
   const size = Math.min(Math.max(Math.trunc(pageSize), 1), 100);
   const pageNumber = Math.max(Math.trunc(page), 1);
 
-  const where = orderListWhere({ search, statuses });
+  const where = orderListWhere({ search, statuses, combined });
 
   const [rows, [count]] = await Promise.all([
     db.$queryRaw<OrderListSqlRow[]>`
       SELECT o.id, o.number, o.customer_name AS "customerName", o.pii_redacted_at IS NOT NULL AS "piiRedacted", o.status::text AS status,
         o.priority, o.ordered_at AS "orderedAt", o.status_changed_at AS "statusChangedAt",
         o.external_change_detected_at IS NOT NULL AS "externalChange",
-        z.id AS "zoneId", z.name AS "zoneName"
+        z.id AS "zoneId", z.name AS "zoneName", o.version
       FROM orders o
       JOIN zones z ON z.id = o.zone_id
       ${where}
@@ -587,15 +604,15 @@ export async function listOrders(
     db.$queryRaw<{ total: number }[]>`SELECT COUNT(*)::int AS total FROM orders o ${where}`,
   ]);
 
-  const notes = await noteCounts(
-    db,
-    rows.map((r) => r.id),
-  );
+  const ids = rows.map((r) => r.id);
+  const notes = await noteCounts(db, ids);
+  const groups = await combinedRefs(db, ids);
   return {
     rows: rows.map(({ zoneId, zoneName, ...r }) => ({
       ...r,
       noteCount: notes.get(r.id) ?? 0,
       zone: { id: zoneId, name: zoneName },
+      combined: groups.get(r.id) ?? null,
     })),
     total: count?.total ?? 0,
     page: pageNumber,

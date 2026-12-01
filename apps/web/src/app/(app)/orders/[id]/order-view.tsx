@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { type Key, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import { CombinedBadge } from "@/components/combined/combined-badge";
 import { IssueCard } from "@/components/exceptions/issue-card";
 import {
   ReportIssueDialog,
@@ -28,6 +29,7 @@ import { formatAddress } from "@/lib/address";
 import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { ActivityPanel } from "./activity-panel";
+import { CombinedBanner } from "./combined-banner";
 import { ExternalChangeBanner } from "./external-change-banner";
 import { FreightNote } from "./freight-note";
 import { OrderActions } from "./order-actions";
@@ -164,6 +166,7 @@ function OrderLayout({
   return (
     <section className="mx-auto max-w-6xl space-y-6">
       <OrderHeader order={order} />
+      <CombinedBanner order={order} />
       <ExternalChangeBanner order={order} />
       {order.status === "PICKING" && (
         <Link href={`/pick/${order.id}`} className="btn btn-secondary btn-lg">
@@ -335,6 +338,11 @@ function OrderHeader({ order }: { order: Order }) {
             className="ms-3 text-warning"
           >
             ⚠
+          </span>
+        )}
+        {order.combined && (
+          <span className="ms-3 align-middle">
+            <CombinedBadge combined={order.combined} number={order.number} size="lg" />
           </span>
         )}
       </h1>

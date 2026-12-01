@@ -76,6 +76,8 @@ export const permissions = [
   "order.forceStatus",
   /** Move an order to another fulfillment zone (SPEC-zones "Moving an order"). */
   "order.moveZone",
+  /** Combine orders to the same address, and split them (SPEC-combined-orders). */
+  "order.combine",
   "order.resolveExternalChange",
   "label.purchase",
   "label.print",

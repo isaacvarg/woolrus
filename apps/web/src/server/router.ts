@@ -17,6 +17,7 @@ import {
   clearPin,
   clearProviderCredentials,
   clearSecret,
+  combineOrders,
   completeBatchMembers,
   completePack,
   completePick,
@@ -57,6 +58,7 @@ import {
   freightCounts,
   getBatch,
   getBatchSuggestions,
+  getCombinedOrder,
   getEmailSender,
   getInvoice,
   getIssue,
@@ -439,6 +441,14 @@ export const router = implementer.router({
     },
     claimMany: api.orders.claimMany.handler(({ input, context }) =>
       orderMutations.claimMany(db, context.actor, input),
+    ),
+  },
+  combine: {
+    combine: api.combine.combine.handler(({ input, context }) =>
+      combineOrders(db, context.actor, input),
+    ),
+    get: api.combine.get.handler(({ input, context }) =>
+      getCombinedOrder(db, context.actor, input),
     ),
   },
   notes: {

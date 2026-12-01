@@ -26,6 +26,7 @@ import {
 } from "../adapters/shipping/provider";
 import { type AdapterFactories, createShippingProviders } from "../adapters/shipping/registry";
 import { recordAudit } from "../audit";
+import { refreshAddressKey } from "../combine/address-key";
 import { enqueue } from "../enqueue";
 import { AppError, notFound } from "../errors";
 import { type JobPayloads, type OrderRateFetchTrigger, queues } from "../jobs";
@@ -232,6 +233,7 @@ export async function fetchRates(
                 shipToResidential: null,
               },
       });
+      await refreshAddressKey(tx, orderId);
     }
     // Nothing a provider could answer: fail every package now, saying why (an incomplete ship-to
     // says so on the order instead).

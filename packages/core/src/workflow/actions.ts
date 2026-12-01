@@ -25,6 +25,8 @@ export type ActionSubject = {
   externalChange?: boolean;
   /** The order's zone's flow; absent reads as Standard's. */
   flow?: ZoneFlow;
+  /** It is in a live combined order (SPEC-combined-orders). */
+  combined?: boolean;
 };
 
 /** The stage completions, which need the actor's live claim; where each goes depends on the flow. */
@@ -69,6 +71,10 @@ export function allowedActions(actor: Actor, order: ActionSubject): OrderAction[
   }
   if (order.externalChange && can(actor, "order.resolveExternalChange")) {
     actions.push("resolveExternalChange");
+  }
+  // Pending orders not combined yet (#262); combining further along comes with #269.
+  if (can(actor, "order.combine") && status === "PENDING" && !order.combined) {
+    actions.push("combine");
   }
   return actions;
 }

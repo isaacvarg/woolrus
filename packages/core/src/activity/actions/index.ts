@@ -1,4 +1,5 @@
 import { type ActivityCategory, activityMessageKey } from "@woolrus/contracts";
+import { combineActions } from "./combine";
 import { freightActions } from "./freight";
 import { noteActions } from "./notes";
 import { packingActions } from "./packing";
@@ -20,6 +21,7 @@ export type { ActionSpec, ActivityRow, DescribeContext, Described } from "./type
  */
 export const actionRegistry = {
   ...statusActions,
+  ...combineActions,
   ...pickingActions,
   ...packingActions,
   ...qaActions,

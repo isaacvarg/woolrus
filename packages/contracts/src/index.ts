@@ -1,6 +1,7 @@
 import { approvers } from "./approvals";
 import { boxes, boxGroups } from "./boxes";
 import { carriers } from "./carriers";
+import { combine } from "./combine";
 import { freight, freightCarriers } from "./freight";
 import { freightPaperwork } from "./freight-paperwork";
 import { invitations } from "./invitations";
@@ -29,6 +30,7 @@ export * from "./approvals";
 export * from "./base";
 export * from "./boxes";
 export * from "./carriers";
+export * from "./combine";
 export * from "./freight";
 export * from "./freight-paperwork";
 export * from "./invitations";
@@ -68,6 +70,7 @@ export const contract = {
   boxGroups,
   settings,
   orders,
+  combine,
   notes,
   picking,
   packing,
