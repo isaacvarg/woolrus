@@ -1063,6 +1063,8 @@
   "combined": {
     "badge": "Combinado",
     "badgeTitle": "Combinado con {numbers}",
+    "orderChip": "#{number} ×{count}",
+    "orderChipLabel": "{count} del pedido #{number}",
     "shipsWith": "Se envía con {numbers}.",
     "viewCombined": "Ver pedido combinado",
     "column": "Combinado",
