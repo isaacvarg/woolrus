@@ -283,12 +283,11 @@ export function QueueTable({
       {filterCard && (
         <div role="status" className="flex flex-wrap items-center gap-2">
           <span>
-            {t.rich("queue.groups.showing", {
+            {t("queue.groups.showing", {
               name:
                 filterCard.group?.name ??
                 groups.data?.catchAllName ??
                 t("pickGroups.catchAllDefault"),
-              em: (chunks) => <em className="font-semibold not-italic">{chunks}</em>,
             })}
           </span>
           <Button className="btn-sm btn-ghost" onPress={() => setGroupFilter(null)}>

@@ -550,7 +550,7 @@
       "title": "Pick groups",
       "noOrders": "No orders",
       "batchTakes": "Pick these takes {count} ({weight})",
-      "showing": "Showing <em>{name}</em> ·",
+      "showing": "Showing {name} ·",
       "setUp": "Set up pick groups",
       "truncated": "Showing the oldest {count} Pending orders"
     }

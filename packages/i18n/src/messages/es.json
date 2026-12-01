@@ -550,7 +550,7 @@
       "title": "Grupos de surtido",
       "noOrders": "Sin pedidos",
       "batchTakes": "Surtir estos toma {count} ({weight})",
-      "showing": "Mostrando <em>{name}</em> ·",
+      "showing": "Mostrando {name} ·",
       "setUp": "Configurar grupos de surtido",
       "truncated": "Mostrando los {count} pedidos pendientes más antiguos"
     }
