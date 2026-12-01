@@ -19,12 +19,15 @@ const isDone = (line: PickBatch["groups"][number]["chips"][number]["line"]) =>
   (line.pickStatus === "PICKED" || line.pickStatus === "SUBSTITUTED") &&
   line.pickedQuantity === line.quantity;
 
-/** Live members whose every line is picked: the ones **Complete ready orders** sends. */
+/**
+ * Live members whose slot has every line picked: the ones **Complete ready orders** sends. A
+ * combined order's members share a slot, and its chips carry the whole group's lines.
+ */
 export function readyMembers(batch: PickBatch): PickBatchMember[] {
   const unfinished = new Set(
-    batch.groups.flatMap((g) => g.chips.filter((c) => !isDone(c.line)).map((c) => c.orderId)),
+    batch.groups.flatMap((g) => g.chips.filter((c) => !isDone(c.line)).map((c) => c.slot)),
   );
-  return batch.members.filter((m) => m.state === "live" && !unfinished.has(m.orderId));
+  return batch.members.filter((m) => m.state === "live" && !unfinished.has(m.slot));
 }
 
 export function useBatchActions(batch: PickBatch) {

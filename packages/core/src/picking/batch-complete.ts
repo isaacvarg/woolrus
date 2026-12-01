@@ -55,7 +55,7 @@ export async function completeBatchMembers(
 ): Promise<CompletePickBatchResult> {
   assertMayPick(actor);
 
-  const { live, moved } = await db.$transaction(async (tx) => {
+  const { live, moved, slotOf } = await db.$transaction(async (tx) => {
     const expiry = await claimExpiryMinutes(tx);
     const row = await lockOwnBatch(tx, actor, id);
     if (row.closedAt) throw batchClosed();
@@ -64,11 +64,25 @@ export async function completeBatchMembers(
     return {
       live: ids((m) => memberState(m, row.ownerId, expiry, now) === "live"),
       moved: ids((m) => m.removedAt === null && m.order.status === "PACKING"),
+      slotOf: new Map(row.orders.map((m) => [m.orderId, m.slot])),
     };
   });
 
   const results: PickBatchCompletion[] = [];
+  // A combined order's members share a slot and complete together (SPEC-combined-orders): the first
+  // member's outcome stands for the rest of its slot.
+  const bySlot = new Map<number, PickBatchCompletion>();
+  const settle = (orderId: string, result: PickBatchCompletion) => {
+    results.push(result);
+    const slot = slotOf.get(orderId);
+    if (slot !== undefined) bySlot.set(slot, result);
+  };
   for (const { id: orderId, expectedVersion } of orders) {
+    const slotResult = bySlot.get(slotOf.get(orderId) ?? -1);
+    if (slotResult) {
+      results.push({ ...slotResult, orderId });
+      continue;
+    }
     if (moved.has(orderId)) {
       results.push({ orderId, moved: true });
       continue;
@@ -85,13 +99,13 @@ export async function completeBatchMembers(
     }
     try {
       await completePick(db, actor, { orderId, expectedVersion, after: "queue" }, { now });
-      results.push({ orderId, moved: true });
+      settle(orderId, { orderId, moved: true });
     } catch (error) {
       // Earlier orders have committed, so even an unexpected failure is reported per order rather
       // than thrown: the picker still learns which ones moved.
       if (!(error instanceof AppError)) {
         onError?.(orderId, error);
-        results.push({
+        settle(orderId, {
           orderId,
           moved: false,
           messageKey: "errors.internal",
@@ -100,7 +114,7 @@ export async function completeBatchMembers(
         });
         continue;
       }
-      results.push({
+      settle(orderId, {
         orderId,
         moved: false,
         messageKey: error.messageKey,
@@ -117,7 +131,10 @@ export async function completeBatchMembers(
   return { results, batch };
 }
 
-/** **Remove**: drops one order from the batch. It stays in Picking, still claimed by the picker. */
+/**
+ * **Remove**: drops one order from the batch, with the rest of its slot (a combined order's other
+ * members). They stay in Picking, still claimed by the picker.
+ */
 export async function removeFromBatch(
   db: Db,
   actor: Parameters<typeof assertMayPick>[0],
@@ -134,18 +151,21 @@ export async function removeFromBatch(
     if (member.removedAt) return readBatch(tx, id, expiry, now);
     if (row.closedAt) throw batchClosed();
 
-    await tx.pickBatchOrder.update({
-      where: { batchId_orderId: { batchId: id, orderId } },
+    const leaving = row.orders.filter((m) => m.slot === member.slot && m.removedAt === null);
+    await tx.pickBatchOrder.updateMany({
+      where: { batchId: id, slot: member.slot, removedAt: null },
       data: { removedAt: now },
     });
-    await recordAudit(tx, actor, {
-      entityType: "PickBatch",
-      entityId: id,
-      action: "pickBatch.removeOrder",
-      orderId,
-      after: { orderId, number: row.number, slot: member.slot },
-      at: now,
-    });
+    for (const m of leaving) {
+      await recordAudit(tx, actor, {
+        entityType: "PickBatch",
+        entityId: id,
+        action: "pickBatch.removeOrder",
+        orderId: m.orderId,
+        after: { orderId: m.orderId, number: row.number, slot: member.slot },
+        at: now,
+      });
+    }
     return readBatch(tx, id, expiry, now);
   });
 }

@@ -11,6 +11,7 @@ import {
 } from "@woolrus/contracts";
 import type { Db, DbTx, Prisma } from "@woolrus/db";
 import { recordAudit } from "../audit";
+import { unitOrders } from "../combine/queries";
 import { AppError, forbidden, notFound, type OrderFailure } from "../errors";
 import { withIdempotency } from "../idempotency";
 import { lineNoteCounts } from "../notes/targets";
@@ -22,20 +23,24 @@ import { displayName, holderName, nameFields } from "../workflow/people";
 import { queueOrderBy } from "../workflow/queries";
 import { transition } from "../workflow/service";
 import { assertWorksInAll } from "../zones/access";
-import { isDone, isWorkLine, lineInclude, toPickLine } from "./service";
+import { isDone, isWorkLine, toPickLine } from "./service";
 import { shelfKey } from "./shelf";
 import { pickOrder } from "./sort";
+import { aggregateLines, toUnitPickLine, type UnitRow, unitLineInclude } from "./unit-lines";
 
 // Pick batches (SPEC-picking "Pick batches"). A batch is stored so it survives a reload or a change of
 // tablet, but workflow knows nothing about it: a member is live only while its order is Picking with
 // the owner's live claim, so completing, holding or taking an order over elsewhere just makes it leave.
+// A combined order is one slot (SPEC-combined-orders "Queues and lists"): each member is a row of its
+// own, and the members share the slot, so they join, leave and complete together.
 
 export type BatchOptions = { now?: Date };
 
 export const batchInclude = {
   owner: { select: { id: true, ...nameFields } },
   orders: {
-    orderBy: { slot: "asc" },
+    // Within a combined order's slot, members in fill order (the lead is the earliest order).
+    orderBy: [{ slot: "asc" }, { order: { orderedAt: "asc" } }, { orderId: "asc" }],
     include: {
       order: {
         select: {
@@ -113,29 +118,61 @@ const sameAttributes = (a: LineAttribute[], b: LineAttribute[]) =>
   a.length === b.length && a.every((x, i) => x.name === b[i]?.name && x.option === b[i]?.option);
 
 /**
+ * One chip per line of a slot: an order's own lines, or, for a combined order's slot, its aggregated
+ * lines (SPEC-combined-orders "Picking"). A chip names the slot's first order (the lead), so writes
+ * to one slot share one lane on screen; the line's parts name each member.
+ */
+function slotChips(
+  members: MemberRow[],
+  rows: UnitRow[],
+  notes: Map<string, number>,
+): { row: UnitRow; chip: PickBatchChip }[] {
+  const first = members[0] as MemberRow;
+  const chipOf = (row: UnitRow, line: PickBatchChip["line"]) => ({
+    row,
+    chip: { slot: first.slot, orderId: first.order.id, number: first.order.number, line },
+  });
+  if (members.length === 1) {
+    return rows
+      .filter(isWorkLine)
+      .map((row) => chipOf(row, toPickLine(row, notes.get(row.id) ?? 0)));
+  }
+  const rank = new Map(members.map((m, i) => [m.order.id, i]));
+  const ordered = rows.toSorted((a, b) => (rank.get(a.orderId) ?? 0) - (rank.get(b.orderId) ?? 0));
+  return aggregateLines(ordered).map((parts) =>
+    chipOf(parts[0] as UnitRow, toUnitPickLine(parts, notes)),
+  );
+}
+
+/**
  * The batch pick list (SPEC-picking "Batch list"): the live members' lines grouped by what's on the
  * shelf, groups in pick order with finished ones last, chips by slot with finished ones last.
  */
 async function batchGroups(tx: DbTx, live: MemberRow[]): Promise<PickBatchGroup[]> {
   if (live.length === 0) return [];
   const orderIds = live.map((m) => m.order.id);
-  const members = new Map(live.map((m) => [m.order.id, m]));
   const [rows, notes] = await Promise.all([
-    tx.orderItem.findMany({ where: { orderId: { in: orderIds } }, include: lineInclude }),
+    tx.orderItem.findMany({
+      where: { orderId: { in: orderIds } },
+      include: unitLineInclude,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
     lineNoteCounts(tx, orderIds),
   ]);
+  const slots = new Map<number, MemberRow[]>();
+  for (const member of live) slots.set(member.slot, [...(slots.get(member.slot) ?? []), member]);
 
   const byKey = new Map<string, PickBatchChip[]>();
-  for (const row of rows.filter(isWorkLine)) {
-    const member = members.get(row.orderId) as MemberRow;
-    const chip = {
-      slot: member.slot,
-      orderId: row.orderId,
-      number: member.order.number,
-      line: toPickLine(row, notes.get(row.id) ?? 0),
-    };
-    const key = shelfKey(row);
-    byKey.set(key, [...(byKey.get(key) ?? []), chip]);
+  for (const members of slots.values()) {
+    const ids = new Set(members.map((m) => m.order.id));
+    for (const { row, chip } of slotChips(
+      members,
+      rows.filter((r) => ids.has(r.orderId)),
+      notes,
+    )) {
+      const key = shelfKey(row);
+      byKey.set(key, [...(byKey.get(key) ?? []), chip]);
+    }
   }
 
   const groups = [...byKey].map(([key, chips]): PickBatchGroup & { id: string } => {
@@ -284,10 +321,30 @@ async function pickingRefusal(
   return live ? null : { messageKey: "errors.picking.claimRequired", params: {} };
 }
 
+/** The orders each asked-for order brings (itself, or its combined order's members), one entry per unit. */
+async function unitsOf(
+  tx: DbTx,
+  ids: readonly string[],
+): Promise<{ asked: string; orderIds: string[] }[]> {
+  const units: { asked: string; orderIds: string[] }[] = [];
+  const seen = new Set<string>();
+  for (const asked of ids) {
+    if (seen.has(asked)) continue;
+    const { orderIds } = await unitOrders(tx, asked);
+    for (const id of orderIds) seen.add(id);
+    units.push({ asked, orderIds });
+  }
+  return units;
+}
+
+const sameUnits = (a: { orderIds: string[] }[], b: { orderIds: string[] }[]) =>
+  a.length === b.length && a.every((u, i) => u.orderIds.join() === b[i]?.orderIds.join());
+
 /**
  * **Pick together**: begins picking every order for the actor and stores them as one batch, or does
  * nothing and reports why each refused order failed (like `claimMany`). Each order must be Pending
- * (begun through workflow's `transition`) or already Picking with the actor's live claim.
+ * (begun through workflow's `transition`) or already Picking with the actor's live claim. A combined
+ * order brings every member, all in one slot; the batch's size counts it once.
  */
 export async function createBatch(
   db: Db,
@@ -316,7 +373,13 @@ export async function createBatch(
         // Settings before the order locks: the lock order workflow uses everywhere.
         const settings = await loadSettings(tx);
         const expiry = settings.claimExpiryMinutes;
-        if (orders.length > settings.pickBatchMaxOrders) {
+        const units = await unitsOf(tx, ids);
+        if (units.length < PICK_BATCH_MIN_ORDERS) {
+          throw new AppError("BAD_REQUEST", "errors.validation", {
+            orders: "errors.field.invalid",
+          });
+        }
+        if (units.length > settings.pickBatchMaxOrders) {
           throw new AppError("BAD_REQUEST", "errors.picking.batchTooLarge", undefined, {
             params: { max: settings.pickBatchMaxOrders },
           });
@@ -332,7 +395,12 @@ export async function createBatch(
 
         // In id order, so two batches over the same orders can't deadlock; transition re-locks each
         // row, which it already holds.
-        const locked = new Map((await lockOrders(tx, ids)).map((o) => [o.id, o]));
+        const allIds = units.flatMap((u) => u.orderIds);
+        const locked = new Map((await lockOrders(tx, allIds)).map((o) => [o.id, o]));
+        // Combined or split since the first read: the queue the picker chose from is out of date.
+        if (!sameUnits(units, await unitsOf(tx, ids))) {
+          throw new AppError("CONFLICT", "errors.workflow.stale");
+        }
         // A zone the picker doesn't work in refuses the lot as FORBIDDEN, as claim many does.
         await assertWorksInAll(
           tx,
@@ -341,7 +409,10 @@ export async function createBatch(
         );
         const failures: OrderFailure[] = [];
         const alreadyPicking: string[] = [];
+        const asked = new Map(units.map((u) => [u.asked, u.orderIds]));
         for (const { id: orderId, expectedVersion } of orders) {
+          // A member of a combined order already brought by another one asked for.
+          if (!asked.has(orderId)) continue;
           const order = locked.get(orderId);
           if (!order) {
             failures.push({ orderId, messageKey: "errors.notFound", params: {} });
@@ -351,7 +422,7 @@ export async function createBatch(
               now,
             });
             if (refusal) failures.push({ orderId, ...refusal });
-            else alreadyPicking.push(orderId);
+            else alreadyPicking.push(...(asked.get(orderId) ?? []));
           } else {
             // Refusals throw before transition writes anything, so the transaction stays usable and
             // the remaining orders are still checked. Any failure rolls back the ones that moved.
@@ -373,15 +444,20 @@ export async function createBatch(
         }
         for (const orderId of alreadyPicking) await touchClaim(tx, actor, orderId, { now });
 
-        // Slots follow the queue (priority, then oldest) and are never renumbered.
+        // Slots follow the queue (priority, then oldest) and are never renumbered. A combined order
+        // ranks by its first member in the queue, as the queue shows it.
         const queued = await tx.order.findMany({
-          where: { id: { in: ids } },
+          where: { id: { in: allIds } },
           select: { id: true },
           orderBy: [...queueOrderBy],
         });
+        const unitOf = new Map(units.flatMap((u) => u.orderIds.map((id) => [id, u] as const)));
+        const slotted = [
+          ...new Set(queued.map((o) => unitOf.get(o.id) as (typeof units)[number])),
+        ].flatMap((unit, index) => unit.orderIds.map((orderId) => ({ orderId, slot: index + 1 })));
         // An order is in at most one open batch: joining this one takes it out of any other.
         await tx.pickBatchOrder.updateMany({
-          where: { orderId: { in: ids }, removedAt: null },
+          where: { orderId: { in: allIds }, removedAt: null },
           data: { removedAt: now },
         });
         const batch = await tx.pickBatch.create({
@@ -389,17 +465,17 @@ export async function createBatch(
             ownerId: actor.userId,
             stationId: actor.stationId,
             createdAt: now,
-            orders: { create: queued.map((o, index) => ({ orderId: o.id, slot: index + 1 })) },
+            orders: { create: slotted },
           },
         });
         // One row per order, so each order's timeline shows it joining (SPEC-order-activity).
-        for (const [index, o] of queued.entries()) {
+        for (const { orderId, slot } of slotted) {
           await recordAudit(tx, actor, {
             entityType: "PickBatch",
             entityId: batch.id,
             action: "pickBatch.create",
-            orderId: o.id,
-            after: { number: batch.number, slot: index + 1, orders: queued.map((q) => q.id) },
+            orderId,
+            after: { number: batch.number, slot, orders: slotted.map((q) => q.orderId) },
             at: now,
           });
         }

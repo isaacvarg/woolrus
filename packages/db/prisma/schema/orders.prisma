@@ -295,7 +295,8 @@ model PickBatch {
   @@map("pick_batches")
 }
 
-/// An order's place in a batch. Slots are given in queue order and never renumbered.
+/// An order's place in a batch. Slots are given in queue order and never renumbered; a combined
+/// order's members share one slot (SPEC-combined-orders "Queues and lists").
 model PickBatchOrder {
   batchId   String    @map("batch_id") @db.Uuid
   orderId   String    @map("order_id") @db.Uuid
@@ -306,7 +307,8 @@ model PickBatchOrder {
   order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@id([batchId, orderId])
-  @@unique([batchId, slot])
+  // Not unique: a combined order's members share a slot (hand-written trigger `pick_batch_orders_slot_group`).
+  @@index([batchId, slot])
   @@map("pick_batch_orders")
 }
 

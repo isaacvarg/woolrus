@@ -20,7 +20,9 @@ export type SuggestionOptions = { now?: Date };
 /**
  * Pending orders `createBatch` would take for the actor: no live claim by anyone else. In queue
  * order, the first `SUGGESTION_CANDIDATES` of them; those with nothing to pick are then dropped,
- * since there's nothing to walk for.
+ * since there's nothing to walk for. A combined order is one candidate (SPEC-combined-orders
+ * "Queues and lists"): its lead's id, number and version, its earliest order date and every
+ * member's lines, at its first member's place in the queue.
  */
 export async function listSuggestionCandidates(
   tx: DbTx,
@@ -30,6 +32,15 @@ export async function listSuggestionCandidates(
   now: Date,
 ): Promise<SuggestionOrder[]> {
   const cutoff = new Date(now.getTime() - expiryMinutes * 60_000);
+  const select = {
+    id: true,
+    number: true,
+    version: true,
+    orderedAt: true,
+    groupId: true,
+    group: { select: { leadOrderId: true } },
+    items: { include: lineInclude, orderBy: { id: "asc" } },
+  } as const;
   const orders = await tx.order.findMany({
     where: {
       status: "PENDING",
@@ -43,15 +54,35 @@ export async function listSuggestionCandidates(
     },
     orderBy: [...queueOrderBy],
     take: SUGGESTION_CANDIDATES,
-    select: {
-      id: true,
-      number: true,
-      version: true,
-      orderedAt: true,
-      items: { include: lineInclude, orderBy: { id: "asc" } },
-    },
+    select,
   });
-  return orders
+  // Members past the cut still ride with their combined order.
+  const groupIds = [...new Set(orders.flatMap((o) => (o.groupId ? [o.groupId] : [])))];
+  const rest =
+    groupIds.length === 0
+      ? []
+      : await tx.order.findMany({
+          where: { groupId: { in: groupIds }, id: { notIn: orders.map((o) => o.id) } },
+          select,
+        });
+
+  const units = new Map<string, (typeof orders)[number][]>();
+  for (const order of [...orders, ...rest]) {
+    const key = order.groupId ?? order.id;
+    units.set(key, [...(units.get(key) ?? []), order]);
+  }
+  return [...units.values()]
+    .map((members) => {
+      const first = members[0] as (typeof members)[number];
+      const lead = members.find((m) => m.id === first.group?.leadOrderId) ?? first;
+      return {
+        id: lead.id,
+        number: lead.number,
+        version: lead.version,
+        orderedAt: members.reduce((a, m) => (m.orderedAt < a ? m.orderedAt : a), first.orderedAt),
+        items: members.flatMap((m) => m.items),
+      };
+    })
     .map(({ items, ...order }) => ({
       ...order,
       lines: items.filter(isWorkLine).map((row) => ({
