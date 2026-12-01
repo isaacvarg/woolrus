@@ -1,7 +1,12 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { COMBINE_MAX_ORDERS, type OrderListRow, type OrderView } from "@woolrus/contracts";
+import {
+  COMBINE_MAX_ORDERS,
+  type OrderListRow,
+  type OrderView,
+  type WorkflowStatus,
+} from "@woolrus/contracts";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -13,12 +18,22 @@ import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 
+/** Open orders can be combined at any stage; the server refuses one with a live label. */
+const combinable: WorkflowStatus[] = ["PENDING", "PICKING", "PACKING", "QA", "READY"];
+
 /**
- * Admin's **Combine with…** on a Pending order (SPEC-combined-orders "Combining"): find other
- * Pending orders that aren't combined, tick them, give a reason. The server checks the address,
- * zone and labels, and refuses with the reason.
+ * Admin's **Combine with…** on an order, or **Add orders…** to a combined order
+ * (SPEC-combined-orders "Combining"): find other open orders that aren't combined, tick them, give
+ * a reason. The server checks the address, zone and labels, and refuses with the reason. `order`
+ * alone forms a new combined order, unless it is already in one; `group` adds to that one.
  */
-export function CombineDialog({ order }: { order: OrderView }) {
+export function CombineDialog({
+  order,
+  group: target,
+}: {
+  order?: OrderView;
+  group?: { id: string; version: number; size: number };
+}) {
   const t = useTranslations();
   const list = useOrderNumbers();
   const errorMessage = useErrorMessage();
@@ -30,11 +45,20 @@ export function CombineDialog({ order }: { order: OrderView }) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  // A member's page adds to its combined order, whose version the dialog reads when it opens.
+  const groupId = target?.id ?? order?.combined?.groupId;
+  const current = useQuery({
+    ...orpc.combine.get.queryOptions({ input: { groupId: groupId ?? "" } }),
+    enabled: open && !target && groupId !== undefined,
+  });
+  const group = target ?? (current.data && { ...current.data, size: current.data.members.length });
+  const size = groupId ? (group?.size ?? COMBINE_MAX_ORDERS) : 1;
+
   const candidates = useQuery({
     ...orpc.orders.list.queryOptions({
       input: {
         search: search.trim() || undefined,
-        statuses: ["PENDING"],
+        statuses: combinable,
         combined: false,
         sort: "orderedAt",
         dir: "asc",
@@ -44,28 +68,49 @@ export function CombineDialog({ order }: { order: OrderView }) {
     }),
     enabled: open,
   });
-  const rows = (candidates.data?.rows ?? []).filter((row) => row.id !== order.id);
+  const rows = (candidates.data?.rows ?? []).filter((row) => row.id !== order?.id);
   // Ticked orders stay listed while the search changes.
   const shown = [...picked.filter((p) => !rows.some((r) => r.id === p.id)), ...rows];
 
   const combine = useMutation({
-    mutationFn: () =>
-      client.combine.combine({
-        orders: [order, ...picked].map((o) => ({ id: o.id, expectedVersion: o.version })),
+    mutationFn: () => {
+      const versioned = (o: { id: string; version: number }) => ({
+        id: o.id,
+        expectedVersion: o.version,
+      });
+      if (groupId) {
+        if (!group) throw new Error("combined order not loaded");
+        return client.combine.combine({
+          orders: picked.map(versioned),
+          group: { id: groupId, expectedVersion: group.version },
+          reason: reason.trim(),
+        });
+      }
+      return client.combine.combine({
+        orders: [...(order ? [order] : []), ...picked].map(versioned),
         reason: reason.trim(),
-      }),
+      });
+    },
     onMutate: () => setError(null),
-    onSuccess: (group) => {
-      toast.success(t("combined.done", { numbers: list(group.members.map((m) => m.number)) }));
+    onSuccess: (saved) => {
+      toast.success(
+        groupId
+          ? t("combined.addDone", { numbers: list(picked.map((p) => p.number)) })
+          : t("combined.done", { numbers: list(saved.members.map((m) => m.number)) }),
+      );
       setOpen(false);
-      router.push(`/orders/combined/${group.id}`);
+      router.push(`/orders/combined/${saved.id}`);
     },
     // Shown in the dialog, so the reason (another address, a label) can be read and fixed.
     onError: (cause) => setError(errorMessage(cause)),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: orpc.orders.key() }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: orpc.orders.key() }),
+        queryClient.invalidateQueries({ queryKey: orpc.combine.key() }),
+      ]),
   });
 
-  const label = t("order.actions.combine");
+  const label = groupId ? t("order.actions.addOrders") : t("order.actions.combine");
   return (
     <DialogTrigger
       isOpen={open}
@@ -79,7 +124,7 @@ export function CombineDialog({ order }: { order: OrderView }) {
       }}
     >
       <Button className="btn-outline btn-lg">{label}</Button>
-      <Dialog title={t("combined.dialogTitle")}>
+      <Dialog title={groupId ? t("combined.addTitle") : t("combined.dialogTitle")}>
         {(close) => (
           <Form
             className="space-y-3"
@@ -108,7 +153,7 @@ export function CombineDialog({ order }: { order: OrderView }) {
                     key={row.id}
                     isSelected={isSelected}
                     // One more than the group can hold is left for the server to refuse.
-                    isDisabled={!isSelected && picked.length + 1 >= COMBINE_MAX_ORDERS}
+                    isDisabled={!isSelected && picked.length + size >= COMBINE_MAX_ORDERS}
                     onChange={(on) =>
                       setPicked((current) =>
                         on ? [...current, row] : current.filter((p) => p.id !== row.id),
@@ -148,9 +193,9 @@ export function CombineDialog({ order }: { order: OrderView }) {
                 type="submit"
                 className="btn-primary"
                 isPending={combine.isPending}
-                isDisabled={picked.length === 0}
+                isDisabled={picked.length === 0 || (groupId !== undefined && !group)}
               >
-                {t("combined.submit")}
+                {groupId ? t("combined.addSubmit") : t("combined.submit")}
               </Button>
             </div>
           </Form>

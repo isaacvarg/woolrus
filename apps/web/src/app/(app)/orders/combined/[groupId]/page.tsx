@@ -1,5 +1,7 @@
 import { Id } from "@woolrus/contracts";
+import { can } from "@woolrus/core";
 import { notFound } from "next/navigation";
+import { currentActor } from "@/server/actor";
 import { CombinedOrderView } from "./combined-order-view";
 
 /** The combined order page (SPEC-combined-orders "UI"); `combine.get` checks the reader. */
@@ -10,5 +12,11 @@ export default async function CombinedOrderPage({
 }) {
   const groupId = Id.safeParse((await params).groupId);
   if (!groupId.success) notFound();
-  return <CombinedOrderView groupId={groupId.data} />;
+  const actor = await currentActor();
+  return (
+    <CombinedOrderView
+      groupId={groupId.data}
+      canCombine={actor !== null && can(actor, "order.combine")}
+    />
+  );
 }

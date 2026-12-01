@@ -2,6 +2,7 @@ import type { PackApprovalInput } from "@woolrus/contracts";
 import type { Db, DbTx, Order, WorkflowStatus } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { requestRateFetch } from "../carriers/rates";
+import { splitForCancel } from "../combine/split";
 import { AppError, forbidden } from "../errors";
 import { followFreightOrder } from "../freight/booking";
 import {
@@ -82,7 +83,7 @@ export async function transition(
       ? group === null || group.version !== expectedGroupVersion
       : order.version !== expectedVersion;
   if (stale) throw new AppError("CONFLICT", "errors.workflow.stale");
-  // Cancelling one member splits it out first; that comes with splitting (#269).
+  // A member is cancelled alone: `cancel` splits it out first (SPEC-combined-orders "Cancel").
   if (group && kind === "cancel") {
     throw new AppError("CONFLICT", "errors.combine.splitFirst", undefined, {
       params: { number: await orderNumber(tx, orderId) },
@@ -316,16 +317,35 @@ export function resume(
   });
 }
 
-/** Any non-terminal status → Cancelled, with a reason and no live labels. */
+/**
+ * Any non-terminal status → Cancelled, with a reason and no live labels. An order in a combined
+ * order is split out first, in the same transaction: that needs an Admin and no label on the group
+ * (SPEC-combined-orders "Cancel").
+ */
 export function cancel(
   db: Db,
   actor: Actor,
   input: ReasonInput,
   options?: TransitionOptions,
 ): Promise<Order> {
-  return db.$transaction((tx) =>
-    transition(tx, actor, { ...input, to: "CANCELLED", kind: "cancel" }, options),
-  );
+  return db.$transaction(async (tx) => {
+    assertCan(actor, ruleFor("cancel").permission);
+    // Settings before any order lock, as in `transition`.
+    await claimExpiryMinutes(tx);
+    const ref = await tx.order.findUnique({
+      where: { id: input.orderId },
+      select: { groupId: true },
+    });
+    const expectedVersion = ref?.groupId
+      ? await splitForCancel(tx, actor, input, options)
+      : input.expectedVersion;
+    return transition(
+      tx,
+      actor,
+      { ...input, expectedVersion, to: "CANCELLED", kind: "cancel" },
+      options,
+    );
+  });
 }
 
 /** Admin override to any other status, with a reason. Skips gates, except reopening a Completed order with live labels. */

@@ -1,8 +1,12 @@
 {
   "en": {
-    "order_combine": "Combined with {numbers}: {reason}"
+    "order_combine": "Combined with {numbers}: {reason}",
+    "order_split": "Split from the combined order with {numbers}: {reason}",
+    "order_memberSplit": "{numbers} split out of the combined order: {reason}"
   },
   "es": {
-    "order_combine": "Combinó con {numbers}: {reason}"
+    "order_combine": "Combinó con {numbers}: {reason}",
+    "order_split": "Separado del pedido combinado con {numbers}: {reason}",
+    "order_memberSplit": "{numbers} separado del pedido combinado: {reason}"
   }
 }

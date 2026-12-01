@@ -135,25 +135,37 @@ export async function getCombinedOrder(
   assertCan(actor, "order.read");
   const group = await db.orderGroup.findUnique({
     where: { id: groupId },
-    include: {
-      createdBy: { select: nameFields },
-      members: {
-        orderBy: [{ orderedAt: "asc" }, { id: "asc" }],
-        include: {
-          items: {
-            orderBy: { createdAt: "asc" },
-            include: {
-              product: { select: { physical: true } },
-              voids: { where: { undoneAt: null }, select: { quantity: true } },
-            },
+    include: { createdBy: { select: nameFields } },
+  });
+  if (!group) throw notFound();
+  // A dissolved group has no members left: its page lists the orders split out of it.
+  const formerIds = group.dissolvedAt
+    ? (
+        await db.auditEvent.findMany({
+          where: {
+            action: { in: ["order.split", "order.memberSplit"] },
+            before: { path: ["groupId"], equals: groupId },
+            orderId: { not: null },
           },
+          select: { orderId: true },
+        })
+      ).flatMap((a) => (a.orderId ? [a.orderId] : []))
+    : [];
+  const orders = await db.order.findMany({
+    where: group.dissolvedAt ? { id: { in: formerIds } } : { groupId },
+    orderBy: [{ orderedAt: "asc" }, { id: "asc" }],
+    include: {
+      items: {
+        orderBy: { createdAt: "asc" },
+        include: {
+          product: { select: { physical: true } },
+          voids: { where: { undoneAt: null }, select: { quantity: true } },
         },
       },
     },
   });
-  if (!group) throw notFound();
 
-  const members = group.members.map((order) => {
+  const members = orders.map((order) => {
     const lines = order.items.map((item) => ({
       id: item.id,
       name: item.name,

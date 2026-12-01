@@ -264,8 +264,13 @@ export const OrderAction = z.enum([
   "takeOver",
   /** Apply or dismiss a change made in the store (SPEC-store-sync "Reviewing a flagged change"). */
   "resolveExternalChange",
-  /** Combine this Pending order with others to the same address (SPEC-combined-orders). */
+  /**
+   * Combine this order with others to the same address, or add orders to its combined order
+   * (SPEC-combined-orders).
+   */
   "combine",
+  /** Split this order out of its combined order. */
+  "split",
 ]);
 export type OrderAction = z.infer<typeof OrderAction>;
 

@@ -202,6 +202,8 @@ import {
   setVerified,
   setWeight,
   shipOrders,
+  splitGroup,
+  splitOrder,
   startLabRun,
   stationStatus,
   stuckLabels,
@@ -457,6 +459,10 @@ export const router = implementer.router({
     ),
     get: api.combine.get.handler(({ input, context }) =>
       getCombinedOrder(db, context.actor, input),
+    ),
+    split: api.combine.split.handler(({ input, context }) => splitOrder(db, context.actor, input)),
+    splitAll: api.combine.splitAll.handler(({ input, context }) =>
+      splitGroup(db, context.actor, input),
     ),
   },
   notes: {

@@ -16,7 +16,14 @@ test.afterAll(async () => {
     where: { customerName: { startsWith: "E2E combine " } },
     select: { id: true, groupId: true },
   });
-  const groupIds = [...new Set(ids.flatMap((o) => (o.groupId ? [o.groupId] : [])))];
+  // A dissolved group (split) has no members left, but still names its lead.
+  const led = await db.orderGroup.findMany({
+    where: { leadOrderId: { in: ids.map((o) => o.id) } },
+    select: { id: true },
+  });
+  const groupIds = [
+    ...new Set([...ids.flatMap((o) => (o.groupId ? [o.groupId] : [])), ...led.map((g) => g.id)]),
+  ];
   await db.order.updateMany({ where: { groupId: { in: groupIds } }, data: { groupId: null } });
   await db.orderGroup.deleteMany({ where: { id: { in: groupIds } } });
   // Labels keep their package (Restrict): drop them before the orders.
@@ -246,4 +253,57 @@ test("a member's Shipping tab and the combined page show the lead's shared box a
   await expect(page.getByTestId("shared-packages").getByText(`Tracking ${tracking}`)).toBeVisible(
     slowRender,
   );
+});
+
+test("an Admin splits one order out, then splits the rest, and the page turns read-only", async ({
+  page,
+}) => {
+  const customerName = `E2E combine ${crypto.randomUUID()}`;
+  const street = `${Math.floor(Math.random() * 1_000_000)} Split Rd`;
+  const orders = [];
+  for (const minutes of [60, 30, 10]) {
+    orders.push(
+      await createOrder({
+        customerName,
+        street,
+        orderedAt: new Date(Date.now() - minutes * 60_000),
+      }),
+    );
+  }
+  const [first, second, third] = orders;
+  if (!first || !second || !third) throw new Error("fixture");
+  const admin = await signInAs(page, ["ADMIN"]);
+  const group = await db.orderGroup.create({
+    data: { leadOrderId: first.id, createdById: admin.id },
+  });
+  await db.order.updateMany({
+    where: { id: { in: orders.map((o) => o.id) } },
+    data: { groupId: group.id, version: { increment: 1 } },
+  });
+
+  await page.goto(`/orders/combined/${group.id}`);
+  const members = page.getByTestId("combined-members");
+  await expect(members.getByRole("row")).toHaveCount(4, slowRender);
+  await page.getByRole("button", { name: `Split #${second.number}` }).click();
+  const dialog = page.getByRole("dialog", {
+    name: `Split #${second.number} from the combined order`,
+  });
+  await dialog.getByRole("textbox", { name: "Reason" }).fill("Customer wants it sooner");
+  await dialog.getByRole("button", { name: "Split" }).click();
+  await expect(members.getByRole("row")).toHaveCount(3, slowRender);
+  await expect(members).not.toContainText(`#${second.number}`);
+  expect(await db.order.findUniqueOrThrow({ where: { id: second.id } })).toMatchObject({
+    groupId: null,
+    status: "PENDING",
+  });
+
+  await page.getByRole("button", { name: "Split all" }).click();
+  const all = page.getByRole("dialog", { name: "Split every order out" });
+  await all.getByRole("textbox", { name: "Reason" }).fill("Shipping separately");
+  await all.getByRole("button", { name: "Split all" }).click();
+  // Dissolved: the page shows the orders it held, with no actions.
+  await expect(page.getByText(/This combined order was split/)).toBeVisible(slowRender);
+  await expect(page.getByRole("button", { name: "Split all" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Split #/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add orders…" })).toHaveCount(0);
 });

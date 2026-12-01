@@ -33,6 +33,7 @@ export * from "./carriers/ship-to";
 export * from "./combine/address-key";
 export * from "./combine/combine";
 export * from "./combine/queries";
+export * from "./combine/split";
 export * from "./combine/suggest";
 export * from "./csv";
 export * from "./enqueue";
