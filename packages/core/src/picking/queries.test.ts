@@ -1,11 +1,13 @@
+import type { PickGroupFilter } from "@woolrus/contracts";
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
-import { systemActor } from "../permissions";
+import { type Actor, systemActor } from "../permissions";
 import { updateSettings } from "../settings/service";
 import { createBatch, getBatch } from "./batches";
-import { getBatchSuggestions } from "./queries";
+import { createPickGroup } from "./groups";
+import { getBatchSuggestions, getPickGroups, SUGGESTION_CANDIDATES } from "./queries";
 
 // SPEC-picking A1, success criteria 19 and 20: the suggestions read over real Pending orders.
 
@@ -200,5 +202,143 @@ describe("getBatchSuggestions", () => {
     ).rejects.toMatchObject({
       kind: "FORBIDDEN",
     });
+  });
+});
+
+describe("getPickGroups", () => {
+  let keys = 0;
+  const addGroup = async (name: string, filters: PickGroupFilter[]) => {
+    const admin = await createActor(db, ["ADMIN"]);
+    keys += 1;
+    return createPickGroup(db, admin, {
+      idempotencyKey: `group-read-${String(keys).padStart(4, "0")}`,
+      name,
+      filters,
+    });
+  };
+  const read = async (actor: Actor) =>
+    getPickGroups(db, actor, { zoneId: await standardZoneId(db) });
+  const ids = (card?: { orders: { id: string }[] }) => card?.orders.map((o) => o.id);
+
+  it("sorts the Pending orders into groups by name, SKU and item type, then the catch-all", async () => {
+    const picker = await createActor(db, ["PICKER"]);
+    const fragrance = "0f4c1a52-6c1e-4b2f-9a59-3b0e5a2f7c11";
+    const samples = await addGroup("Samples", [{ type: "nameContains", value: "sample" }]);
+    const smp = await addGroup("SMP", [{ type: "skuContains", value: "-smp" }]);
+    const oils = await addGroup("Oils", [{ type: "itemType", lumexiaItemTypeId: fragrance }]);
+
+    const sample = await pendingOrder({ lines: [{ name: "Yarn Sample card" }] });
+    // The variation's SKU is read before the product's.
+    const bySku = await pendingOrder({
+      lines: [{ sku: "WOOL-1", variation: { sku: "WOOL-SMP" } }],
+    });
+    const oil = await pendingOrder({ lines: [{ name: "Lavender oil" }] });
+    await db.product.update({
+      where: { id: oil.items[0]?.productId as string },
+      data: { lumexiaItemTypeId: fragrance },
+    });
+    const plain = await pendingOrder({ lines: [{ name: "Candle" }] });
+
+    const result = await read(picker);
+
+    expect(result.groups.map((c) => c.group?.name ?? null)).toEqual([
+      samples.name,
+      smp.name,
+      oils.name,
+      null,
+    ]);
+    expect(result.groups.map(ids)).toEqual([
+      [sample.order.id],
+      [bySku.order.id],
+      [oil.order.id],
+      [plain.order.id],
+    ]);
+    expect(result).toMatchObject({ openBatch: null, truncated: false, catchAllName: null });
+  });
+
+  it("uses the same candidates as suggestions, and lines a batch walks for", async () => {
+    const picker = await createActor(db, ["PICKER"]);
+    const other = await createActor(db, ["PICKER"]);
+    await addGroup("Samples", [{ type: "nameContains", value: "sample" }]);
+    const shared = await pendingOrder({ lines: [{ name: "Sample" }] });
+    const item = shared.items[0] as never;
+    await pendingOrder({ lines: [{ sameAs: item }], status: "PICKING" });
+    await pendingOrder({
+      lines: [{ sameAs: item }],
+      claimedById: other.userId,
+      claimedAt: minutesAgo(1),
+    });
+    // A Rush Order line or a fully voided line never makes an order match.
+    const rush = await pendingOrder({
+      lines: [{ physical: false, name: "Sample rush" }, { name: "Candle" }],
+    });
+    const voided = await pendingOrder({
+      lines: [{ sameAs: item, voids: [{ quantity: 1 }] }, { name: "Candle" }],
+    });
+
+    const [samples, rest] = (await read(picker)).groups;
+
+    expect(ids(samples)).toEqual([shared.order.id]);
+    expect(ids(rest)).toEqual([rush.order.id, voided.order.id]);
+  });
+
+  it("puts an order in every matching group with several groups on, and names the catch-all", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const picker = await createActor(db, ["PICKER"]);
+    await addGroup("Samples", [{ type: "nameContains", value: "sample" }]);
+    await addGroup("Pails", [{ type: "nameContains", value: "pail" }]);
+    const both = await pendingOrder({ lines: [{ name: "Sample" }, { name: "Pail" }] });
+
+    expect((await read(picker)).groups.map(ids)).toEqual([[both.order.id], [], []]);
+
+    await updateSettings(db, admin, {
+      pickGroupsAllowMultiple: true,
+      pickGroupCatchAllName: "Bases",
+    });
+    const result = await read(picker);
+    expect(result.groups.map(ids)).toEqual([[both.order.id], [both.order.id], []]);
+    expect(result.catchAllName).toBe("Bases");
+  });
+
+  it("gives each group a batch of one cart", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const picker = await createActor(db, ["PICKER"]);
+    await updateSettings(db, admin, { pickBatchMaxOrders: 2 });
+    const [a, b] = await sharingOrders(3);
+
+    const [rest] = (await read(picker)).groups;
+
+    expect(rest?.batch.orders.map((o) => o.id)).toEqual([a?.id, b?.id]);
+    expect(rest?.orders).toHaveLength(3);
+  });
+
+  it("reports the open batch and a truncated read", async () => {
+    const picker = await createActor(db, ["PICKER"]);
+    const [a, b] = await sharingOrders(2);
+    const batch = await createBatch(db, picker, {
+      idempotencyKey: "groups-open",
+      orders: [a, b].map((o) => ({ id: o?.id as string, expectedVersion: o?.version as number })),
+    });
+    expect((await read(picker)).openBatch).toEqual({ id: batch.id, number: batch.number });
+
+    // Copies of a bare Pending order, newer than the rest: they fill the cap with nothing to pick.
+    const { order: bare } = await pendingOrder({ lines: [] });
+    await db.$executeRaw`
+      INSERT INTO orders
+      SELECT (jsonb_populate_record(NULL::orders, to_jsonb(o) || jsonb_build_object(
+        'id', gen_random_uuid(),
+        'woo_order_id', 900000 + n,
+        'number', 'T' || n,
+        'ordered_at', o.ordered_at + n * interval '1 second'))).*
+      FROM orders o, generate_series(1, ${SUGGESTION_CANDIDATES}::int) AS n
+      WHERE o.id = ${bare.id}::uuid`;
+    expect((await read(picker)).truncated).toBe(true);
+  });
+
+  it("forbids a Packer and a picker without the zone", async () => {
+    const packer = await createActor(db, ["PACKER"]);
+    const elsewhere = await createActor(db, ["PICKER"], { zoneIds: [] });
+    await expect(read(packer)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    await expect(read(elsewhere)).rejects.toMatchObject({ kind: "FORBIDDEN" });
   });
 });

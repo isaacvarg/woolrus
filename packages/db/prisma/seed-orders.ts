@@ -113,7 +113,7 @@ const products: DemoProduct[] = [
   { sku: "WAX-PAIL-LID", name: "Pail lid", bin: "F-02-2", weightOz: 16, dims: [12, 12, 1] },
   // Never weighed in the store.
   { sku: "MARKERS-10", name: "Stitch markers, 10 pack", bin: "B-02-1", dims: [4, 3, 1] },
-  // Matched by the seeded "Samples" pick group (SPEC-picking A2 "Dev data"); on no demo order yet.
+  // Matched by the seeded "Samples" pick group (SPEC-picking A2 "Dev data"), on Inés Serrano's order.
   { sku: "YARN-SMP", name: "Yarn sample card", bin: "B-02-2", weightOz: 0.5, dims: [6, 4, 1] },
 ];
 
@@ -237,6 +237,8 @@ const orders: DemoOrder[] = [
   { customer: "Sara Bello", status: "PENDING", lines: [["WAX-PAIL-5", 1]], progress: "none", ageHours: 27, inStageMinutes: 27 * 60 },
   { customer: "Tomás Gallo", status: "PENDING", lines: [["WAX-PAIL-5", 1]], progress: "none", ageHours: 26, inStageMinutes: 26 * 60 },
   { customer: "Olga Paredes", status: "PENDING", lines: [["WOOL-MER-RED", 2], ["MARKERS-10", 1]], progress: "none", ageHours: 2.5, inStageMinutes: 150 },
+  // A sample card on a Pending order, so the seeded "Samples" pick group has an order (SPEC-picking A2).
+  { customer: "Inés Serrano", status: "PENDING", lines: [["YARN-SMP", 2], ["WOOL-MER-NAVY", 1]], progress: "none", ageHours: 3.5, inStageMinutes: 210 },
 ];
 
 const flow: WorkflowStatus[] = ["PENDING", "PICKING", "PACKING", "QA", "READY", "COMPLETED"];

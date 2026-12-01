@@ -331,6 +331,50 @@ export const BatchSuggestions = z.object({
 });
 export type BatchSuggestions = z.infer<typeof BatchSuggestions>;
 
+/**
+ * How many Pending orders the suggestions and pick groups reads take, oldest and most urgent first
+ * (SPEC-picking A2). Past it, the groups read reports `truncated`.
+ */
+export const PICK_CANDIDATE_LIMIT = 500;
+
+const PickOrderRef = z.object({ id: Id, number: z.string(), version: z.number().int() });
+
+/**
+ * One pick group's Pending orders (SPEC-picking A2 "Pick groups"), or the catch-all's when `group`
+ * is null. Empty groups are returned too, so the cards keep a stable layout.
+ */
+export const PickGroupCard = z.object({
+  group: z.object({ id: Id, name: z.string() }).nullable(),
+  /** In queue order, each at the version it was read at. */
+  orders: z.array(PickOrderRef),
+  units: z.number().int(),
+  weightOz: z.number(),
+  missingWeightCount: z.number().int(),
+  /** The oldest order; null when the group is empty. */
+  oldest: z.object({ number: z.string(), orderedAt: z.date() }).nullable(),
+  /**
+   * What **Pick these** takes: the group's orders in queue order, up to one cart by count and
+   * weight. A first order over the weight limit by itself is taken alone, flagged `overWeight`.
+   */
+  batch: z.object({
+    orders: z.array(PickOrderRef),
+    weightOz: z.number(),
+    overWeight: z.boolean(),
+  }),
+});
+export type PickGroupCard = z.infer<typeof PickGroupCard>;
+
+export const PickGroupCards = z.object({
+  /** Each group in `position` order, then the catch-all. */
+  groups: z.array(PickGroupCard),
+  /** `Settings.pickGroupCatchAllName`; null shows the translated default. */
+  catchAllName: z.string().nullable(),
+  openBatch: z.object({ id: Id, number: z.number().int() }).nullable(),
+  /** The read hit its cap: only the oldest Pending orders were grouped. */
+  truncated: z.boolean(),
+});
+export type PickGroupCards = z.infer<typeof PickGroupCards>;
+
 const tags = ["Picking"];
 
 export const picking = {
@@ -436,6 +480,15 @@ export const pickBatches = {
     })
     .input(ZoneScopedInput)
     .output(BatchSuggestions),
+  groups: base
+    .route({
+      method: "GET",
+      path: "/pick-batches/groups",
+      tags,
+      summary: "Pick groups: one zone's Pending orders sorted into the admin's pick groups",
+    })
+    .input(ZoneScopedInput)
+    .output(PickGroupCards),
   get: base
     .route({ method: "GET", path: "/pick-batches/{id}", tags, summary: "A pick batch" })
     .input(z.object({ id: Id }))

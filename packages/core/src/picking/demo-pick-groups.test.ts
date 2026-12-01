@@ -2,8 +2,9 @@ import type { Db } from "@woolrus/db";
 import { seedDemoOrders } from "@woolrus/db/demo";
 import { seedPickGroups } from "@woolrus/db/demo-pick-groups";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createActor, resetDb, testDb } from "../../test/db";
+import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { listPickGroups } from "./groups";
+import { getPickGroups } from "./queries";
 
 // Pick groups dev data (SPEC-picking A2 "Dev data"): Samples and Pails, valid for the contract, and
 // demo products linked to Lumexia item types.
@@ -28,5 +29,13 @@ describe("seedPickGroups", () => {
       await db.product.count({ where: { name: { contains: "Sample", mode: "insensitive" } } }),
     ).toBeGreaterThan(0);
     expect(await db.product.count({ where: { lumexiaItemTypeId: { not: null } } })).toBe(5);
+
+    // The Pending queue's Samples and Pails cards each have orders to pick.
+    const picker = await createActor(db, ["PICKER"]);
+    const cards = await getPickGroups(db, picker, { zoneId: await standardZoneId(db) });
+    const samples = cards.groups.find((c) => c.group?.name === "Samples");
+    const pails = cards.groups.find((c) => c.group?.name === "Pails");
+    expect(samples?.orders.length).toBeGreaterThan(0);
+    expect(pails?.orders.length).toBeGreaterThan(1);
   });
 });
