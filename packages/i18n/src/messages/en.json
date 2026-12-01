@@ -458,11 +458,12 @@
     "suggestions": {
       "title": "Suggested batches",
       "card": "Suggested batch {index}",
-      "summary": "{orders, plural, one {# order} other {# orders}} · {units, plural, one {# item} other {# items}} · {stops, plural, one {# stop} other {# stops}}",
-      "oldest": "Oldest #{number}, {age}",
-      "weightIncomplete": "weight incomplete",
+      "summary": "{orders, plural, one {# order} other {# orders}} · {units, plural, one {# item} other {# items}}",
+      "shares": "Shares: {products}",
+      "more": "+{count} more",
+      "orders": "{count, plural, one {# order} other {# orders}}",
+      "sharedIn": "{name} ×{units} in {orders, plural, one {# order} other {# orders}}",
       "overWeight": "Over cart weight",
-      "shared": "{name} ×{units} · {orders} orders",
       "pickThese": "Pick these",
       "selectThese": "Select these",
       "finishFirst": "Finish Batch {number} first"

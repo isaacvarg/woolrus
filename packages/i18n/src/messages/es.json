@@ -458,11 +458,12 @@
     "suggestions": {
       "title": "Lotes sugeridos",
       "card": "Lote sugerido {index}",
-      "summary": "{orders, plural, one {# pedido} other {# pedidos}} · {units, plural, one {# artículo} other {# artículos}} · {stops, plural, one {# parada} other {# paradas}}",
-      "oldest": "Más antiguo #{number}, {age}",
-      "weightIncomplete": "peso incompleto",
+      "summary": "{orders, plural, one {# pedido} other {# pedidos}} · {units, plural, one {# artículo} other {# artículos}}",
+      "shares": "Comparten: {products}",
+      "more": "+{count} más",
+      "orders": "{count, plural, one {# pedido} other {# pedidos}}",
+      "sharedIn": "{name} ×{units} en {orders, plural, one {# pedido} other {# pedidos}}",
       "overWeight": "Excede el peso del carrito",
-      "shared": "{name} ×{units} · {orders} pedidos",
       "pickThese": "Surtir estos",
       "selectThese": "Seleccionar estos",
       "finishFirst": "Termina primero el lote {number}"
