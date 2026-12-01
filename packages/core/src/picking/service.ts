@@ -16,12 +16,13 @@ import { type Actor, assertCan } from "../permissions";
 import { claimExpiryMinutes, holdsClaim, isClaimLive, touchClaim } from "../workflow/claims";
 import { toOrderDetails } from "../workflow/detail";
 import { evaluateGate, loadGateSnapshot } from "../workflow/gates";
-import { type LockedOrder, lockOrder } from "../workflow/lock";
+import { type LockedOrder, lockUnit } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { displayName } from "../workflow/people";
 import { toAttributes } from "../workflow/queries";
 import { type LineRow, lineInclude } from "./lines";
 import { pickOrder } from "./sort";
+import { loadPickUnit, partsOf, type UnitRow, unitPickLines } from "./unit-lines";
 
 // Line picks (SPEC-picking "Pick rules"). Only the claim holder writes an order's lines, and the
 // order row lock orders those writes against transitions. So pick writes don't bump Order.version:
@@ -79,13 +80,21 @@ export async function lockForPicking(
 ): Promise<LockedOrder> {
   // Settings before the order lock: the lock order workflow uses everywhere.
   const expiry = await claimExpiryMinutes(tx);
-  const order = await lockOrder(tx, orderId);
+  // A combined order is picked as one: lock every member, as its transitions do. Its claim is on
+  // every member, so the order's own claim answers for the group.
+  const { order } = await lockUnit(tx, orderId);
   if (order.status !== "PICKING") throw new AppError("CONFLICT", "errors.picking.notPicking");
   if (!isClaimLive(order, expiry, now) || !holdsClaim(actor, order.claimedById)) {
     throw new AppError("CONFLICT", "errors.picking.claimRequired");
   }
   return order;
 }
+
+/**
+ * How a write spreads over an aggregated line of a combined order (SPEC-combined-orders "Picking"):
+ * the parts in fill order in, each part's write out (null leaves it as it is).
+ */
+type Plan = (parts: LineRow[], now: Date) => (LineWrite | null)[];
 
 /** For the writes that also add a line note: run once per key, and the note's text. */
 type WithNote = { idempotencyKey: string; note: (row: LineRow) => string };
@@ -104,10 +113,17 @@ async function writeLine(
   decide: (row: LineRow, now: Date) => LineWrite,
   { now = new Date() }: PickOptions,
   withNote?: WithNote,
+  plan?: Plan,
 ): Promise<PickLineResult> {
   assertCan(actor, "order.pick");
   return db.$transaction(async (tx) => {
-    if (!withNote) return writeLineIn(tx, actor, itemId, op, decide, now);
+    if (!withNote) {
+      if (plan) {
+        const parts = await aggregateOf(tx, actor, itemId, now);
+        if (parts.length > 1) return writePartsIn(tx, actor, parts, op, plan, now);
+      }
+      return writeLineIn(tx, actor, itemId, op, decide, now);
+    }
     const { idempotencyKey: key } = withNote;
     const procedure = `picking.${op}`;
     // A replay is answered before the checks, which may no longer pass (the order moved on).
@@ -181,8 +197,108 @@ export async function writeLineIn(
   return lineResult(tx, order.id, updated);
 }
 
+/**
+ * Locks the line's order for picking and returns the line's parts when the order is combined and
+ * other members share the line; one part or none otherwise.
+ */
+async function aggregateOf(tx: DbTx, actor: Actor, itemId: string, now: Date): Promise<UnitRow[]> {
+  const ref = await tx.orderItem.findUnique({ where: { id: itemId }, select: { orderId: true } });
+  if (!ref) throw notFound();
+  const order = await lockForPicking(tx, actor, ref.orderId, now);
+  if (order.groupId === null) return [];
+  return partsOf(await loadPickUnit(tx, order.id), itemId);
+}
+
+/**
+ * Writes an aggregated line's parts by `plan`, each with its own audit row on its own order, then
+ * refreshes the group's claim and notifies every member. The caller has locked the unit.
+ */
+async function writePartsIn(
+  tx: DbTx,
+  actor: Actor,
+  parts: UnitRow[],
+  op: ActionVerb<"pick">,
+  plan: Plan,
+  now: Date,
+): Promise<PickLineResult> {
+  const writes = plan(parts, now);
+  for (const [i, part] of parts.entries()) {
+    const data = writes[i];
+    if (!data) continue;
+    const updated = await tx.orderItem.update({ where: { id: part.id }, data });
+    await recordAudit(tx, actor, {
+      entityType: "OrderItem",
+      entityId: part.id,
+      action: `pick.${op}`,
+      orderId: part.orderId,
+      before: { pickStatus: part.pickStatus, pickedQuantity: part.pickedQuantity },
+      after: { pickStatus: updated.pickStatus, pickedQuantity: updated.pickedQuantity },
+      at: now,
+    });
+  }
+  const first = parts[0] as UnitRow;
+  await touchClaim(tx, actor, first.orderId, { now });
+  const members = await tx.order.findMany({
+    where: { id: { in: [...new Set(parts.map((p) => p.orderId))] } },
+    select: { id: true, status: true },
+  });
+  for (const member of members) await notifyOrderChanged(tx, member);
+  const row = await tx.orderItem.findUniqueOrThrow({
+    where: { id: first.id },
+    include: lineInclude,
+  });
+  return lineResult(tx, first.orderId, row);
+}
+
+/** Fills `quantity` units over the parts: adds lead first, takes away last member first. */
+const fillTo =
+  (actor: Actor, quantity: number): Plan =>
+  (parts, now) => {
+    const active = parts.map(activeQuantity);
+    if (quantity > active.reduce((a, b) => a + b, 0)) throw tooBig("quantity");
+    const next = parts.map((p) => p.pickedQuantity);
+    let change = quantity - next.reduce((a, b) => a + b, 0);
+    if (change > 0) {
+      // Lines still to pick first; a line marked Out of Stock only once those are full.
+      for (const status of ["PENDING", "OUT_OF_STOCK"] as const) {
+        for (const [i, part] of parts.entries()) {
+          if (part.pickStatus !== status) continue;
+          const take = Math.min(change, (active[i] ?? 0) - (next[i] ?? 0));
+          next[i] = (next[i] ?? 0) + take;
+          change -= take;
+        }
+      }
+    } else {
+      for (let i = parts.length - 1; i >= 0 && change < 0; i--) {
+        const take = Math.min(-change, next[i] ?? 0);
+        next[i] = (next[i] ?? 0) - take;
+        change += take;
+      }
+    }
+    return parts.map((part, i) => {
+      const picked = next[i] ?? 0;
+      if (picked === part.pickedQuantity) return null;
+      return {
+        pickStatus: picked === active[i] ? "PICKED" : "PENDING",
+        pickedQuantity: picked,
+        pickedById: picked > 0 ? actor.userId : null,
+        pickedAt: picked > 0 ? now : null,
+        substitutionNote: null,
+      };
+    });
+  };
+
 /** A line as the pick screen shows it, with the order's done/total counts. */
 export async function lineResult(tx: DbTx, orderId: string, row: LineRow): Promise<PickLineResult> {
+  const { groupId } = await tx.order.findUniqueOrThrow({
+    where: { id: orderId },
+    select: { groupId: true },
+  });
+  if (groupId !== null) {
+    const { lines, done, total } = await unitPickLines(tx, await loadPickUnit(tx, orderId));
+    const line = lines.find((l) => l.parts?.some((p) => p.itemId === row.id));
+    if (line) return { line, done, total };
+  }
   const notes = await lineAndPackageNoteCounts(tx, orderId);
   return {
     line: toPickLine(row, notes.items.get(row.id) ?? 0),
@@ -217,6 +333,17 @@ export function pickLine(
       };
     },
     options,
+    undefined,
+    quantity === undefined
+      ? (parts, now) =>
+          parts.map((part) => ({
+            pickStatus: "PICKED",
+            pickedQuantity: activeQuantity(part),
+            pickedById: actor.userId,
+            pickedAt: now,
+            substitutionNote: null,
+          }))
+      : fillTo(actor, quantity),
   );
 }
 
@@ -240,6 +367,20 @@ export function unpickLine(
       substitutionNote: null,
     }),
     options,
+    undefined,
+    // Every order's share of the line goes back.
+    (parts) =>
+      parts.map((part) =>
+        part.pickStatus === "PENDING" && part.pickedQuantity === 0
+          ? null
+          : {
+              pickStatus: "PENDING",
+              pickedQuantity: 0,
+              pickedById: null,
+              pickedAt: null,
+              substitutionNote: null,
+            },
+      ),
   );
 }
 
@@ -365,6 +506,23 @@ export async function getPickView(
     }),
   ]);
   if (!detail) throw notFound();
+
+  const unit = order.groupId === null ? null : await loadPickUnit(db, orderId);
+  if (unit && unit.groupId !== null) {
+    // A combined order: every member's lines on one screen (SPEC-combined-orders "Picking").
+    const physical = unit.rows.filter((row) => row.product?.physical ?? true);
+    const { lines, done, total } = await unitPickLines(db, unit);
+    return {
+      order: detail,
+      customerNote: order.customerNote,
+      lines,
+      voidedLines: physical.filter((row) => !isWorkLine(row)).length,
+      done,
+      total,
+      unmet: evaluateGate("picked", snapshot),
+      batch: membership ? { ...membership.batch, slot: membership.slot } : null,
+    };
+  }
 
   const physical = order.items.filter((row) => row.product?.physical ?? true);
   const work = physical.filter(isWorkLine);

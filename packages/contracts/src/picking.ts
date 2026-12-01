@@ -15,7 +15,26 @@ import { PICK_BATCH_MAX_ORDERS_CEILING } from "./settings";
 // they set an absolute state, so a replay is harmless and they don't carry the order's version.
 // Out of Stock and Substituted also write a line note, so they carry an idempotency key.
 
-/** One card on the pick screen. `quantity` is what's left to pick after voids. */
+/**
+ * One order's share of a line on a combined order's pick screen (SPEC-combined-orders "Picking"):
+ * the member line itself, which Out of Stock and Substituted write.
+ */
+export const PickLinePart = z.object({
+  itemId: Id,
+  orderId: Id,
+  number: z.string(),
+  quantity: z.number().int(),
+  pickedQuantity: z.number().int(),
+  pickStatus: PickStatus,
+});
+export type PickLinePart = z.infer<typeof PickLinePart>;
+
+/**
+ * One card on the pick screen. `quantity` is what's left to pick after voids. On a combined order
+ * a card is every member's line for the same product and variation, its counts summed, and `parts`
+ * lists them in fill order (lead first, then by order date); `id` is the first part's. Absent for
+ * an order alone.
+ */
 export const PickLine = z.object({
   id: Id,
   name: z.string(),
@@ -30,6 +49,7 @@ export const PickLine = z.object({
   pickedBy: z.object({ name: z.string() }).nullable(),
   pickedAt: z.date().nullable(),
   noteCount: z.number().int(),
+  parts: z.array(PickLinePart).optional(),
 });
 export type PickLine = z.infer<typeof PickLine>;
 
