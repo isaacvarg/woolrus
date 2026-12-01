@@ -187,10 +187,13 @@ test("a Packer packs a combined order: one card per product with order chips, sh
 
   // Three taps fill the lead's line, then the member's, into the lead's box.
   const put = item.getByRole("button", { name: /^Put one .* in the selected package$/ });
-  for (const left of ["2 left", "1 left", "0 left"]) {
+  for (const left of ["2 left", "1 left"]) {
     await put.click();
     await expect(item.getByTestId("pack-left")).toHaveText(left);
   }
+  // The last one: a packed card shows no count left.
+  await put.click();
+  await expect(page.getByTestId("pack-all-packed")).toBeVisible();
   const box = page.getByTestId("pack-package");
   await expect(box.getByTestId("order-chip")).toHaveText([`#${lead.number}`, `#${member.number}`]);
 });
