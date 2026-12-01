@@ -175,6 +175,9 @@ export const AdminSettings = z.object({
   pickBatchMaxOrders: z.number(),
   pickBatchSuggestionCount: z.number(),
   pickBatchMaxWeightOz: z.number().nullable(),
+  /** Pick groups' catch-all name; null shows the translated default (SPEC-picking A2). */
+  pickGroupCatchAllName: z.string().nullable(),
+  pickGroupsAllowMultiple: z.boolean(),
   stageSlaMinutes: StageSlaMinutes,
   weightDisplay: WeightDisplay,
   piiRetentionDays: z.number().nullable(),
@@ -233,6 +236,9 @@ export const UpdateSettingsInput = z.object({
   pickBatchMaxOrders: PickBatchMaxOrders.optional(),
   pickBatchSuggestionCount: PickBatchSuggestionCount.optional(),
   pickBatchMaxWeightOz: PickBatchMaxWeightOz.optional(),
+  /** Unique among the pick groups' names, ignoring case. */
+  pickGroupCatchAllName: z.string().trim().min(1).max(60).nullable().optional(),
+  pickGroupsAllowMultiple: z.boolean().optional(),
   stageSlaMinutes: StageSlaMinutes.optional(),
   weightDisplay: WeightDisplay.optional(),
   piiRetentionDays: PiiRetentionDays.optional(),

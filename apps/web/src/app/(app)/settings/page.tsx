@@ -1,4 +1,5 @@
 import { can } from "@woolrus/core";
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { currentActor } from "@/server/actor";
 import { GeneralSection } from "./general-form";
@@ -14,6 +15,13 @@ export default async function SettingsPage() {
       {actor && can(actor, "settings.manage") ? (
         <>
           <GeneralSection />
+          <Link
+            href="/settings/pick-groups"
+            className="block rounded-box bg-base-100 p-4 shadow-sm hover:bg-base-200"
+          >
+            <span className="font-semibold">{t("pickGroups.manage")}</span>
+            <span className="block text-sm text-base-content/70">{t("pickGroups.manageHint")}</span>
+          </Link>
           <IntegrationsSection />
         </>
       ) : (

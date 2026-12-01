@@ -16,6 +16,7 @@ import { StoreError } from "../adapters/woocommerce/errors";
 import { recordAudit } from "../audit";
 import { AppError } from "../errors";
 import { type Actor, assertCan } from "../permissions";
+import { assertGroupNameFree, lockPickGroups } from "../picking/group-names";
 import { configuredStore } from "../sync/schedule";
 import { encryptSecret } from "./crypto";
 import { encryptionKey } from "./env";
@@ -80,6 +81,8 @@ function toAdminSettings(row: Settings): AdminSettings {
     pickBatchMaxOrders: row.pickBatchMaxOrders,
     pickBatchSuggestionCount: row.pickBatchSuggestionCount,
     pickBatchMaxWeightOz: row.pickBatchMaxWeightOz,
+    pickGroupCatchAllName: row.pickGroupCatchAllName,
+    pickGroupsAllowMultiple: row.pickGroupsAllowMultiple,
     stageSlaMinutes: sla.success ? sla.data : {},
     weightDisplay: row.weightDisplay,
     piiRetentionDays: row.piiRetentionDays,
@@ -137,6 +140,14 @@ export async function updateSettings(
     await assertShipmentTracking(db, connect);
   }
   return db.$transaction(async (tx) => {
+    // The catch-all's name can't be a pick group's (SPEC-picking A2); the lock keeps a group
+    // created meanwhile from taking it.
+    if (typeof patch.pickGroupCatchAllName === "string") {
+      await lockPickGroups(tx);
+      await assertGroupNameFree(tx, patch.pickGroupCatchAllName, {
+        field: "pickGroupCatchAllName",
+      });
+    }
     const row = await loadSettings(tx);
     const current = toAdminSettings(row);
     const changed = (Object.keys(patch) as (keyof UpdateSettingsInput)[]).filter(
