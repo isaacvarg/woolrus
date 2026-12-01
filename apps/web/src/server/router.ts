@@ -68,6 +68,7 @@ import {
   getOrderActivity,
   getOrderShipping,
   getPackView,
+  getPickGroups,
   getPickView,
   getPlacards,
   getPublicSettings,
@@ -566,6 +567,9 @@ export const router = implementer.router({
     ),
     suggestions: api.pickBatches.suggestions.handler(({ input, context }) =>
       getBatchSuggestions(db, context.actor, input),
+    ),
+    groups: api.pickBatches.groups.handler(({ input, context }) =>
+      getPickGroups(db, context.actor, input),
     ),
     get: api.pickBatches.get.handler(({ input, context }) => getBatch(db, context.actor, input)),
     scan: api.pickBatches.scan.handler(({ input, context }) => scanBatch(db, context.actor, input)),

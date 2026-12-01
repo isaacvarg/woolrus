@@ -540,7 +540,20 @@
       "printed": "Impresa {times}×"
     },
     "packagesColumn": "Paquetes",
-    "printColumn": "Etiquetas"
+    "printColumn": "Etiquetas",
+    "view": {
+      "label": "Vista de pendientes",
+      "suggestions": "Lotes sugeridos",
+      "groups": "Grupos"
+    },
+    "groups": {
+      "title": "Grupos de surtido",
+      "noOrders": "Sin pedidos",
+      "batchTakes": "Surtir estos toma {count} ({weight})",
+      "showing": "Mostrando <em>{name}</em> ·",
+      "setUp": "Configurar grupos de surtido",
+      "truncated": "Mostrando los {count} pedidos pendientes más antiguos"
+    }
   },
   "order": {
     "title": "Pedido #{number}",

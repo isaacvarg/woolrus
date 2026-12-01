@@ -540,7 +540,20 @@
       "printed": "Printed {times}×"
     },
     "packagesColumn": "Packages",
-    "printColumn": "Labels"
+    "printColumn": "Labels",
+    "view": {
+      "label": "Pending view",
+      "suggestions": "Suggested batches",
+      "groups": "Groups"
+    },
+    "groups": {
+      "title": "Pick groups",
+      "noOrders": "No orders",
+      "batchTakes": "Pick these takes {count} ({weight})",
+      "showing": "Showing <em>{name}</em> ·",
+      "setUp": "Set up pick groups",
+      "truncated": "Showing the oldest {count} Pending orders"
+    }
   },
   "order": {
     "title": "Order #{number}",
