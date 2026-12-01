@@ -20,3 +20,21 @@ model OrderGroup {
   @@index([leadOrderId])
   @@map("order_groups")
 }
+
+/// An Admin dismissed a combine suggestion (SPEC-combined-orders "Address key and suggestions"). Stored
+/// per pair of orders, the lower id first (a hand-written CHECK), so a set stays hidden until an order
+/// that no pair covers joins it.
+model CombineDismissal {
+  orderAId      String   @map("order_a_id") @db.Uuid
+  orderBId      String   @map("order_b_id") @db.Uuid
+  dismissedById String   @map("dismissed_by_id") @db.Uuid
+  dismissedAt   DateTime @default(now()) @map("dismissed_at") @db.Timestamptz(3)
+
+  orderA      Order @relation("CombineDismissalA", fields: [orderAId], references: [id], onDelete: Cascade)
+  orderB      Order @relation("CombineDismissalB", fields: [orderBId], references: [id], onDelete: Cascade)
+  dismissedBy User  @relation("CombineDismissedBy", fields: [dismissedById], references: [id], onDelete: Restrict)
+
+  @@id([orderAId, orderBId])
+  @@index([orderBId])
+  @@map("combine_dismissals")
+}

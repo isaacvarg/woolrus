@@ -8,16 +8,24 @@ import { ExpectedVersion, Reason, WorkflowStatus } from "./orders";
 /** The most orders one combined order holds (SPEC-combined-orders, assumption 5). */
 export const COMBINE_MAX_ORDERS = 10;
 
-export const CombineOrdersInput = z.object({
-  orders: z
-    .array(z.object({ id: Id, expectedVersion: ExpectedVersion }))
-    .min(2)
-    .max(COMBINE_MAX_ORDERS, "errors.combine.tooMany")
-    .refine((orders) => new Set(orders.map((o) => o.id)).size === orders.length, {
-      message: "errors.field.invalid",
-    }),
-  reason: Reason,
-});
+export const CombineOrdersInput = z
+  .object({
+    orders: z
+      .array(z.object({ id: Id, expectedVersion: ExpectedVersion }))
+      .min(1)
+      .max(COMBINE_MAX_ORDERS, "errors.combine.tooMany")
+      .refine((orders) => new Set(orders.map((o) => o.id)).size === orders.length, {
+        message: "errors.field.invalid",
+      }),
+    /** Add `orders` to this live combined order rather than forming a new one. */
+    group: z.object({ id: Id, expectedVersion: ExpectedVersion }).optional(),
+    reason: Reason,
+  })
+  // A new combined order needs two orders; one is enough to add to a group.
+  .refine((input) => input.group !== undefined || input.orders.length >= 2, {
+    path: ["orders"],
+    message: "errors.field.invalid",
+  });
 export type CombineOrdersInput = z.infer<typeof CombineOrdersInput>;
 
 /** A line of a member, as the combined order page lists it. */
@@ -62,6 +70,51 @@ export const CombinedOrderView = z.object({
 });
 export type CombinedOrderView = z.infer<typeof CombinedOrderView>;
 
+/**
+ * Why an Admin should look twice before combining (SPEC-combined-orders "Address key and
+ * suggestions"): the orders chose different shipping methods, came from different customer emails, or
+ * one is past Pending (combining sends it back).
+ */
+export const CombineWarning = z.enum(["shippingMethod", "customerEmail", "pastPending"]);
+export type CombineWarning = z.infer<typeof CombineWarning>;
+
+export const CombineSuggestionOrder = z.object({
+  id: Id,
+  number: z.string(),
+  customerName: z.string(),
+  piiRedacted: z.boolean(),
+  status: WorkflowStatus,
+  orderedAt: z.date(),
+  /** Active units of physical lines, as the queues count them. */
+  itemCount: z.number().int(),
+  shippingMethod: z.string().nullable(),
+  version: z.number().int(),
+  /** Already in the suggestion's combined order. */
+  inGroup: z.boolean(),
+});
+export type CombineSuggestionOrder = z.infer<typeof CombineSuggestionOrder>;
+
+/**
+ * Orders that could ship together: the same address key, in one non-freight zone. With `group` it is
+ * "Add to #lead" (the Pending orders join that combined order); without, "Combine" (a new one).
+ */
+export const CombineSuggestion = z.object({
+  group: z.object({ id: Id, version: z.number().int(), leadNumber: z.string() }).nullable(),
+  /** The group's members first (lead first), then the others by order date. */
+  orders: z.array(CombineSuggestionOrder).min(2),
+  warnings: z.array(CombineWarning),
+});
+export type CombineSuggestion = z.infer<typeof CombineSuggestion>;
+
+export const CombineDismissInput = z.object({
+  orderIds: z
+    .array(Id)
+    .min(2)
+    .max(COMBINE_MAX_ORDERS * 2)
+    .refine((ids) => new Set(ids).size === ids.length, { message: "errors.field.invalid" }),
+});
+export type CombineDismissInput = z.infer<typeof CombineDismissInput>;
+
 const tags = ["Combined orders"];
 
 export const combine = {
@@ -70,10 +123,28 @@ export const combine = {
       method: "POST",
       path: "/orders/combine",
       tags,
-      summary: "Combine 2–10 Pending orders to the same address into one combined order (admin)",
+      summary:
+        "Combine 2–10 Pending orders to the same address into one combined order, or add Pending orders to one (admin)",
     })
     .input(CombineOrdersInput)
     .output(CombinedOrderView),
+  suggestions: base
+    .route({
+      method: "GET",
+      path: "/orders/combine/suggestions",
+      tags,
+      summary: "Open orders that could be combined: same address, same zone (admin)",
+    })
+    .output(z.array(CombineSuggestion)),
+  dismiss: base
+    .route({
+      method: "POST",
+      path: "/orders/combine/dismiss",
+      tags,
+      summary: "Hide a combine suggestion until another matching order joins it (admin)",
+    })
+    .input(CombineDismissInput)
+    .output(z.object({ ok: z.literal(true) })),
   get: base
     .route({
       method: "GET",

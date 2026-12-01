@@ -66,6 +66,7 @@ model User {
 
   claimedOrders           Order[]             @relation("OrderClaimedBy")
   createdOrderGroups      OrderGroup[]        @relation("OrderGroupCreatedBy")
+  combineDismissals       CombineDismissal[]  @relation("CombineDismissedBy")
   stageEvents             OrderStageEvent[]
   pickedItems             OrderItem[]         @relation("ItemPickedBy")
   qaVerifiedLines         OrderItem[]         @relation("ItemQaVerifiedBy")

@@ -129,11 +129,13 @@ model Order {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  claimedBy        User?             @relation("OrderClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
-  zone             Zone              @relation(fields: [zoneId], references: [id], onDelete: Restrict)
-  zoneRule         ZoneRule?         @relation(fields: [zoneRuleId], references: [id], onDelete: SetNull)
-  group            OrderGroup?       @relation("OrderGroupMembers", fields: [groupId], references: [id], onDelete: Restrict)
-  ledGroups        OrderGroup[]      @relation("OrderGroupLead")
+  claimedBy        User?              @relation("OrderClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
+  zone             Zone               @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  zoneRule         ZoneRule?          @relation(fields: [zoneRuleId], references: [id], onDelete: SetNull)
+  group            OrderGroup?        @relation("OrderGroupMembers", fields: [groupId], references: [id], onDelete: Restrict)
+  ledGroups        OrderGroup[]       @relation("OrderGroupLead")
+  dismissalsA      CombineDismissal[] @relation("CombineDismissalA")
+  dismissalsB      CombineDismissal[] @relation("CombineDismissalB")
   items            OrderItem[]
   packages         Package[]
   stageEvents      OrderStageEvent[]
