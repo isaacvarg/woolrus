@@ -14,16 +14,17 @@ import { getCombinedOrder } from "./queries";
 
 // Combining orders (SPEC-combined-orders "Combining"). An Admin's choice, never automatic: the
 // orders must go to the same address (address key), in one non-freight zone, with no live label.
-// This first slice (#262) combines Pending orders into a new group; adding to a group and combining
-// orders further along come with #269.
+// Pending orders form a new group (#262) or join a live one (#263, the suggestions' "Add to #lead");
+// combining orders further along comes with #269.
 
 const invalid = () =>
   new AppError("BAD_REQUEST", "errors.validation", { orders: "errors.field.invalid" });
+const stale = () => new AppError("CONFLICT", "errors.workflow.stale");
 
 export async function combineOrders(
   db: Db,
   actor: Actor,
-  { orders, reason }: CombineOrdersInput,
+  { orders, group: target, reason }: CombineOrdersInput,
   { now = new Date() }: { now?: Date } = {},
 ): Promise<CombinedOrderView> {
   assertCan(actor, "order.combine");
@@ -34,17 +35,26 @@ export async function combineOrders(
   if (!reasonText) {
     throw new AppError("BAD_REQUEST", "errors.validation", { reason: "errors.field.required" });
   }
-  const ids = orders.map((o) => o.id);
-  if (ids.length < 2 || new Set(ids).size !== ids.length) throw invalid();
-  if (ids.length > COMBINE_MAX_ORDERS) throw new AppError("CONFLICT", "errors.combine.tooMany");
+  const joining = orders.map((o) => o.id);
+  if (new Set(joining).size !== joining.length) throw invalid();
+  if (joining.length < (target ? 1 : 2)) throw invalid();
 
   const groupId = await db.$transaction(async (tx) => {
-    // In id order, so two combines over the same orders can't deadlock.
+    // The group's members as they were before locking; checked again once the group row is held.
+    const before = target
+      ? await tx.order.findMany({ where: { groupId: target.id }, select: { id: true } })
+      : [];
+    const ids = [...joining, ...before.map((m) => m.id).filter((id) => !joining.includes(id))];
+    if (ids.length > COMBINE_MAX_ORDERS) throw new AppError("CONFLICT", "errors.combine.tooMany");
+
+    // In id order, so two combines over the same orders can't deadlock; then the group row.
     const locked = await lockOrders(tx, ids);
     if (locked.length !== ids.length) throw notFound();
     const expected = new Map(orders.map((o) => [o.id, o.expectedVersion]));
-    if (locked.some((o) => o.version !== expected.get(o.id))) {
-      throw new AppError("CONFLICT", "errors.workflow.stale");
+    if (locked.some((o) => expected.has(o.id) && o.version !== expected.get(o.id))) throw stale();
+    const group = target ? await lockGroup(tx, target.id) : null;
+    if (target && group) {
+      if (group.dissolvedAt !== null || group.version !== target.expectedVersion) throw stale();
     }
 
     const rows = await tx.order.findMany({
@@ -62,24 +72,29 @@ export async function combineOrders(
       },
     });
     // Checked in the order the caller listed them, so the error names the first one.
-    const members = ids.map((id) => rows.find((r) => r.id === id) ?? missing());
+    const all = ids.map((id) => rows.find((r) => r.id === id) ?? missing());
+    const members = all.filter((m) => !joining.includes(m.id));
+    // A member joined or left between the read and the lock: the screen is out of date.
+    if (group && members.some((m) => m.groupId !== group.id)) throw stale();
 
-    const blocked = members.find((m) => m.status !== "PENDING" || m.groupId !== null);
+    const blocked = all.find(
+      (m) => m.status !== "PENDING" || (joining.includes(m.id) && m.groupId !== null),
+    );
     if (blocked) {
       throw new AppError("CONFLICT", "errors.combine.notCombinable", undefined, {
         params: { number: blocked.number },
       });
     }
     // No street, no key: nothing is known to match.
-    const keys = new Set(members.map((m) => m.addressKey));
+    const keys = new Set(all.map((m) => m.addressKey));
     if (keys.size !== 1 || keys.has(null)) {
       throw new AppError("CONFLICT", "errors.combine.addressMismatch");
     }
-    if (new Set(members.map((m) => m.zoneId)).size !== 1) {
+    if (new Set(all.map((m) => m.zoneId)).size !== 1) {
       throw new AppError("CONFLICT", "errors.combine.zoneMismatch");
     }
     // Freight booking, pallets and paperwork stay one order each (SPEC-combined-orders "Out").
-    if (members[0]?.zone.shippingMode === "FREIGHT") {
+    if (all[0]?.zone.shippingMode === "FREIGHT") {
       throw new AppError("CONFLICT", "errors.combine.freightZone");
     }
     const labelled = await tx.package.findFirst({
@@ -95,36 +110,40 @@ export async function combineOrders(
       });
     }
 
-    // The lead is the earliest order (ties by id, so it's stable).
-    const sorted = members.toSorted(
+    // The lead is the earliest order (ties by id, so it's stable); an existing group keeps its lead.
+    const sorted = all.toSorted(
       (a, b) => a.orderedAt.getTime() - b.orderedAt.getTime() || a.id.localeCompare(b.id),
     );
-    const lead = sorted[0] ?? missing();
-    const group = await tx.orderGroup.create({
-      data: { leadOrderId: lead.id, createdById, createdAt: now },
-    });
+    const leadId = group?.leadOrderId ?? (sorted[0] ?? missing()).id;
+    const saved = group
+      ? await tx.orderGroup.update({ where: { id: group.id }, data: { version: { increment: 1 } } })
+      : await tx.orderGroup.create({ data: { leadOrderId: leadId, createdById, createdAt: now } });
     await movePackagesToLead(
       tx,
-      lead.id,
-      sorted.slice(1).map((m) => m.id),
+      leadId,
+      sorted.filter((m) => m.id !== leadId && !members.includes(m)).map((m) => m.id),
     );
 
+    const joined = sorted.filter((m) => joining.includes(m.id));
     for (const member of sorted) {
+      const isNew = joining.includes(member.id);
       const updated = await tx.order.update({
         where: { id: member.id },
         // Claims go: the group is worked as one unit from here (SPEC-combined-orders step 3).
-        data: { groupId: group.id, claimedById: null, claimedAt: null, version: { increment: 1 } },
+        data: { groupId: saved.id, claimedById: null, claimedAt: null, version: { increment: 1 } },
       });
+      // A member names the orders that joined it; a joining order, every other one.
+      const others = isNew ? sorted.filter((m) => m.id !== member.id) : joined;
       await recordAudit(tx, actor, {
         entityType: "Order",
         entityId: member.id,
         orderId: member.id,
         action: "order.combine",
-        before: { groupId: null, version: member.version },
+        before: { groupId: member.groupId, version: member.version },
         after: {
-          groupId: group.id,
-          leadOrderId: lead.id,
-          combinedWith: sorted.filter((m) => m.id !== member.id).map((m) => m.number),
+          groupId: saved.id,
+          leadOrderId: leadId,
+          combinedWith: others.map((m) => m.number),
           reason: reasonText,
           version: updated.version,
         },
@@ -132,9 +151,19 @@ export async function combineOrders(
       });
       await notifyOrderChanged(tx, { id: member.id, status: updated.status });
     }
-    return group.id;
+    return saved.id;
   });
   return getCombinedOrder(db, actor, { groupId });
+}
+
+/** The group row, held with `FOR UPDATE` until the transaction ends; missing is not found. */
+async function lockGroup(tx: DbTx, groupId: string) {
+  const [row] = await tx.$queryRaw<
+    { id: string; leadOrderId: string; version: number; dissolvedAt: Date | null }[]
+  >`SELECT id, lead_order_id AS "leadOrderId", version, dissolved_at AS "dissolvedAt"
+    FROM order_groups WHERE id = ${groupId}::uuid FOR UPDATE`;
+  if (!row) throw notFound();
+  return row;
 }
 
 function missing(): never {

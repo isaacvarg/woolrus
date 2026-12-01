@@ -1087,7 +1087,26 @@
     "items": "Items",
     "itemsOf": "Items of #{number}",
     "createdBy": "Combined by {name} {time}",
-    "dissolved": "This combined order was split {time}. It is shown as it was."
+    "dissolved": "This combined order was split {time}. It is shown as it was.",
+    "suggestions": {
+      "link": "Combine suggestions",
+      "count": "{count, plural, one {# suggestion} other {# suggestions}}",
+      "title": "Combine suggestions",
+      "intro": "Open orders going to the same address in the same zone. Combine them to pick, pack and ship them together on one label.",
+      "empty": "No orders to combine right now.",
+      "combineTitle": "Combine {numbers}",
+      "addTitle": "Add {numbers} to combined order #{lead}",
+      "add": "Add",
+      "dismiss": "Dismiss",
+      "dismissed": "Suggestion dismissed. It comes back if another order to this address arrives.",
+      "ordered": "Ordered",
+      "shippingMethod": "Shipping method",
+      "warnings": {
+        "shippingMethod": "These orders chose different shipping methods.",
+        "customerEmail": "These orders came from different customer emails.",
+        "pastPending": "An order is past Pending. Combining sends it back to the group's earliest stage."
+      }
+    }
   },
   "voids": {
     "allVoided": {

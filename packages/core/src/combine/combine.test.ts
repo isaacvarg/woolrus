@@ -34,11 +34,12 @@ const pending = (spec: OrderSpec = {}) =>
 const combine = (
   actor: Actor,
   orders: { id: string; version: number }[],
-  extra: { reason?: string } = {},
+  extra: { reason?: string; group?: { id: string; version: number } } = {},
 ) =>
   combineOrders(db, actor, {
     orders: orders.map((o) => ({ id: o.id, expectedVersion: o.version })),
     reason: extra.reason ?? reason,
+    ...(extra.group ? { group: { id: extra.group.id, expectedVersion: extra.group.version } } : {}),
   });
 
 const row = (id: string) => db.order.findUniqueOrThrow({ where: { id } });
@@ -131,6 +132,81 @@ describe("combineOrders", () => {
         params: { numbers: others.map((n) => `#${n}`).join(", "), reason },
       });
     }
+  });
+
+  describe("adding to a combined order (#263)", () => {
+    const grouped = async () => {
+      const actor = await admin();
+      const lead = await pending({ number: "1234", orderedAt: minutesAgo(30) });
+      const other = await pending({ number: "1240", orderedAt: minutesAgo(20) });
+      const view = await combine(actor, [lead, other]);
+      return { actor, lead, other, view };
+    };
+
+    it("adds a Pending order; the lead stays the lead, even when the new one is earlier", async () => {
+      const { actor, lead, other, view } = await grouped();
+      const earlier = await pending({ number: "1200", orderedAt: minutesAgo(90) });
+
+      const added = await combine(actor, [earlier], { group: view });
+
+      expect(added.id).toBe(view.id);
+      expect(added.leadOrderId).toBe(lead.id);
+      expect(added.version).toBe(view.version + 1);
+      expect(added.members.map((m) => m.number)).toEqual(["1234", "1200", "1240"]);
+      expect(await row(earlier.id)).toMatchObject({
+        groupId: view.id,
+        version: earlier.version + 1,
+      });
+      // Each member is written, so its open screens go stale; the members name the new order.
+      expect(await row(other.id)).toMatchObject({ version: other.version + 2 });
+      const audits = await db.auditEvent.findMany({
+        where: { action: "order.combine", orderId: { in: [lead.id, earlier.id] } },
+        orderBy: { at: "desc" },
+      });
+      expect(audits.find((a) => a.orderId === lead.id)?.after).toMatchObject({
+        combinedWith: ["1200"],
+      });
+      expect(audits.find((a) => a.orderId === earlier.id)?.after).toMatchObject({
+        combinedWith: ["1234", "1240"],
+        leadOrderId: lead.id,
+      });
+    });
+
+    it("moves the new order's packages to the lead", async () => {
+      const { actor, lead, view } = await grouped();
+      const { order: boxed, packages } = await createOrder(db, {
+        status: "PENDING",
+        shippingAddress: address,
+        packages: [{}],
+      });
+
+      await combine(actor, [boxed], { group: view });
+
+      const moved = await db.package.findUniqueOrThrow({ where: { id: packages[0]?.id } });
+      expect(moved).toMatchObject({ orderId: lead.id, number: 1 });
+    });
+
+    it("refuses a stale group, another address, a non-Pending order and an 11th member", async () => {
+      const { actor, view } = await grouped();
+      const elsewhere = await pending({ shippingAddress: { ...address, address1: "9 Elm St" } });
+      await expect(combine(actor, [elsewhere], { group: view })).rejects.toMatchObject({
+        messageKey: "errors.combine.addressMismatch",
+      });
+      const picking = await pending({ status: "PICKING" });
+      await expect(combine(actor, [picking], { group: view })).rejects.toMatchObject({
+        messageKey: "errors.combine.notCombinable",
+      });
+      const fresh = await pending();
+      await expect(
+        combine(actor, [fresh], { group: { ...view, version: view.version + 1 } }),
+      ).rejects.toMatchObject({ messageKey: "errors.workflow.stale" });
+      const more = [];
+      for (let i = 0; i < 9; i++) more.push(await pending());
+      await expect(combine(actor, more, { group: view })).rejects.toMatchObject({
+        messageKey: "errors.combine.tooMany",
+      });
+      expect(await row(fresh.id)).toMatchObject({ groupId: null });
+    });
   });
 
   it("is forbidden for every role but Admin", async () => {

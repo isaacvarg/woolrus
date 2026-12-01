@@ -1087,7 +1087,26 @@
     "items": "Artículos",
     "itemsOf": "Artículos de #{number}",
     "createdBy": "Combinado por {name} {time}",
-    "dissolved": "Este pedido combinado se separó {time}. Se muestra como estaba."
+    "dissolved": "Este pedido combinado se separó {time}. Se muestra como estaba.",
+    "suggestions": {
+      "link": "Sugerencias para combinar",
+      "count": "{count, plural, one {# sugerencia} other {# sugerencias}}",
+      "title": "Sugerencias para combinar",
+      "intro": "Pedidos abiertos que van a la misma dirección en la misma zona. Combínalos para recogerlos, empacarlos y enviarlos juntos con una sola etiqueta.",
+      "empty": "Ahora no hay pedidos para combinar.",
+      "combineTitle": "Combinar {numbers}",
+      "addTitle": "Añadir {numbers} al pedido combinado #{lead}",
+      "add": "Añadir",
+      "dismiss": "Descartar",
+      "dismissed": "Sugerencia descartada. Vuelve si llega otro pedido a esta dirección.",
+      "ordered": "Pedido el",
+      "shippingMethod": "Método de envío",
+      "warnings": {
+        "shippingMethod": "Estos pedidos eligieron métodos de envío distintos.",
+        "customerEmail": "Estos pedidos vienen de correos de cliente distintos.",
+        "pastPending": "Un pedido ya pasó de Pendiente. Al combinarlo vuelve a la etapa más temprana del grupo."
+      }
+    }
   },
   "voids": {
     "allVoided": {

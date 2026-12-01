@@ -50,6 +50,7 @@ import {
   deletePackage,
   deletePriorityRule,
   deleteZoneRule,
+  dismissCombine,
   dismissFailedJob,
   duplicateLabAddress,
   duplicateLabParcel,
@@ -205,6 +206,7 @@ import {
   stationStatus,
   stuckLabels,
   substitute,
+  suggestCombines,
   suggestLinks,
   syncCarriers,
   testLumexiaConnection,
@@ -446,6 +448,12 @@ export const router = implementer.router({
   combine: {
     combine: api.combine.combine.handler(({ input, context }) =>
       combineOrders(db, context.actor, input),
+    ),
+    suggestions: api.combine.suggestions.handler(({ context }) =>
+      suggestCombines(db, context.actor),
+    ),
+    dismiss: api.combine.dismiss.handler(({ input, context }) =>
+      dismissCombine(db, context.actor, input),
     ),
     get: api.combine.get.handler(({ input, context }) =>
       getCombinedOrder(db, context.actor, input),
