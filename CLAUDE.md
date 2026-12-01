@@ -45,8 +45,8 @@ Each module goes through gated phases. **Stop for the user's approval at the end
 | Ship | `/agent-skills:ship`, then a PR | status `done`; spec issue closed |
 
 Use `/ticket`, not Matt's `/implement`: it keeps the agent-skills build loop. `/ticket-quick` is the same loop with only
-quick checks per ticket; it runs `/full-gate` (the full green checks) once, after the spec's last ticket. Use it
-only when the user asks for it. `/to-tickets` reads its tracker
+quick checks per ticket; it runs `/full-gate` (the full green checks) once, after the spec's last ticket. Given a
+spec issue, it builds every ticket in parallel sub-sessions and merges them here. Use it only when the user asks. `/to-tickets` reads its tracker
 setup from `docs/agents/`.
 
 One module per branch and PR where practical (`<module-id>/<short-description>`). Each PR links to the spec
