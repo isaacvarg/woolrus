@@ -108,5 +108,7 @@ test("the page and its link are for Admins only", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "All Orders" })).toBeVisible(slowRender);
   await expect(page.getByRole("link", { name: /Combine suggestions/ })).toHaveCount(0);
   await page.goto("/orders/combine");
-  await expect(page.getByRole("alert")).toContainText("You don't have permission", slowRender);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "You don't have permission" }),
+  ).toBeVisible(slowRender);
 });
