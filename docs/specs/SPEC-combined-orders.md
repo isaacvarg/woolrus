@@ -2,7 +2,7 @@
 
 **Milestone:** M7 · **Depends on:** `workflow` (transitions, gates, claims, holds), `zones` (one flow per group),
 `store-sync` (Woo changes on a member), `picking`, `packing`, `qa`, `carriers`, `shipping` (each made group-aware),
-`order-activity` (history entries) · **Used by:** — · **State:** planned (spec approved 2026-12-01; tickets #262–#273) · **Issue:** [#260](https://github.com/isaacvarg/woolrus/issues/260)
+`order-activity` (history entries) · **Used by:** — · **State:** in progress (spec approved 2026-12-01; tickets #262–#273) · **Issue:** [#260](https://github.com/isaacvarg/woolrus/issues/260)
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `combined-orders`.

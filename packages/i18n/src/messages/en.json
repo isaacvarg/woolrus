@@ -546,7 +546,8 @@
       "takeOver": "Take over",
       "applyExternalChange": "Apply changes",
       "dismissExternalChange": "Dismiss",
-      "moveZone": "Move to zone"
+      "moveZone": "Move to zone",
+      "combine": "Combine with…"
     },
     "moved": "Order {number} is now in {status}.",
     "claimed": "You claimed order {number}.",
@@ -1058,6 +1059,35 @@
     "pageOf": "Page {page} of {pages}",
     "total": "{count, plural, one {# order} other {# orders}}",
     "zone": "Zone"
+  },
+  "combined": {
+    "badge": "Combined",
+    "badgeTitle": "Combined with {numbers}",
+    "shipsWith": "Ships with {numbers}.",
+    "viewCombined": "View combined order",
+    "column": "Combined",
+    "filter": "Combined orders",
+    "filterAll": "All",
+    "filterCombined": "Combined",
+    "filterNotCombined": "Not combined",
+    "dialogTitle": "Combine with other orders",
+    "dialogHint": "Pick Pending orders going to the same address. They are picked, packed and shipped together on one label, and stay separate orders in WooCommerce.",
+    "find": "Find orders",
+    "findPlaceholder": "Order number or customer",
+    "noMatches": "No other Pending orders match.",
+    "selected": "{count, plural, one {# order selected} other {# orders selected}}",
+    "defaultReason": "Same address",
+    "submit": "Combine",
+    "done": "Combined orders {numbers}.",
+    "pageTitle": "Combined order {numbers}",
+    "lead": "Lead",
+    "leadHint": "The earliest order leads: its boxes and label serve every order in the group.",
+    "members": "Orders",
+    "number": "Order",
+    "items": "Items",
+    "itemsOf": "Items of #{number}",
+    "createdBy": "Combined by {name} {time}",
+    "dissolved": "This combined order was split {time}. It is shown as it was."
   },
   "voids": {
     "allVoided": {
@@ -1783,6 +1813,14 @@
       "placardNotPrinted": "This pallet's placard isn't printed yet. Ask Admin or QA to print it.",
       "noteAlreadySent": "The customer note was already sent.",
       "noNoteDraft": "This carrier has no note template, so there's no customer note to send."
+    },
+    "combine": {
+      "notCombinable": "Order #{number} can't be combined. Only Pending orders that aren't on hold or in another combined order can be.",
+      "addressMismatch": "These orders don't go to the same address. Fix the ship-to first.",
+      "zoneMismatch": "These orders are in different zones. Move one to the other's zone first.",
+      "freightZone": "Orders in a freight zone can't be combined.",
+      "labelBought": "Order #{number} has a shipping label. Void it with a repack first.",
+      "tooMany": "A combined order holds at most 10 orders."
     }
   },
   "emails": {

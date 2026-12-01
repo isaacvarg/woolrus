@@ -20,9 +20,10 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Input, Label, SearchField, ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import type { z } from "zod";
+import { CombinedBadge } from "@/components/combined/combined-badge";
 import { ExportCsvLink } from "@/components/export-csv-link";
 import { NoteCount } from "@/components/notes/note-count";
-import { Button } from "@/components/ui/fields";
+import { Button, SelectField } from "@/components/ui/fields";
 import { useErrorMessage } from "@/lib/errors";
 import { orpc } from "@/lib/orpc";
 
@@ -41,6 +42,7 @@ function readQuery(params: URLSearchParams): Query {
   return {
     search: field("search", params.get("search") || undefined),
     statuses: field("statuses", statuses.length ? statuses : undefined),
+    combined: field("combined", params.get("combined") ?? undefined),
     sort: field("sort", params.get("sort") ?? undefined),
     dir: field("dir", params.get("dir") ?? undefined),
     page: field("page", params.get("page") ?? undefined),
@@ -53,6 +55,7 @@ function toSearch(query: Query): string {
   const params = new URLSearchParams();
   if (query.search) params.set("search", query.search);
   for (const status of query.statuses ?? []) params.append("statuses", status);
+  if (query.combined !== undefined) params.set("combined", String(query.combined));
   if (query.sort !== defaults.sort || query.dir !== defaults.dir) {
     params.set("sort", query.sort);
     params.set("dir", query.dir);
@@ -66,6 +69,16 @@ function toSearch(query: Query): string {
 const features = tableFeatures({ rowSortingFeature, rowPaginationFeature });
 const column = createColumnHelper<typeof features, OrderListRow>();
 const priorityBadge: Record<number, string> = { 1: "badge-warning", 2: "badge-error" };
+
+/** The Combined filter's choices (SPEC-combined-orders "Queues and lists"). */
+type CombinedChoice = "all" | "combined" | "notCombined";
+const combinedChoice = (combined: boolean | undefined): CombinedChoice =>
+  combined === undefined ? "all" : combined ? "combined" : "notCombined";
+const combinedValue: Record<CombinedChoice, boolean | undefined> = {
+  all: undefined,
+  combined: true,
+  notCombined: false,
+};
 
 // Column ids are the API's sort keys. Text sorts A→Z first; dates and priority newest/highest first.
 const columns = column.columns([
@@ -187,6 +200,20 @@ export function OrdersTable({ canExport }: { canExport: boolean }) {
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
+        <div className="w-44">
+          <SelectField<CombinedChoice>
+            label={t("combined.filter")}
+            selectedKey={combinedChoice(query.combined)}
+            onSelectionChange={(key) =>
+              navigate({ combined: combinedValue[key as CombinedChoice], page: 1 })
+            }
+            options={[
+              { id: "all", label: t("combined.filterAll") },
+              { id: "combined", label: t("combined.filterCombined") },
+              { id: "notCombined", label: t("combined.filterNotCombined") },
+            ]}
+          />
+        </div>
         {canExport && (
           <div className="ms-auto">
             <ExportCsvLink
@@ -194,6 +221,7 @@ export function OrdersTable({ canExport }: { canExport: boolean }) {
               params={{
                 search: query.search,
                 statuses: query.statuses,
+                combined: query.combined === undefined ? undefined : String(query.combined),
                 sort: query.sort,
                 dir: query.dir,
               }}
@@ -230,25 +258,26 @@ export function OrdersTable({ canExport }: { canExport: boolean }) {
                 })}
                 {/* Not a sort key: All Orders filters by zone later (SPEC-zones), it doesn't sort. */}
                 <th>{t("orders.zone")}</th>
+                <th>{t("combined.column")}</th>
               </tr>
             ))}
           </thead>
           <tbody>
             {list.isPending && (
               <tr>
-                <td colSpan={columns.length + 1}>{t("common.loading")}</td>
+                <td colSpan={columns.length + 2}>{t("common.loading")}</td>
               </tr>
             )}
             {list.error && (
               <tr>
-                <td colSpan={columns.length + 1} className="text-error">
+                <td colSpan={columns.length + 2} className="text-error">
                   {errorMessage(list.error)}
                 </td>
               </tr>
             )}
             {list.isSuccess && rows.length === 0 && (
               <tr>
-                <td colSpan={columns.length + 1}>{t("orders.noOrders")}</td>
+                <td colSpan={columns.length + 2}>{t("orders.noOrders")}</td>
               </tr>
             )}
             {rows.map(({ original: row }) => {
@@ -297,6 +326,9 @@ export function OrdersTable({ canExport }: { canExport: boolean }) {
                     {format.dateTime(row.orderedAt, { dateStyle: "short", timeStyle: "short" })}
                   </td>
                   <td>{row.zone.name}</td>
+                  <td>
+                    {row.combined && <CombinedBadge combined={row.combined} number={row.number} />}
+                  </td>
                 </tr>
               );
             })}

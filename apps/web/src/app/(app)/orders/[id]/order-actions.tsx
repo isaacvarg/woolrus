@@ -19,6 +19,7 @@ import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { useReasonText } from "@/lib/reasons";
+import { CombineDialog } from "./combine-dialog";
 import { MoveZoneDialog } from "./move-zone-dialog";
 
 export type Unmet = { messageKey: string; params: Record<string, string | number> };
@@ -295,6 +296,7 @@ export function OrderActions({ order, userId }: { order: OrderView; userId: stri
             }
           />
         )}
+        {can("combine") && <CombineDialog order={order} />}
       </div>
     </div>
   );

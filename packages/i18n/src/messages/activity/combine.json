@@ -1,0 +1,8 @@
+{
+  "en": {
+    "order_combine": "Combined with {numbers}: {reason}"
+  },
+  "es": {
+    "order_combine": "Combinó con {numbers}: {reason}"
+  }
+}

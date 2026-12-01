@@ -1,0 +1,269 @@
+import type { Db } from "@woolrus/db";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { fullActivity } from "../../test/activity";
+import { createActor, resetDb, testDb } from "../../test/db";
+import { createOrder, type OrderSpec } from "../../test/factories";
+import type { Actor } from "../permissions";
+import { combineOrders } from "./combine";
+
+// SPEC-combined-orders "Combining" (#262): an Admin combines 2…10 Pending orders to the same
+// address. The earliest is the lead. Every refusal has its own error key.
+
+const db: Db = testDb();
+afterAll(() => db.$disconnect());
+beforeEach(() => resetDb(db));
+
+const reason = "Same address";
+const admin = () => createActor(db, ["ADMIN"]);
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
+const address = {
+  name: "Ana Pérez",
+  address1: "123 Main St",
+  address2: "Apt 4",
+  city: "Austin",
+  state: "TX",
+  postalCode: "78701",
+  country: "US",
+};
+/** The same place, written differently: matches `address` on the key. */
+const sameAddress = { ...address, name: "ANA PEREZ", address2: "#4", postalCode: "78701-1234" };
+
+const pending = (spec: OrderSpec = {}) =>
+  createOrder(db, { status: "PENDING", shippingAddress: address, ...spec }).then((b) => b.order);
+
+const combine = (
+  actor: Actor,
+  orders: { id: string; version: number }[],
+  extra: { reason?: string } = {},
+) =>
+  combineOrders(db, actor, {
+    orders: orders.map((o) => ({ id: o.id, expectedVersion: o.version })),
+    reason: extra.reason ?? reason,
+  });
+
+const row = (id: string) => db.order.findUniqueOrThrow({ where: { id } });
+
+describe("combineOrders", () => {
+  it("combines two Pending orders to the same address, with the earliest as lead", async () => {
+    const actor = await admin();
+    const later = await pending({ number: "1240", orderedAt: minutesAgo(10) });
+    const earlier = await pending({
+      number: "1234",
+      orderedAt: minutesAgo(60),
+      shippingAddress: sameAddress,
+    });
+
+    const view = await combine(actor, [later, earlier]);
+
+    const group = await db.orderGroup.findUniqueOrThrow({ where: { id: view.id } });
+    expect(group).toMatchObject({
+      leadOrderId: earlier.id,
+      createdById: actor.userId,
+      dissolvedAt: null,
+      version: 1,
+    });
+    for (const order of [earlier, later]) {
+      expect(await row(order.id)).toMatchObject({
+        groupId: group.id,
+        status: "PENDING",
+        version: order.version + 1,
+      });
+    }
+    expect(view).toMatchObject({ id: group.id, leadOrderId: earlier.id, dissolvedAt: null });
+    expect(view.members.map((m) => m.number)).toEqual(["1234", "1240"]);
+    // Nothing moves on the floor: no stage events.
+    expect(await db.orderStageEvent.count()).toBe(0);
+  });
+
+  it("puts up to 10 orders in one group, lead first, then by order date", async () => {
+    const actor = await admin();
+    const orders = [];
+    for (let i = 0; i < 10; i++) {
+      orders.push(await pending({ number: String(2000 + i), orderedAt: minutesAgo(100 - i) }));
+    }
+    const view = await combine(actor, orders.toReversed());
+    expect(view.leadOrderId).toBe(orders[0]?.id);
+    expect(view.members.map((m) => m.number)).toEqual(orders.map((o) => o.number));
+  });
+
+  it("releases claims on the members", async () => {
+    const actor = await admin();
+    const picker = await createActor(db, ["PICKER"]);
+    const claimed = await pending({ claimedById: picker.userId });
+    const other = await pending();
+
+    await combine(actor, [claimed, other]);
+
+    expect(await row(claimed.id)).toMatchObject({ claimedById: null, claimedAt: null });
+  });
+
+  it("writes an audit row and an activity entry on each member", async () => {
+    const actor = await admin();
+    const a = await pending({ number: "1234", orderedAt: minutesAgo(60) });
+    const b = await pending({ number: "1240", orderedAt: minutesAgo(30) });
+    const c = await pending({ number: "1251", orderedAt: minutesAgo(10) });
+
+    const view = await combine(actor, [a, b, c]);
+
+    for (const [order, others] of [
+      [a, ["1240", "1251"]],
+      [b, ["1234", "1251"]],
+      [c, ["1234", "1240"]],
+    ] as const) {
+      const audit = await db.auditEvent.findFirstOrThrow({
+        where: { orderId: order.id, action: "order.combine" },
+      });
+      expect(audit).toMatchObject({ actorId: actor.userId, entityType: "Order" });
+      expect(audit.before).toMatchObject({ groupId: null, version: order.version });
+      expect(audit.after).toMatchObject({
+        groupId: view.id,
+        leadOrderId: a.id,
+        combinedWith: others,
+        reason,
+        version: order.version + 1,
+      });
+
+      const { entries } = await fullActivity(db, actor, { id: order.id });
+      const entry = entries.find((e) => e.action === "order.combine");
+      expect(entry).toMatchObject({
+        category: "status",
+        actor: { name: "Test User" },
+        params: { numbers: others.map((n) => `#${n}`).join(", "), reason },
+      });
+    }
+  });
+
+  it("is forbidden for every role but Admin", async () => {
+    const a = await pending();
+    const b = await pending();
+    for (const role of ["PICKER", "PACKER", "QA", "SHIPPER", "SCHEDULER", "REPORTS"] as const) {
+      const actor = await createActor(db, [role]);
+      await expect(combine(actor, [a, b])).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    }
+    expect(await db.orderGroup.count()).toBe(0);
+  });
+
+  describe("refuses", () => {
+    async function refused(
+      orders: { id: string; version: number }[],
+      messageKey: string,
+      kind = "CONFLICT",
+      untouched = orders,
+    ) {
+      await expect(combine(await admin(), orders)).rejects.toMatchObject({ kind, messageKey });
+      expect(await db.orderGroup.count()).toBe(0);
+      for (const order of untouched) {
+        expect(await row(order.id)).toMatchObject({ groupId: null, version: order.version });
+      }
+    }
+
+    it("orders to different addresses", async () => {
+      const a = await pending();
+      const b = await pending({ shippingAddress: { ...address, address2: "Apt 5" } });
+      await refused([a, b], "errors.combine.addressMismatch");
+    });
+
+    it("an order without a street, even with another one like it", async () => {
+      const noStreet = { name: "Ana Pérez", city: "Austin" };
+      const a = await pending({ shippingAddress: noStreet });
+      const b = await pending({ shippingAddress: noStreet });
+      await refused([a, b], "errors.combine.addressMismatch");
+    });
+
+    it("orders in different zones", async () => {
+      const other = await db.zone.create({
+        data: {
+          name: "Cold",
+          position: 1,
+          stageOrder: "PICK_PACK_QA",
+          shippingMode: "CARRIER_LABELS",
+        },
+      });
+      const a = await pending();
+      const b = await pending({ zoneId: other.id });
+      await refused([a, b], "errors.combine.zoneMismatch");
+    });
+
+    it("orders in a freight zone", async () => {
+      const freight = await db.zone.create({
+        data: { name: "Freight", position: 1, stageOrder: "PICK_QA_PACK", shippingMode: "FREIGHT" },
+      });
+      const a = await pending({ zoneId: freight.id });
+      const b = await pending({ zoneId: freight.id });
+      await refused([a, b], "errors.combine.freightZone");
+    });
+
+    it.each([
+      ["on hold", { status: "ON_HOLD", heldFromStatus: "PENDING", holdReason: "x" }],
+      ["completed", { status: "COMPLETED" }],
+      ["cancelled", { status: "CANCELLED" }],
+      // Combining past Pending comes with #269 (SPEC-combined-orders "Combining", step 3).
+      ["picking", { status: "PICKING" }],
+    ] as const)("an order that is %s", async (_, spec) => {
+      const a = await pending();
+      const b = await pending(spec);
+      await refused([a, b], "errors.combine.notCombinable");
+    });
+
+    it("an order already in a group", async () => {
+      const actor = await admin();
+      const a = await pending();
+      const b = await pending();
+      await combine(actor, [a, b]);
+      const c = await pending();
+      const grouped = await row(a.id);
+      await expect(combine(actor, [grouped, c])).rejects.toMatchObject({
+        kind: "CONFLICT",
+        messageKey: "errors.combine.notCombinable",
+      });
+      expect(await row(c.id)).toMatchObject({ groupId: null, version: c.version });
+    });
+
+    it("an order with a live label", async () => {
+      const a = await pending();
+      const { order: b } = await createOrder(db, {
+        status: "PENDING",
+        shippingAddress: address,
+        lines: [{ quantity: 1, pickStatus: "PICKED" }],
+        packages: [{ items: [{ line: 0, quantity: 1 }], label: "ACTIVE" }],
+      });
+      await refused([a, b], "errors.combine.labelBought");
+    });
+
+    it("more than 10 orders", async () => {
+      const orders = [];
+      for (let i = 0; i < 11; i++) orders.push(await pending());
+      await refused(orders, "errors.combine.tooMany");
+    });
+
+    it("fewer than two orders, or one twice", async () => {
+      const a = await pending();
+      await refused([a], "errors.validation", "BAD_REQUEST");
+      await refused([a, a], "errors.validation", "BAD_REQUEST");
+    });
+
+    it("a blank reason", async () => {
+      const a = await pending();
+      const b = await pending();
+      await expect(combine(await admin(), [a, b], { reason: "  " })).rejects.toMatchObject({
+        kind: "BAD_REQUEST",
+        messageKey: "errors.validation",
+      });
+    });
+
+    it("a stale version", async () => {
+      const a = await pending();
+      const b = await pending();
+      await refused([a, { ...b, version: b.version - 1 }], "errors.workflow.stale", "CONFLICT", [
+        a,
+        b,
+      ]);
+    });
+
+    it("an order that doesn't exist", async () => {
+      const a = await pending();
+      const missing = { id: crypto.randomUUID(), version: 1 };
+      await refused([a, missing], "errors.notFound", "NOT_FOUND", [a]);
+    });
+  });
+});
