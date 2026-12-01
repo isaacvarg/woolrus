@@ -1453,7 +1453,8 @@
   "sync": {
     "reason": {
       "imported": "Importado desde WooCommerce",
-      "cancelledInStore": "Cancelado en la tienda"
+      "cancelledInStore": "Cancelado en la tienda",
+      "changedInStore": "Modificado en la tienda"
     },
     "indicator": {
       "synced": "Sincronizado {time}",
