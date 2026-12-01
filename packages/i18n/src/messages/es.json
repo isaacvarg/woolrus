@@ -417,6 +417,59 @@
     "enabledToast": "Regla «{name}» activada.",
     "disabledToast": "Regla «{name}» desactivada."
   },
+  "pickGroups": {
+    "title": "Grupos de surtido",
+    "intro": "Los surtidores pueden cambiar la cola de Pendientes a Grupos y surtir juntos los pedidos de un grupo. Un pedido está en un grupo cuando alguna de sus líneas cumple alguno de los filtros del grupo.",
+    "add": "Agregar grupo",
+    "edit": "Editar",
+    "editGroup": "Editar grupo “{name}”",
+    "delete": "Eliminar",
+    "deleteGroup": "Eliminar grupo “{name}”",
+    "deleteBody": "Sus pedidos pasan al siguiente grupo que coincida, o al grupo general.",
+    "group": "Grupo",
+    "name": "Nombre",
+    "filters": "Filtros",
+    "filtersHint": "De 1 a 10. Basta con que coincida uno.",
+    "filterType": "Tipo del filtro {number}",
+    "filterValue": "Texto del filtro {number}",
+    "filterItemType": "Tipo de artículo del filtro {number}",
+    "addFilter": "Agregar filtro",
+    "removeFilter": "Quitar filtro {number}",
+    "types": {
+      "nameContains": "El nombre contiene",
+      "skuContains": "El SKU contiene",
+      "itemType": "Tipo de artículo"
+    },
+    "chip": {
+      "nameContains": "El nombre contiene {value}",
+      "skuContains": "El SKU contiene {value}",
+      "itemType": "Tipo de artículo: {name}"
+    },
+    "unnamedType": "Tipo desconocido ({id})",
+    "removedType": "{name} (eliminado en Lumexia)",
+    "removedTypeUnnamed": "Eliminado en Lumexia ({id})",
+    "chooseType": "Elige un tipo de artículo",
+    "noTypes": "Lumexia no tiene tipos de artículo.",
+    "typesReadOnly": "No se puede contactar a Lumexia, así que por ahora no se pueden elegir tipos de artículo.",
+    "actions": "Acciones",
+    "moveUp": "Subir “{name}”",
+    "moveDown": "Bajar “{name}”",
+    "empty": "Aún no hay grupos: todos los pedidos Pendientes están en el grupo general.",
+    "created": "Grupo “{name}” agregado",
+    "updated": "Grupo “{name}” guardado",
+    "deleted": "Grupo “{name}” eliminado",
+    "catchAll": "Grupo general",
+    "catchAllHint": "Siempre va al final. Reúne los pedidos Pendientes que no coinciden con ningún grupo.",
+    "catchAllName": "Nombre del grupo general",
+    "catchAllDefault": "Todo lo demás",
+    "catchAllSaved": "Nombre del grupo general guardado",
+    "allowMultiple": "Un pedido puede estar en varios grupos",
+    "allowMultipleHelp": "Desactivado: un pedido va al primer grupo que coincida, de arriba abajo.",
+    "allowMultipleOn": "Ahora los pedidos entran en todos los grupos que coincidan",
+    "allowMultipleOff": "Ahora los pedidos entran solo en el primer grupo que coincida",
+    "manage": "Grupos de surtido",
+    "manageHint": "Agrupa la cola de Pendientes por tipos de producto."
+  },
   "queue": {
     "labelState": {
       "purchasing": "Comprando etiquetas",
@@ -1469,6 +1522,10 @@
     "boxGroup": {
       "nameTaken": "Ya existe un grupo de cajas con este nombre.",
       "notFound": "Este grupo de cajas ya no existe."
+    },
+    "pickGroup": {
+      "nameTaken": "Ya existe un grupo de surtido con este nombre.",
+      "notFound": "Este grupo de surtido ya no existe."
     },
     "field": {
       "invalid": "Este valor no es válido.",

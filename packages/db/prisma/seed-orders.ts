@@ -113,6 +113,8 @@ const products: DemoProduct[] = [
   { sku: "WAX-PAIL-LID", name: "Pail lid", bin: "F-02-2", weightOz: 16, dims: [12, 12, 1] },
   // Never weighed in the store.
   { sku: "MARKERS-10", name: "Stitch markers, 10 pack", bin: "B-02-1", dims: [4, 3, 1] },
+  // Matched by the seeded "Samples" pick group (SPEC-picking A2 "Dev data"); on no demo order yet.
+  { sku: "YARN-SMP", name: "Yarn sample card", bin: "B-02-2", weightOz: 0.5, dims: [6, 4, 1] },
 ];
 
 /** How far the floor got with an order's lines and packages, independent of its status. */

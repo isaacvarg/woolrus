@@ -266,6 +266,20 @@ model PriorityRule {
   @@map("priority_rules")
 }
 
+/// A named set of filters the Pending queue groups orders by (SPEC-picking A2 "Pick groups"). Global, not
+/// per zone. Hand-written SQL: unique `lower(name)`, and 1–10 filters.
+model PickGroup {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  position  Int
+  /// 1–10 filters (contracts' `PickGroupFilter`); any one matching is enough.
+  filters   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("pick_groups")
+}
+
 /// One picker's walk through several orders with one cart (SPEC-picking "Pick batches"). Stored so it
 /// survives a reload or a change of tablet.
 model PickBatch {

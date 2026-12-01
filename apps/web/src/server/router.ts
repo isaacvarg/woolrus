@@ -33,6 +33,7 @@ import {
   createLabParcel,
   createManifest,
   createNote,
+  createPickGroup,
   createPriorityRule,
   createShippingProviders,
   createStationUser,
@@ -47,6 +48,7 @@ import {
   deleteIssue,
   deleteNote,
   deletePackage,
+  deletePickGroup,
   deletePriorityRule,
   deleteZoneRule,
   dismissFailedJob,
@@ -99,6 +101,8 @@ import {
   listNotes,
   listOrders,
   listPaperwork,
+  listPickGroupItemTypes,
+  listPickGroups,
   listPriorityRules,
   listProviders,
   listQueue,
@@ -121,6 +125,7 @@ import {
   markPaperworkPrinted,
   markPickedUp,
   moveBoxGroup,
+  movePickGroup,
   myPicks,
   orderCustoms,
   orderFreightBooking,
@@ -226,6 +231,7 @@ import {
   updateLabParcel,
   updateNote,
   updateNoteDraft,
+  updatePickGroup,
   updatePreferences,
   updatePriorityRule,
   updateProductCustoms,
@@ -694,6 +700,24 @@ export const router = implementer.router({
     }),
     markPrinted: api.freightPaperwork.markPrinted.handler(({ input, context }) =>
       markPaperworkPrinted(db, context.actor, input),
+    ),
+  },
+  pickGroups: {
+    list: api.pickGroups.list.handler(({ context }) => listPickGroups(db, context.actor)),
+    create: api.pickGroups.create.handler(({ input, context }) =>
+      createPickGroup(db, context.actor, input),
+    ),
+    update: api.pickGroups.update.handler(({ input, context }) =>
+      updatePickGroup(db, context.actor, input),
+    ),
+    move: api.pickGroups.move.handler(({ input, context }) =>
+      movePickGroup(db, context.actor, input),
+    ),
+    delete: api.pickGroups.delete.handler(({ input, context }) =>
+      deletePickGroup(db, context.actor, input),
+    ),
+    itemTypes: api.pickGroups.itemTypes.handler(({ context }) =>
+      listPickGroupItemTypes(db, context.actor),
     ),
   },
   priorityRules: {

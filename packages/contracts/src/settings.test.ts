@@ -50,6 +50,15 @@ describe("UpdateSettingsInput", () => {
     }
   });
 
+  it("takes a pick groups catch-all name of 1–60 characters, trimmed, or null (SPEC-picking A2)", () => {
+    expect(UpdateSettingsInput.parse({ pickGroupCatchAllName: " Other " })).toEqual({
+      pickGroupCatchAllName: "Other",
+    });
+    for (const name of ["x".repeat(60), null]) {
+      expect(fieldErrors({ pickGroupCatchAllName: name })).toEqual({});
+    }
+  });
+
   it("takes a Rate Lab combination cap of 1–2000", () => {
     expect(fieldErrors({ rateLabMaxCombinations: 1 })).toEqual({});
     expect(fieldErrors({ rateLabMaxCombinations: 2000 })).toEqual({});
@@ -193,6 +202,10 @@ describe("UpdateSettingsInput", () => {
     ["pickBatchMaxWeightOz", 15],
     ["pickBatchMaxWeightOz", 8001],
     ["pickBatchMaxWeightOz", 100.5],
+    ["pickGroupCatchAllName", ""],
+    ["pickGroupCatchAllName", "   "],
+    ["pickGroupCatchAllName", "x".repeat(61)],
+    ["pickGroupsAllowMultiple", "yes"],
     ["piiRetentionDays", 29],
     ["piiRetentionDays", 3651],
     ["weightDisplay", "KG"],

@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { toFieldErrors } from "./base";
+import { CreatePickGroupInput, PickGroupFilter, UpdatePickGroupInput } from "./pick-groups";
+
+// SPEC-picking A2 "Pick groups" and success criterion 25: what the contract refuses.
+
+const TYPE = "0190a000-0000-7000-8000-0000000000a1";
+const sample = { type: "nameContains", value: "Sample" } as const;
+
+function errors(schema: typeof CreatePickGroupInput | typeof UpdatePickGroupInput, input: unknown) {
+  const result = schema.safeParse(input);
+  return result.success ? {} : toFieldErrors(result.error.issues);
+}
+
+describe("PickGroupFilter", () => {
+  it("accepts each filter type and trims text", () => {
+    expect(PickGroupFilter.parse({ type: "nameContains", value: " Sample " })).toEqual(sample);
+    expect(PickGroupFilter.parse({ type: "skuContains", value: "-SMP" })).toEqual({
+      type: "skuContains",
+      value: "-SMP",
+    });
+    expect(PickGroupFilter.parse({ type: "itemType", lumexiaItemTypeId: TYPE })).toEqual({
+      type: "itemType",
+      lumexiaItemTypeId: TYPE,
+    });
+  });
+
+  it.each([
+    { type: "nameContains", value: "   " },
+    { type: "skuContains", value: "" },
+    { type: "skuContains", value: "x".repeat(201) },
+    { type: "itemType", lumexiaItemTypeId: "fragrance-oil" },
+    { type: "itemType", lumexiaItemTypeId: "" },
+    { type: "lineItem", match: "sku", value: "A" },
+  ])("refuses %j", (filter) => {
+    expect(PickGroupFilter.safeParse(filter).success).toBe(false);
+  });
+});
+
+describe("CreatePickGroupInput / UpdatePickGroupInput", () => {
+  const create = { idempotencyKey: "key-00000001", name: " Samples ", filters: [sample] };
+
+  it("trims the name and takes 1–10 filters", () => {
+    expect(CreatePickGroupInput.parse(create)).toEqual({ ...create, name: "Samples" });
+    expect(errors(CreatePickGroupInput, { ...create, filters: Array(10).fill(sample) })).toEqual(
+      {},
+    );
+  });
+
+  it("refuses 0 or 11 filters, and an empty or long name", () => {
+    expect(Object.keys(errors(CreatePickGroupInput, { ...create, filters: [] }))).toEqual([
+      "filters",
+    ]);
+    expect(
+      Object.keys(errors(CreatePickGroupInput, { ...create, filters: Array(11).fill(sample) })),
+    ).toEqual(["filters"]);
+    expect(Object.keys(errors(CreatePickGroupInput, { ...create, name: "  " }))).toEqual(["name"]);
+    expect(Object.keys(errors(CreatePickGroupInput, { ...create, name: "x".repeat(61) }))).toEqual([
+      "name",
+    ]);
+  });
+
+  it("update needs the id, the name and the filters", () => {
+    const id = "0190a000-0000-7000-8000-000000000001";
+    expect(errors(UpdatePickGroupInput, { id, name: "Pails", filters: [sample] })).toEqual({});
+    expect(Object.keys(errors(UpdatePickGroupInput, { id, name: "Pails", filters: [] }))).toEqual([
+      "filters",
+    ]);
+  });
+});

@@ -64,12 +64,13 @@ export function Button({
 export function TextField({
   label,
   description,
+  placeholder,
   ...props
-}: TextFieldProps & { label: string; description?: string }) {
+}: TextFieldProps & { label: string; description?: string; placeholder?: string }) {
   return (
     <AriaTextField {...props} className="fieldset">
       <Label className="fieldset-legend">{label}</Label>
-      <Input className="input w-full" />
+      <Input className="input w-full" placeholder={placeholder} />
       {description && (
         <Text slot="description" className="label whitespace-normal">
           {description}

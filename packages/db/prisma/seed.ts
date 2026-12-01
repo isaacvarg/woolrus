@@ -2,6 +2,7 @@ import { createDb } from "../src/index";
 import { seedFreightCarriers } from "./seed-freight";
 import { seedDemoFreight } from "./seed-freight-demo";
 import { seedDemoOrders } from "./seed-orders";
+import { seedPickGroups } from "./seed-pick-groups";
 import { seedRateLab } from "./seed-rate-lab";
 import { seedReportingHistory } from "./seed-reporting";
 import { seedDemoZones } from "./seed-zones";
@@ -83,6 +84,8 @@ async function main() {
     const fakeShipping = process.env.SHIPPING_PROVIDERS === "fake";
     await seedBoxGroups();
     console.log(`Seeded ${await seedDemoOrders(db, { fakeShipping })} demo orders`);
+    // Samples and Pails, and demo products linked to Lumexia item types (SPEC-picking A2).
+    console.log(`Seeded ${await seedPickGroups(db)} pick groups`);
     // A Freight zone, its rule, its crew and orders (SPEC-zones, #238).
     console.log(`Seeded the Freight zone and ${await seedDemoZones(db)} freight orders`);
     // A Scheduler and freight orders in each booking state, for the Freight board (SPEC-freight, #251).

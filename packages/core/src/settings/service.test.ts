@@ -36,6 +36,8 @@ describe("settings service", () => {
       pickBatchMaxOrders: 10,
       pickBatchSuggestionCount: 3,
       pickBatchMaxWeightOz: 3200,
+      pickGroupCatchAllName: null,
+      pickGroupsAllowMultiple: false,
       stageSlaMinutes: {},
       weightDisplay: "LB_OZ",
       piiRetentionDays: null,
