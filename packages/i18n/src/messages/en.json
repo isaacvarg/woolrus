@@ -1004,6 +1004,14 @@
       "picked": "Picked so far",
       "hint": "Of the {quantity} needed. 0 puts it back to not picked.",
       "submit": "Save"
+    },
+    "orderChip": "#{number} ×{quantity}",
+    "orderChips": "Orders on this line",
+    "partName": "{name} (#{number})",
+    "chooseOrder": {
+      "title": "Which order? {name}",
+      "hint": "This line is on more than one order. Choose the one this is for.",
+      "option": "#{number}: {picked} of {quantity} picked"
     }
   },
   "pickBatch": {

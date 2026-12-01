@@ -1004,6 +1004,14 @@
       "picked": "Surtidos hasta ahora",
       "hint": "De los {quantity} necesarios. 0 lo deja sin surtir.",
       "submit": "Guardar"
+    },
+    "orderChip": "#{number} ×{quantity}",
+    "orderChips": "Pedidos de esta línea",
+    "partName": "{name} (#{number})",
+    "chooseOrder": {
+      "title": "¿Qué pedido? {name}",
+      "hint": "Esta línea está en más de un pedido. Elige el pedido al que corresponde.",
+      "option": "#{number}: {picked} de {quantity} surtidos"
     }
   },
   "pickBatch": {
