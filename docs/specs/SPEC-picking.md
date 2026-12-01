@@ -3,8 +3,10 @@
 **Milestone:** M2 · **Depends on:** `workflow` (transitions, claims, gates, live updates), `notes` (line notes) ·
 **Used by:** `exceptions` (calls `reconcilePick` after a void or unvoid), `packing` (reads what was picked and
 substituted), `reporting` (pick events) · **State:** done; amendment 1 (suggested batches, approved 2026-11-16)
-is **done** (tickets #191–#193) · **Issue:** [#23](https://github.com/isaacvarg/woolrus/issues/23); amendment 1:
-[#190](https://github.com/isaacvarg/woolrus/issues/190)
+is **done** (tickets #191–#193); amendment 2 (pick groups, clearer cards, approved 2026-12-01)
+is **spec approved** · **Issue:**
+[#23](https://github.com/isaacvarg/woolrus/issues/23); amendment 1: [#190](https://github.com/isaacvarg/woolrus/issues/190);
+amendment 2: [#261](https://github.com/isaacvarg/woolrus/issues/261)
 
 > **Amendment 1 (approved 2026-11-16): suggested batches.** **Pick together** already collapses a batch into one
 > stop per product, but the picker chooses the orders by eye, so a batch only saves walking when they happen to
@@ -21,6 +23,27 @@ is **done** (tickets #191–#193) · **Issue:** [#23](https://github.com/isaacva
 > **Dependencies.** Only what `picking` already uses: `workflow`'s queue order and claims, `settings`, and product
 > weights from `store-sync`. Two settings and no new tables. Everything marked *(A1)* below belongs to this
 > amendment.
+
+> **Amendment 2 (approved 2026-12-01): pick groups and clearer cards.** The floor uses suggested batches, but
+> each card repeats itself (the order list, the oldest order, three shared products with order counts) and reads
+> as a wall of text. Pickers also want to work by kind of product ("all the fragrance oils", "all the samples"),
+> which overlap alone doesn't give them.
+>
+> - **Clearer cards.** A suggestion card leads with what the picker decides on: how many orders and items, how far
+>   to walk, and how heavy. The order numbers fold away behind a disclosure, and the shared products shrink to one
+>   short line.
+> - **Two views.** A switch above the Pending queue toggles between **Suggested batches** (A1, as today) and
+>   **Groups**.
+> - **Groups.** An admin defines named groups in **Settings → Pick groups**, each with filters: item name
+>   contains, SKU contains, or Lumexia item type is. A Pending order joins a group when any of its lines matches any
+>   of the group's filters. Orders that match no group fall into a catch-all group the admin can rename. One
+>   setting says whether an order can sit in several groups or only the first that matches.
+> - **The picker still decides.** A group card offers **Select these** and **Pick these** like a suggestion, and
+>   tapping the card narrows the queue table to that group's orders.
+>
+> **Dependencies.** What A1 uses, plus the Lumexia item type already stored on each product (`lumexia`, done) and
+> the Lumexia adapter's `listTypes` for the admin page's type picker. One new table and two settings. Everything
+> marked *(A2)* below belongs to this amendment.
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `picking`.
@@ -66,6 +89,21 @@ taken.
     order in the queue and tap **Pick together** for the rest.
 11. *(A1)* As an admin, I set the cart weight limit to 60 lb in **Settings → General**. Suggestions stop adding
     orders once the next one would go over 60 lb.
+12. *(A2)* As a picker, a suggestion card tells me at a glance "8 orders · 40 items", then one line "Shares Body
+    Spray Base 7.5 lb ×3, Sprayable Lotion 4 oz ×5 +1 more". I only open
+    **8 orders** when I want to see which ones.
+13. *(A2)* As an admin, in **Settings → Pick groups** I add the group **Fragrance oils** with the filter "Lumexia
+    item type is Fragrance Oil", and **Samples** with "SKU contains `-SMP`" or "Item name contains `Sample`". I
+    rename the catch-all from "Everything else" to "Bases".
+14. *(A2)* As a picker, I switch the Pending queue from **Suggested batches** to **Groups** and see one card per
+    group: "Fragrance oils · 14 orders · 31 items", then "Samples", then "Bases". The tablet
+    remembers which view I used last.
+15. *(A2)* I tap the **Samples** card. The queue below shows only its orders, with "Showing Samples · Show all".
+    I tap **Pick these** and the oldest samples orders that fit on one cart (order count and weight) become my
+    batch.
+16. *(A2)* As an admin, I turn on **An order can be in several groups**. An order with a fragrance oil and a sample
+    now shows in both groups; picking it from one takes it out of the other on the next refresh. With the switch
+    off, it shows only in the first group that matches, in the order I arranged them.
 
 ## Scope
 
@@ -83,6 +121,12 @@ taken.
 - *(A1)* Suggested batches: a pure grouping function, a read that runs it on the current Pending orders, the
   cards on the Pending queue with **Pick these** and **Select these**, and two settings, `pickBatchMaxWeightOz`
   and `pickBatchSuggestionCount`.
+- *(A2)* A redesign of the suggestion card (same data, same actions).
+- *(A2)* A **Suggested batches | Groups** switch on the Pending queue, remembered per device.
+- *(A2)* Pick groups: a `PickGroup` table, an admin page to create, edit, reorder and delete groups and their
+  filters, a renameable catch-all, the `pickGroupsAllowMultiple` setting, a pure assignment function, a read that
+  returns each group's Pending orders, and the group cards with **Pick these**, **Select these** and a queue
+  filter.
 
 **Out (owned elsewhere or later):**
 - Voiding a line (the way out of Out of Stock): `exceptions`, M3. Until then a picker substitutes, or puts the
@@ -100,6 +144,15 @@ taken.
 - *(A1)* Volume or dimension limits on the cart. Weight is the only limit besides order count.
 - *(A1)* Storing suggestions or counting how often they're used. Batches made from a suggestion are ordinary
   batches, which `reporting` can already count.
+- *(A2)* Groups changing what's on an order or how it's picked. A group is a way to choose orders for a batch;
+  the batch screen, scanning and completion are unchanged, and the batch screen still lists every line of every
+  member order, not only the lines that matched.
+- *(A2)* Groups per zone or per user. Groups are defined once and applied to whichever zone's Pending queue is
+  open.
+- *(A2)* AND between filters, or "not" filters. Any one filter matching is enough (A2 decision 2).
+- *(A2)* Procurement and inventory types as filters. Only the Lumexia **item** type (A2 decision 8).
+- *(A2)* Overlap ordering inside a group. A group's **Pick these** takes its orders in queue order; suggestions
+  stay the place where overlap decides.
 
 ## Design
 
@@ -240,6 +293,88 @@ and no live claim by someone other than the actor. Lines are read the way `getBa
 Of those, orders with no physical line of active quantity > 0 are then left out: there's nothing to walk for. So the
 cap can leave fewer than 200 candidates, which a day's queue (A1 assumption 7) doesn't reach.
 
+### Pick groups *(A2)* (`packages/core/src/picking/groups.ts`, admin; `group-assign.ts`, pure)
+
+A `PickGroup` has a unique name (trimmed, 1–60 characters, compared case-insensitively), a `position`, and 1–10
+**filters**. Filters are a Zod union in `packages/contracts/src/pick-groups.ts`:
+
+| Filter | A line matches when |
+|---|---|
+| `{ type: "nameContains", value }` | its name contains the text, ignoring case |
+| `{ type: "skuContains", value }` | its SKU (variation's, else product's, else the line's own) contains the text, ignoring case and surrounding spaces |
+| `{ type: "itemType", lumexiaItemTypeId }` | its product is linked to a Lumexia item whose item type is this one (`Product.lumexiaItemTypeId`). Unlinked products never match. |
+
+Text values are 1–200 characters, trimmed (the same bound as rule conditions). Only physical lines with active
+quantity > 0 are tested, the same lines a batch walks for. **An order matches a group when any of those lines
+matches any of the group's filters** (A2 decision 2).
+
+The text matchers reuse `workflow/conditions.ts`'s case-insensitive `includes`, but the filter union is picking's
+own: rule conditions mean "exact SKU", and groups need "SKU contains". Changing the shared union would change zone
+and priority rules too.
+
+**Catch-all.** Not a row: two settings. `pickGroupCatchAllName String?` (null shows the translated default,
+"Everything else" / "Todo lo demás"; set, 1–60 characters, it must not equal a group's name). It's always last
+and has no filters: it holds the Pending orders that matched no group.
+
+**Several groups.** `pickGroupsAllowMultiple Boolean @default(false)`.
+- Off: an order joins only the **first** group in `position` order whose filters match.
+- On: an order joins **every** group that matches.
+- Either way, the catch-all holds the orders that matched none, so every candidate is in at least one card.
+
+**Admin service** (`settings.manage`, the same permission as priority and zone rules; every write audited with
+before/after):
+
+| Function | Behaviour |
+|---|---|
+| `listPickGroups` | `order.read`. Groups by `position`, then name, with their filters, plus `catchAllName` and `allowMultiple`. |
+| `createPickGroup({ name, filters })` | Appended last. `errors.pickGroup.nameTaken` on a duplicate (including the catch-all's name). |
+| `updatePickGroup({ id, name, filters })` | Same rules. `errors.pickGroup.notFound` for an unknown id. |
+| `movePickGroup({ id, direction })` | Swaps `position` with its neighbour, like `moveBoxGroup`. First up / last down is a no-op. |
+| `deletePickGroup({ id })` | Deletes the row. Its orders fall to the next matching group or the catch-all on the next read. |
+| `updateSettings` | gains `pickGroupCatchAllName` and `pickGroupsAllowMultiple` in `AdminSettings` and the update contract. |
+| `listPickGroupItemTypes()` | `settings.manage`. Lumexia's item types through the adapter's `listTypes("item")`, plus any id a filter uses that Lumexia no longer returns (shown "Removed in Lumexia"). Lumexia down or not configured: the saved ids come back without names and the type picker is read-only, like `getLotRules`. |
+
+A filter's item type id isn't checked against Lumexia on save (works offline, like lot rules). The cards show
+the type's name only on the admin page; on the floor, the group's own name is what pickers read.
+
+**Assignment** `assignPickGroups(orders, groups, { allowMultiple })` (pure) takes the same candidates as
+suggestions, in queue order, and returns one entry per group in `position` order and then the catch-all:
+`{ group: { id, name } | null, orders: [{ id, number, version }], units, weightOz, missingWeightCount, oldest,
+batch }`. `batch` is the ids and versions **Pick these** uses: the group's orders taken in queue order, skipping
+any that would push the cart over `pickBatchMaxWeightOz`, until `pickBatchMaxOrders` (an order over the limit by
+itself is taken alone only when it's the group's first order, flagged `overWeight`, as in A1). Groups with no
+orders are returned with an empty list so the screen keeps a stable layout. Weights use A1's line weight.
+
+**Read** `getPickGroups({ zoneId })`: `order.pick`, `assertZoneAccess`. Loads the candidates (A1's
+`listSuggestionCandidates`, with the cap raised to **500** for both reads, and `truncated: true` when it's hit),
+the groups and the settings, then runs `assignPickGroups`. Returns `{ groups, openBatch, truncated }`. Nothing
+is stored. Lines are read with `sku` and `lumexiaItemTypeId` added to what suggestions already read.
+
+### Suggestion card layout *(A2)*
+
+Same data as A1, laid out for a glance on a tablet:
+
+```
+┌───────────────────────────────────────────────┐
+│ 8 orders · 40 items                  [⚠ heavy]│  ← title: what you're signing up for
+│ Shares: Body Spray Base 7.5 lb ×3 ·           │
+│         Sprayable Lotion 4 oz ×5  +1 more     │  ← shared products, one line, truncated with "+n more"
+│ ▸ 8 orders                                    │  ← disclosure: order numbers as chips, closed by default
+│ [ Select these ]          [   Pick these   ]  │  ← Pick these is the primary, wider button
+└───────────────────────────────────────────────┘
+```
+
+- No stats line: stops, weight, "weight incomplete" and the oldest order's age leave the card face (A2 decision
+  9). Only the "over cart weight" badge stays, beside the title, because it changes what the picker can do. The
+  read still returns every A1 field, so nothing changes on the server.
+- Shared products drop the "· n orders" suffix on the card. The full list with order counts ("Body Spray Base
+  7.5 lb ×3 in 3 orders") is the disclosure's second section, under the order chips.
+- Cards stay in a wrapping grid (1 column on a phone, 2 on a tablet, 3 on desktop) with a fixed button row at the
+  bottom so buttons line up across cards.
+- Group cards use the same component: the group's name as the title, then "14 orders · 31 items",
+  then "Pick these takes 10 (184 lb)" when the group holds more than one cart, and the same disclosure and buttons.
+  An empty group shows its name and "No orders" with no buttons, dimmed.
+
 ### Reads
 
 - `getPickView({ orderId })`: the order header (number, customer, priority, claim, `version`), the customer note,
@@ -275,6 +410,9 @@ cap can leave fewer than 200 candidates, which a day's queue (A1 assumption 7) d
 | `picking.myPicks` | `GET /me/picks` |
 | `pickBatches.create` | `POST /pick-batches` |
 | `pickBatches.suggestions` *(A1)* | `GET /pick-batches/suggestions` |
+| `pickBatches.groups` *(A2)* | `GET /pick-batches/groups` |
+| `pickGroups.list` / `create` / `update` / `move` / `delete` *(A2)* | `GET /pick-groups`, `POST /pick-groups`, `PATCH /pick-groups/{id}`, `POST /pick-groups/{id}/move`, `DELETE /pick-groups/{id}` |
+| `pickGroups.itemTypes` *(A2)* | `GET /pick-groups/item-types` |
 | `pickBatches.get` | `GET /pick-batches/{id}` |
 | `pickBatches.scan` | `POST /pick-batches/{id}/scan` |
 | `pickBatches.removeOrder` | `POST /pick-batches/{id}/remove-order` |
@@ -337,6 +475,26 @@ batches the Pending queue shows, an integer from 1 to 10 (contract and a hand-wr
 migration). It sits next to the weight limit in `AdminSettings`, the update contract and **Settings → General**.
 Like the weight limit, it isn't public.
 
+*(A2)* One migration:
+
+```prisma
+model PickGroup {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  position  Int
+  /// 1–10 filters (contracts' `PickGroupFilter`); any one matching is enough.
+  filters   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  @@map("pick_groups")
+}
+```
+
+Hand-written SQL: a unique index on `lower(name)`; `jsonb_array_length(filters) BETWEEN 1 AND 10`. On `Settings`:
+`pickGroupsAllowMultiple Boolean @default(false) @map("pick_groups_allow_multiple")` and
+`pickGroupCatchAllName String? @map("pick_group_catch_all_name")` (`CHECK` length 1–60 when set). Neither is
+public; the read returns the names the screen needs.
+
 ### UI (`apps/web/src/app/(app)/`)
 
 - **`pick/[orderId]`:** the pick screen. Header with order number, customer, priority, customer note, and
@@ -362,6 +520,25 @@ Like the weight limit, it isn't public.
   - **Hidden:** with no suggestions, and while the queue is searched (search is for finding one order, not for
     planning a walk).
   - **Refreshing:** suggestions are refetched whenever the queue refreshes on order events.
+  - *(A2)* **Cards** follow the layout in *Suggestion card layout*.
+- *(A2)* **View switch** on the Pending queue, for `order.pick` users, above the cards: a React Aria
+  `ToggleButtonGroup` with **Suggested batches** and **Groups** (single selection, never empty). The choice is kept
+  in `localStorage` per device (tablets are shared, so a per-user setting would follow whoever signed in last).
+  The default is **Suggested batches**. With no groups defined, **Groups** still works and shows only the
+  catch-all, with an admin-only link "Set up pick groups". Hidden while the queue is searched, like the cards.
+- *(A2)* **Group cards:** one per group in `position` order, then the catch-all, in the same grid. Tapping the card
+  body (not its buttons) filters the queue table to that group's orders, with a "Showing *Samples* · Show all"
+  bar; tapping it again or **Show all** clears it. The filter is client-side over the group's order ids and is
+  cleared when the view switches. **Select these** ticks the card's `batch` orders; **Pick these** creates a batch
+  from them, with A1's refusal panel and refetch. A one-order `batch` shows **Begin picking**. The open-batch lock
+  and "Finish Batch 42 first" work as on suggestions. A `truncated` read shows "Showing the oldest 500 Pending
+  orders".
+- *(A2)* **Settings → Pick groups** (`/settings/pick-groups`, Admin), styled like **Priority rules**: a list of
+  groups with name, filters as chips ("Name contains *Sample*", "SKU contains *-SMP*", "Item type: *Fragrance
+  Oil*"), up/down and delete; an **Add group** / **Edit** dialog with a name and 1–10 filter rows (a type select,
+  then a text field or the item type select). Below the list, the catch-all row with a rename field
+  (placeholder: the translated default) and the switch **An order can be in several groups** with its help text
+  ("Off: an order goes to the first group that matches, top to bottom").
 - **`pick/batch/[id]`:** grouped lines with per-slot chips, the large slot callout on scan, a slot legend
   (slot → order, state, left/removed), **Complete ready orders**, per-slot Complete and Remove, **Finish batch**.
 - **`pick` (My picks):** my open batch and my orders in Picking, each a link back to its screen. A **My picks**
@@ -380,6 +557,9 @@ batch grouping), a line with quantity 6, and bins on some demo products so the s
 each), three of them sharing a second product. Most demo products get weights, and one is left without. The queue
 then shows a multi-order card, a card the weight limit cuts short at the default 200 lb, and "weight incomplete".
 
+*(A2)* The seed adds two pick groups, **Samples** (name contains "Sample") and **Pails** (name contains "Pail"),
+and links a few demo products to the fake Lumexia's item types so an item-type filter can be tried in dev.
+
 ### Files expected to change
 
 `packages/core/src/picking/{service,codes,sort,batches,queries}.ts` (+ tests), `packages/core/src/notes/service.ts`
@@ -396,6 +576,13 @@ then shows a multi-order card, a card the weight limit cuts short at the default
 `apps/web/src/app/(app)/queue/[stage]/{suggested-batches,queue-table}.tsx`, `apps/web/src/app/(app)/settings/**`,
 `packages/db/prisma/schema/system.prisma` + one migration, `packages/db/prisma/seed.ts`,
 `packages/i18n/src/messages/{en,es}.json`, `apps/web/e2e/picking.spec.ts`.
+
+*(A2)* `packages/core/src/picking/{groups,group-assign,queries}.ts` (+ tests), `packages/core/src/settings/service.ts`,
+`packages/core/src/index.ts`, `packages/contracts/src/{pick-groups,picking,settings,index}.ts`,
+`apps/web/src/server/router.ts`, `apps/web/src/app/(app)/z/[zone]/queue/[stage]/{suggested-batches,pick-groups,
+batch-card,queue-table}.tsx`, `apps/web/src/app/(app)/settings/{pick-groups/**,page.tsx}`,
+`packages/db/prisma/schema/{orders,system}.prisma` + one migration, `packages/db/prisma/seed.ts`,
+`packages/i18n/src/messages/{en,es}.json`, `apps/web/e2e/picking-suggestions.spec.ts`, `apps/web/e2e/pick-groups.spec.ts`.
 
 ## Success criteria
 
@@ -475,6 +662,41 @@ then shows a multi-order card, a card the weight limit cuts short at the default
     - When a second browser claims one of a card's orders first, **Pick these** shows the refusal naming the
       holder, and the cards refresh without that order.
 
+23. *(A2)* **Card layout:** a suggestion card's title is "n orders · n items", with the "over cart weight" badge
+    beside it when flagged. There is no stats line: stops, weight and age aren't shown. Order numbers are hidden
+    until the disclosure opens, and shared products fit one line with "+n more". Same actions as A1, and the A1
+    e2e tests pass against the new card (the weight assertions move to the badge).
+24. *(A2)* **Assignment (pure):**
+    - Each filter type matches as specified: name contains and SKU contains ignore case; SKU contains reads the
+      variation's SKU before the product's before the line's; item type matches the product's
+      `lumexiaItemTypeId` and never an unlinked product.
+    - An order matches when any of its physical, active lines matches any filter; a non-physical or fully voided
+      line never makes it match.
+    - `allowMultiple` off: an order matching groups 1 and 3 is only in group 1; moving group 3 above group 1 puts
+      it only in group 3. On: it's in both.
+    - The catch-all holds exactly the orders in no group, in both modes. Every candidate is in at least one card.
+    - A group's `batch` takes orders in queue order, skips one that would go over the weight limit, stops at
+      `pickBatchMaxOrders`, and a first order over the limit alone is a one-order `overWeight` batch.
+    - Empty groups are returned with no orders. The same input gives the same output.
+25. *(A2)* **Admin:** create, update, move and delete each have an allowed (Admin) and forbidden (Picker) test and
+    an audit row with before/after. Duplicate names are refused case-insensitively, including the catch-all's
+    name, in the service and by the database. 0 or 11 filters, an empty text value or a malformed item type id
+    are refused. `listPickGroupItemTypes` returns names from the fake Lumexia, marks a removed id, and returns
+    saved ids without names when Lumexia is down.
+26. *(A2)* **Read:** `getPickGroups` is forbidden to a Packer and to a picker without the zone; it uses the same
+    candidates as suggestions (not Pending, someone else's claim, nothing to pick → left out); it reports the
+    open batch and `truncated`; it takes under 300 ms p95 with 500 Pending orders × 5 lines and 10 groups of 10
+    filters.
+27. *(A2)* **Settings:** `pickGroupsAllowMultiple` defaults to off; `pickGroupCatchAllName` defaults to null (the
+    translated default is shown) and accepts 1–60 characters. Only an admin can change either.
+28. *(A2)* **E2E (tablet):**
+    - The view switch shows **Suggested batches** first; switching to **Groups** shows the seeded groups and the
+      catch-all, and a reload keeps **Groups**.
+    - Tapping **Samples** filters the queue to its orders; **Show all** clears it.
+    - **Pick these** on a group opens a batch with its `batch` orders in queue order.
+    - An admin adds a group in **Settings → Pick groups**, renames the catch-all and turns on several groups; the
+      queue shows the order in both groups and the new catch-all name.
+
 ## Assumptions
 
 1. A picker has one open batch at a time.
@@ -488,6 +710,11 @@ then shows a multi-order card, a card the weight limit cuts short at the default
    grouping to save walking, and few enough orders that the suggestions can be rebuilt on every read.
 8. *(A1)* Product weights from `store-sync` are mostly filled in. Where they aren't, the card says so instead of
    guessing.
+9. *(A2)* Pickers think in kinds of product, and the kinds they mean ("Fragrance Oil", "Essential Oil") are
+   Lumexia **item types** on the linked products (A2 decision 8). Products not linked to Lumexia are matched by
+   name or SKU only.
+10. *(A2)* An admin keeps the list short (a handful of groups). Ten filters per group is plenty; a long list of
+    SKUs belongs in a "SKU contains" prefix, not ten exact SKUs.
 
 ## Decisions (2026-10-21)
 
@@ -517,6 +744,25 @@ then shows a multi-order card, a card the weight limit cuts short at the default
    two settings.
 6. **Defaults** (answered at approval): the cart weight limit starts at **200 lb**, and the queue shows **three**
    cards. Both are admin settings, because carts and pickers differ.
+
+### Amendment 2 (approved 2026-12-01)
+
+1. **An amendment to picking,** not a module of its own: groups only choose orders for picking's own batches, and
+   reuse A1's candidates, weights, cards and refusal panel.
+2. **Any filter matches** (OR), and an order matches when any of its lines does. "Fragrance oils" then means
+   "orders with at least one fragrance oil", which is what a picker walking to that shelf wants. No AND or NOT.
+3. **Several groups off by default:** first match in the admin's order wins, so each order shows once and two
+   pickers don't reach for the same order from different cards.
+4. **The catch-all is settings, not a row,** so it can't be deleted, moved or given filters; it's always last.
+5. **Pick these on a group takes queue order:** priority from the admin's priority rules first, then oldest,
+   up to one cart by count and weight. No suggested batches inside a group; overlap ordering stays with
+   suggestions.
+6. **Groups are global,** applied to whichever zone's Pending queue is open.
+7. **The view choice is per device** (localStorage), because tablets are shared.
+8. **"Fragrance Oil", "Essential Oil" and the like are Lumexia item types,** so the type filter reads
+   `Product.lumexiaItemTypeId` only.
+9. **Cards drop the stats line.** A card shows the order and item counts, the shared products, the order
+   disclosure and the buttons. Empty groups are shown dimmed, so the layout stays put.
 
 ## Open questions
 
