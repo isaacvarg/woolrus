@@ -1453,7 +1453,8 @@
   "sync": {
     "reason": {
       "imported": "Imported from WooCommerce",
-      "cancelledInStore": "Cancelled in the store"
+      "cancelledInStore": "Cancelled in the store",
+      "changedInStore": "Changed in the store"
     },
     "indicator": {
       "synced": "Synced {time}",

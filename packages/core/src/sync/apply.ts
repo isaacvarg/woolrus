@@ -4,7 +4,7 @@ import { forgetShipTo } from "../carriers/ship-to";
 import { systemActor } from "../permissions";
 import { toCents } from "../units";
 import { claimExpiryMinutes } from "../workflow/claims";
-import { lockOrder } from "../workflow/lock";
+import { lockUnit } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { recomputePriorities } from "../workflow/priority-rules";
 import { transition } from "../workflow/service";
@@ -21,7 +21,8 @@ import type { MappedOrder } from "./mapping";
 // What the import does when the store changed an order it already has (SPEC-store-sync "Change
 // detection" table, FR-SYNC-10). Nobody started on it: follow the store (cancel, or apply edits).
 // Someone did: never change their order under them; hold it if the store cancelled, and flag it
-// for an admin's Apply / Dismiss (review.ts).
+// for an admin's Apply / Dismiss (review.ts). A combined order's member never follows the store on
+// its own (SPEC-combined-orders "Store changes"): any change holds the whole group and flags it.
 
 /** The mapped store order kept for review. Its raw payload is already on the order row. */
 export type IncomingOrder = Omit<MappedOrder, "rawPayload">;
@@ -53,6 +54,9 @@ const cancelledInStore: ReadonlySet<string> = new Set(["cancelled", "refunded", 
 /** Reason on the cancel / hold stage events and the hold: a message key, translated for display. */
 export const CANCELLED_IN_STORE_REASON = "sync.reason.cancelledInStore";
 
+/** Reason on the hold a store edit puts on a combined order (SPEC-combined-orders "Store changes"). */
+export const CHANGED_IN_STORE_REASON = "sync.reason.changedInStore";
+
 /**
  * Call under the WooCommerce order's advisory lock, with the products of `incoming` written.
  * `fetchedAt` (when the store copy was asked for) becomes `syncedAt`, which orders same-second copies.
@@ -66,7 +70,8 @@ export async function reconcileKnownOrder(
 ): Promise<ChangeOutcome> {
   // Settings before the order lock, as the workflow does, so the two can't deadlock.
   const expiryMinutes = await claimExpiryMinutes(tx);
-  await lockOrder(tx, orderId);
+  // The whole unit: a change on a combined order's member holds every member.
+  const { group } = await lockUnit(tx, orderId);
   const order = await tx.order.findUniqueOrThrow({
     where: { id: orderId },
     include: {
@@ -126,13 +131,16 @@ export async function reconcileKnownOrder(
       data: { ...fromStore, ...clearFlag, version: { increment: 1 } },
     });
     await audit(tx, orderId, "order.externalChange.cleared", undefined, now);
+    await bumpGroup(tx, group);
     await notifyOrderChanged(tx, { id: orderId, status: updated.status });
     return "cleared";
   }
 
   const terminal = order.status === "COMPLETED" || order.status === "CANCELLED";
   const cancelled = diff.status !== undefined && cancelledInStore.has(diff.status.to);
+  // A combined order's member is never cancelled or edited on its own, however untouched.
   const untouched =
+    !group &&
     !terminal &&
     isUntouched(
       {
@@ -169,7 +177,7 @@ export async function reconcileKnownOrder(
     return "applied";
   }
 
-  const hold = !terminal && cancelled && order.status !== "ON_HOLD";
+  const hold = !terminal && (cancelled || group !== null) && order.status !== "ON_HOLD";
   if (hold) {
     await transition(
       tx,
@@ -179,7 +187,7 @@ export async function reconcileKnownOrder(
         expectedVersion: order.version,
         to: "ON_HOLD",
         kind: "hold",
-        reason: CANCELLED_IN_STORE_REASON,
+        reason: cancelled ? CANCELLED_IN_STORE_REASON : CHANGED_IN_STORE_REASON,
       },
       { now },
     );
@@ -197,8 +205,17 @@ export async function reconcileKnownOrder(
     },
   });
   await audit(tx, orderId, "order.externalChange.flagged", diff, now);
+  // The hold already bumped the group; a flag alone must still make the group's screens stale.
+  if (!hold) await bumpGroup(tx, group);
   await notifyOrderChanged(tx, { id: orderId, status: updated.status });
   return hold ? "held" : "flagged";
+}
+
+/** A combined order's screens check the group's version: a member's flag changing makes them stale. */
+export async function bumpGroup(tx: DbTx, group: { id: string } | null): Promise<void> {
+  if (group) {
+    await tx.orderGroup.update({ where: { id: group.id }, data: { version: { increment: 1 } } });
+  }
 }
 
 /** The ship-to is resolved from these, so it no longer holds when either changes. */
