@@ -86,6 +86,20 @@ describe("createPickGroup", () => {
     });
   });
 
+  it("refuses the catch-all's default name in any language while the catch-all has no name", async () => {
+    for (const name of ["everything else", "TODO LO DEMÁS"]) {
+      await expect(create(admin, name)).rejects.toMatchObject({
+        kind: "CONFLICT",
+        messageKey: "errors.pickGroup.nameTaken",
+      });
+    }
+    // Once the catch-all has its own name, the default is free.
+    await updateSettings(db, admin, { pickGroupCatchAllName: "Leftovers" });
+    await expect(create(admin, "Everything else")).resolves.toMatchObject({
+      name: "Everything else",
+    });
+  });
+
   it("is refused by the database too: lower(name) unique, 1–10 filters", async () => {
     await create(admin, "Samples");
     const insert = (name: string, filters: string) =>
@@ -247,6 +261,16 @@ describe("pick group settings (criterion 27)", () => {
 
     await updateSettings(db, admin, { pickGroupCatchAllName: null });
     expect((await getSettings(db, admin)).pickGroupCatchAllName).toBeNull();
+  });
+
+  it("refuses clearing the catch-all's name while a group has its default name", async () => {
+    await updateSettings(db, admin, { pickGroupCatchAllName: "Leftovers" });
+    await create(admin, "Todo lo demás");
+    await expect(updateSettings(db, admin, { pickGroupCatchAllName: null })).rejects.toMatchObject({
+      kind: "CONFLICT",
+      messageKey: "errors.pickGroup.nameTaken",
+    });
+    expect((await getSettings(db, admin)).pickGroupCatchAllName).toBe("Leftovers");
   });
 
   it("refuses a catch-all name a group has, and 0 or 61 characters in the database", async () => {
