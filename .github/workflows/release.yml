@@ -1,7 +1,10 @@
 name: Release images
 
-# Every push to main publishes :main and :sha-<commit>; a v* tag publishes :<version> and :latest.
-# The on-prem host deploys with `docker compose pull && docker compose up -d`.
+# Every push to main publishes :main and :sha-<commit>; a v* tag publishes :<version>, and :latest when it is
+# the newest vX.Y.Z. The on-prem host deploys with `docker compose pull && docker compose up -d`.
+# scripts/release.sh decides what each run does (its `plan` mode), and publishes the same tags by hand when
+# Actions is down. So a run that arrives late after an outage re-tags what is already pushed instead of
+# rebuilding, and skips entirely if main has moved on, rather than rolling :main or :latest back.
 on:
   push:
     branches: [main]
@@ -17,6 +20,9 @@ jobs:
     strategy:
       matrix:
         target: [web, worker, migrate, backup]
+    defaults:
+      run:
+        shell: bash # -eo pipefail, so a failing plan isn't hidden by the tee
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -25,22 +31,34 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - id: plan
+        env:
+          REF: ${{ github.ref_type == 'tag' && github.ref_name || 'main' }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          bash scripts/release.sh plan "$REF" "$TARGET" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
       - id: meta
+        if: steps.plan.outputs.action == 'build'
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/woolrus-${{ matrix.target }}
-          tags: |
-            type=ref,event=branch
-            type=sha
-            type=semver,pattern={{version}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-      - uses: docker/build-push-action@v6
+          images: ${{ steps.plan.outputs.image }}
+      - if: steps.plan.outputs.action == 'build'
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: docker/Dockerfile
           target: ${{ matrix.target }}
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ${{ steps.plan.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+      - if: steps.plan.outputs.action == 'retag'
+        env:
+          SOURCE: ${{ steps.plan.outputs.source }}
+          TAGS: ${{ steps.plan.outputs.tags }}
+        run: |
+          args=()
+          IFS=, read -ra tags <<<"$TAGS"
+          for t in "${tags[@]}"; do args+=(--tag "$t"); done
+          docker buildx imagetools create "${args[@]}" "$SOURCE"
