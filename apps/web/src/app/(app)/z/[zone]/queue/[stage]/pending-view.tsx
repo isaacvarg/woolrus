@@ -31,9 +31,12 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** The device's last view; the server render and first paint use the default. */
-export function usePendingView(): [PendingView, (view: PendingView) => void] {
-  const view = useSyncExternalStore(subscribe, read, () => DEFAULT_VIEW);
+/**
+ * The device's last view. Null on the server render and the first paint, which can't read
+ * localStorage: rendering neither view then avoids flashing (and fetching) the other one.
+ */
+export function usePendingView(): [PendingView | null, (view: PendingView) => void] {
+  const view = useSyncExternalStore(subscribe, read, () => null);
   const set = useCallback((next: PendingView) => {
     try {
       localStorage.setItem(STORAGE_KEY, next);
@@ -49,7 +52,7 @@ export function PendingViewSwitch({
   view,
   onChange,
 }: {
-  view: PendingView;
+  view: PendingView | null;
   onChange: (view: PendingView) => void;
 }) {
   const t = useTranslations("queue");
@@ -58,7 +61,7 @@ export function PendingViewSwitch({
       aria-label={t("view.label")}
       selectionMode="single"
       disallowEmptySelection
-      selectedKeys={[view]}
+      selectedKeys={view ? [view] : []}
       onSelectionChange={(keys) => {
         const next = [...keys][0];
         if (next === "suggestions" || next === "groups") onChange(next);
