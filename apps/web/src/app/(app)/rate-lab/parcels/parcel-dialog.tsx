@@ -143,6 +143,7 @@ export function ParcelDialog({
               boxId={boxId}
               onBoxChange={setBoxId}
               boxOptions={boxOptions}
+              boxesLoading={boxes.isPending}
               size={typed}
               onSizeChange={setTyped}
               isDisabled={locked}

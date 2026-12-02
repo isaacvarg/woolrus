@@ -30,6 +30,7 @@ export function ParcelSizeFields({
   boxId,
   onBoxChange,
   boxOptions,
+  boxesLoading,
   size,
   onSizeChange,
   isDisabled = false,
@@ -42,6 +43,11 @@ export function ParcelSizeFields({
   boxId: string | null;
   onBoxChange: (boxId: string | null) => void;
   boxOptions: { id: string; label: string }[];
+  /**
+   * The boxes are still loading. React Aria's Select won't open on an empty list, so a click before
+   * they arrive would do nothing; the picker stays disabled until then.
+   */
+  boxesLoading: boolean;
   size: TypedSize;
   onSizeChange: (size: TypedSize) => void;
   isDisabled?: boolean;
@@ -66,7 +72,7 @@ export function ParcelSizeFields({
             label={t("box")}
             name={`${namePrefix}.boxId`}
             isRequired
-            isDisabled={isDisabled}
+            isDisabled={isDisabled || boxesLoading}
             selectedKey={boxId}
             onSelectionChange={(key) => onBoxChange(key === null ? null : String(key))}
             options={boxOptions}
