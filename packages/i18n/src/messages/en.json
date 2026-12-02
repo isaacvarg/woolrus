@@ -1105,7 +1105,6 @@
     "line": "Item",
     "quantity": "Qty",
     "order": "Order",
-    "label": "Label",
     "noLabel": "No label",
     "tracking": "Tracking {number}",
     "memberShipping": "This order ships in the boxes of #{number}, the lead of its combined order. They are shown here read-only.",

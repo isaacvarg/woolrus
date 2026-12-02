@@ -173,7 +173,13 @@ function CombineSuggestionDialog({
       }),
     onMutate: () => setError(null),
     onSuccess: (combined) => {
-      toast.success(t("combined.done", { numbers: list(combined.members.map((m) => m.number)) }));
+      toast.success(
+        group
+          ? t("combined.addDone", {
+              numbers: list(orders.filter((o) => !o.inGroup).map((o) => o.number)),
+            })
+          : t("combined.done", { numbers: list(combined.members.map((m) => m.number)) }),
+      );
       setOpen(false);
     },
     // Shown in the dialog: the orders may have moved on since the list was loaded.

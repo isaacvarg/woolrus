@@ -5,8 +5,8 @@
     "order_memberSplit": "{numbers} split out of the combined order: {reason}"
   },
   "es": {
-    "order_combine": "Combinó con {numbers}: {reason}",
+    "order_combine": "Combinado con {numbers}: {reason}",
     "order_split": "Separado del pedido combinado con {numbers}: {reason}",
-    "order_memberSplit": "{numbers} separado del pedido combinado: {reason}"
+    "order_memberSplit": "Separación de {numbers} del pedido combinado: {reason}"
   }
 }
