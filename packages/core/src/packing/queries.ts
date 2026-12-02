@@ -31,7 +31,10 @@ export type PackOptions = { now?: Date };
 
 export const packageInclude = {
   box: true,
-  items: { orderBy: { packedAt: "asc" }, include: { lots: { orderBy: lotOrder } } },
+  items: {
+    orderBy: [{ packedAt: "asc" }, { id: "asc" }],
+    include: { lots: { orderBy: lotOrder } },
+  },
 } as const satisfies Prisma.PackageInclude;
 
 export type PackageRow = Prisma.PackageGetPayload<{ include: typeof packageInclude }>;

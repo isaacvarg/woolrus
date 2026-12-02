@@ -115,6 +115,10 @@ export type StageSlaMinutes = z.infer<typeof StageSlaMinutes>;
 export const WeightDisplay = z.enum(["LB_OZ", "LB_DECIMAL"]);
 export type WeightDisplay = z.infer<typeof WeightDisplay>;
 
+/** Which end of a time-sorted queue comes first: the QA queue, the Ready queue and its prints. */
+export const TimeOrder = z.enum(["OLDEST_FIRST", "NEWEST_FIRST"]);
+export type TimeOrder = z.infer<typeof TimeOrder>;
+
 const SyncIntervalMinutes = z.number().int().min(1).max(60);
 const StationIdleLockMinutes = z.number().int().min(1).max(120);
 /** How long an order claim lasts after the holder last acted on it (FR-WF-07). */
@@ -182,6 +186,10 @@ export const AdminSettings = z.object({
   weightDisplay: WeightDisplay,
   piiRetentionDays: z.number().nullable(),
   qaMustDifferFromPacker: z.boolean(),
+  /** The QA queue's order by time entered QA (packing finished); priority is ignored. */
+  qaQueueOrder: TimeOrder,
+  /** The Ready queue's and multi-order prints' order by time entered Ready (QA finished). */
+  readyQueueOrder: TimeOrder,
   labelCostConfirmRatio: z.number().nullable(),
   labelCostConfirmFreeCents: z.number().nullable(),
   wooTrackingEnabled: z.boolean(),
@@ -243,6 +251,8 @@ export const UpdateSettingsInput = z.object({
   weightDisplay: WeightDisplay.optional(),
   piiRetentionDays: PiiRetentionDays.optional(),
   qaMustDifferFromPacker: z.boolean().optional(),
+  qaQueueOrder: TimeOrder.optional(),
+  readyQueueOrder: TimeOrder.optional(),
   labelCostConfirmRatio: LabelCostConfirmRatio.optional(),
   labelCostConfirmFreeCents: LabelCostConfirmFreeCents.optional(),
   /** On is refused while the store lacks the AST plugin's route (SPEC-shipping "Tracking switch"). */

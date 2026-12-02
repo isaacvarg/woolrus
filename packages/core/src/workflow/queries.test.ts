@@ -1,3 +1,4 @@
+import type { TimeOrder } from "@woolrus/contracts";
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
@@ -94,6 +95,90 @@ describe("listQueue", () => {
         fields: { cursor: "errors.field.invalid" },
       });
     }
+  });
+
+  describe("QA and Ready: by time in stage, ignoring priority (#277)", () => {
+    const setOrders = (data: { qaQueueOrder?: TimeOrder; readyQueueOrder?: TimeOrder }) =>
+      db.settings.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
+    const list = async (stage: "QA" | "READY", cursor?: string, limit?: number) =>
+      listQueue(db, picker, { zoneId: await standardZoneId(db), stage, cursor, limit });
+
+    for (const [stage, setting] of [
+      ["QA", "qaQueueOrder"],
+      ["READY", "readyQueueOrder"],
+    ] as const) {
+      it(`lists ${stage} by when each order entered it, oldest first unless set to newest`, async () => {
+        // Order date and priority point the other way: neither counts here.
+        await createOrder(db, {
+          number: "3001",
+          status: stage,
+          statusChangedAt: minutesAgo(5),
+          orderedAt: minutesAgo(90),
+          priority: 3,
+        });
+        await createOrder(db, {
+          number: "3002",
+          status: stage,
+          statusChangedAt: minutesAgo(30),
+          orderedAt: minutesAgo(10),
+        });
+        await createOrder(db, {
+          number: "3003",
+          status: stage,
+          statusChangedAt: minutesAgo(15),
+          orderedAt: minutesAgo(60),
+          priority: 1,
+        });
+
+        expect(numbers(await list(stage))).toEqual(["3002", "3003", "3001"]);
+        await setOrders({ [setting]: "NEWEST_FIRST" });
+        expect(numbers(await list(stage))).toEqual(["3001", "3003", "3002"]);
+      });
+    }
+
+    it("pages in either direction without gaps or repeats on equal times", async () => {
+      const at = minutesAgo(10);
+      for (const n of ["4001", "4002", "4003", "4004"]) {
+        await createOrder(db, { number: n, status: "QA", statusChangedAt: at });
+      }
+      await createOrder(db, { number: "4000", status: "QA", statusChangedAt: minutesAgo(20) });
+
+      for (const order of ["OLDEST_FIRST", "NEWEST_FIRST"] as const) {
+        await setOrders({ qaQueueOrder: order });
+        const seen: string[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await list("QA", cursor, 2);
+          seen.push(...numbers(page));
+          cursor = page.nextCursor ?? undefined;
+        } while (cursor);
+        expect(seen).toHaveLength(5);
+        expect(seen.at(order === "OLDEST_FIRST" ? 0 : -1)).toBe("4000");
+        expect([...seen].sort()).toEqual(["4000", "4001", "4002", "4003", "4004"]);
+      }
+    });
+
+    it("refuses a cursor issued by a queue sorted another way", async () => {
+      for (const n of ["5001", "5002"]) await createOrder(db, { number: n });
+      for (const n of ["5003", "5004"]) await createOrder(db, { number: n, status: "QA" });
+      const pending = await listQueue(db, picker, {
+        zoneId: await standardZoneId(db),
+        stage: "PENDING",
+        limit: 1,
+      });
+      const qa = await list("QA", undefined, 1);
+
+      await expect(list("QA", pending.nextCursor ?? undefined)).rejects.toMatchObject({
+        kind: "BAD_REQUEST",
+      });
+      await expect(
+        listQueue(db, picker, {
+          zoneId: await standardZoneId(db),
+          stage: "PENDING",
+          cursor: qa.nextCursor ?? undefined,
+        }),
+      ).rejects.toMatchObject({ kind: "BAD_REQUEST" });
+    });
   });
 
   it("searches by number prefix and by part of the customer's name", async () => {

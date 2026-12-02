@@ -171,6 +171,18 @@
       "hint": "Completed and cancelled orders lose the customer's name, email, address and notes this many days after they finish; the order, its items and labels stay for reporting. Leave empty to never remove them. Between 30 and 3650 days."
     },
     "qaMustDifferFromPacker": "QA must be done by someone other than the packer",
+    "qaQueueOrder": {
+      "label": "QA queue order",
+      "OLDEST_FIRST": "Packed first at the top",
+      "NEWEST_FIRST": "Packed last at the top",
+      "hint": "Orders are listed by when they reached QA, so the list matches the order boxes come off packing. Priority doesn’t change this order."
+    },
+    "readyQueueOrder": {
+      "label": "Ready queue and label print order",
+      "OLDEST_FIRST": "QA’d first at the top",
+      "NEWEST_FIRST": "QA’d last at the top",
+      "hint": "Orders are listed, and their labels printed, by when they passed QA, so labels come out in the order the boxes sit on the line."
+    },
     "integrations": {
       "title": "Integrations",
       "saved": "Saved.",

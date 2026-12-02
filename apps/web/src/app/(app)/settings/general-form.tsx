@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type AdminSettings,
   PICK_BATCH_MAX_ORDERS_CEILING,
+  type TimeOrder,
   type UpdateSettingsInput,
   type WeightDisplay,
 } from "@woolrus/contracts";
@@ -55,7 +56,12 @@ type FormState = {
   weightDisplay: WeightDisplay;
   piiRetentionDays: number;
   qaMustDifferFromPacker: boolean;
+  qaQueueOrder: TimeOrder;
+  readyQueueOrder: TimeOrder;
 };
+
+const timeOrders = ["OLDEST_FIRST", "NEWEST_FIRST"] as const;
+type QueueOrderField = "qaQueueOrder" | "readyQueueOrder";
 
 function toForm(settings: AdminSettings): FormState {
   const address = settings.shipFromAddress;
@@ -77,6 +83,8 @@ function toForm(settings: AdminSettings): FormState {
     weightDisplay: settings.weightDisplay,
     piiRetentionDays: settings.piiRetentionDays ?? Number.NaN,
     qaMustDifferFromPacker: settings.qaMustDifferFromPacker,
+    qaQueueOrder: settings.qaQueueOrder,
+    readyQueueOrder: settings.readyQueueOrder,
   };
 }
 
@@ -105,6 +113,8 @@ function toInput(form: FormState): UpdateSettingsInput {
     weightDisplay: form.weightDisplay,
     piiRetentionDays: Number.isNaN(form.piiRetentionDays) ? null : form.piiRetentionDays,
     qaMustDifferFromPacker: form.qaMustDifferFromPacker,
+    qaQueueOrder: form.qaQueueOrder,
+    readyQueueOrder: form.readyQueueOrder,
   };
 }
 
@@ -145,6 +155,7 @@ function GeneralForm({ settings }: { settings: AdminSettings }) {
   const fieldErrors = useFieldErrors();
   const queryClient = useQueryClient();
   const headingId = useId();
+  const hintId = useId();
   const [loaded, setLoaded] = useState(() => toForm(settings));
   const [form, setForm] = useState(loaded);
   // Held in state, not derived from save.error on each render: React Aria re-applies a new
@@ -356,6 +367,27 @@ function GeneralForm({ settings }: { settings: AdminSettings }) {
         >
           {t("settings.qaMustDifferFromPacker")}
         </Checkbox>
+
+        {(["qaQueueOrder", "readyQueueOrder"] as const satisfies QueueOrderField[]).map((field) => (
+          <div key={field}>
+            <RadioGroup
+              label={t(`settings.${field}.label`)}
+              name={field}
+              aria-describedby={`${hintId}-${field}`}
+              value={form[field]}
+              onChange={(value) => edit(field, { [field]: value as TimeOrder })}
+            >
+              {timeOrders.map((order) => (
+                <Radio key={order} value={order}>
+                  {t(`settings.${field}.${order}`)}
+                </Radio>
+              ))}
+            </RadioGroup>
+            <p id={`${hintId}-${field}`} className="text-sm text-base-content/70">
+              {t(`settings.${field}.hint`)}
+            </p>
+          </div>
+        ))}
 
         {save.error && (
           <p role="alert" className="text-error">

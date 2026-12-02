@@ -171,6 +171,18 @@
       "hint": "Los pedidos completados y cancelados pierden el nombre, correo, dirección y notas del cliente después de estos días; el pedido, sus artículos y etiquetas se conservan para reportes. Déjalo vacío para no eliminarlos nunca. Entre 30 y 3650 días."
     },
     "qaMustDifferFromPacker": "El control de calidad debe hacerlo alguien distinto de quien empacó",
+    "qaQueueOrder": {
+      "label": "Orden de la cola de control de calidad",
+      "OLDEST_FIRST": "Lo empacado primero, arriba",
+      "NEWEST_FIRST": "Lo empacado al final, arriba",
+      "hint": "Los pedidos se listan según cuándo llegaron a control de calidad, en el mismo orden en que salen las cajas de empaque. La prioridad no cambia este orden."
+    },
+    "readyQueueOrder": {
+      "label": "Orden de la cola Listo y de impresión de etiquetas",
+      "OLDEST_FIRST": "Lo revisado primero, arriba",
+      "NEWEST_FIRST": "Lo revisado al final, arriba",
+      "hint": "Los pedidos se listan, y sus etiquetas se imprimen, según cuándo pasaron control de calidad, para que las etiquetas salgan en el orden en que están las cajas en la línea."
+    },
     "integrations": {
       "title": "Integraciones",
       "saved": "Guardado.",

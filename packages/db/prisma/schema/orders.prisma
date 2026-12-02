@@ -151,6 +151,8 @@ model Order {
 
   @@index([status, priority(sort: Desc), orderedAt])
   @@index([zoneId, status])
+  /// The QA and Ready queues page by time in stage.
+  @@index([zoneId, status, statusChangedAt])
   @@index([number])
   @@index([customerName])
   @@index([groupId])

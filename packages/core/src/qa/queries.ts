@@ -41,7 +41,7 @@ const packageInclude = {
     },
   },
   items: {
-    orderBy: { packedAt: "asc" },
+    orderBy: [{ packedAt: "asc" }, { id: "asc" }],
     include: {
       packedBy: { select: nameFields },
       qaVerifiedBy: { select: nameFields },

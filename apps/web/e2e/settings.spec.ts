@@ -353,6 +353,38 @@ test("switching weight display to decimal pounds changes the boxes page", async 
   });
 });
 
+test("an admin sets the QA queue to show the last packed order on top (#277)", async ({ page }) => {
+  await signInAs(page, ["ADMIN"]);
+  await withSettingsLock(async () => {
+    try {
+      await page.request.patch("/api/v1/settings", { data: { qaQueueOrder: "OLDEST_FIRST" } });
+      await page.goto("/settings");
+      const general = page.getByRole("form", { name: "General" });
+      const order = general.getByRole("radiogroup", { name: "QA queue order" });
+      await expect(order.getByRole("radio", { name: "Packed first at the top" })).toBeChecked();
+      await expect(order).toHaveAccessibleDescription(/Priority doesn’t change this order/);
+
+      await order.getByText("Packed last at the top").click();
+      await general.getByRole("button", { name: "Save" }).click();
+      await expect(general.getByRole("status")).toHaveText("Settings saved.");
+
+      await page.reload();
+      await expect(
+        general
+          .getByRole("radiogroup", { name: "QA queue order" })
+          .getByRole("radio", { name: "Packed last at the top" }),
+      ).toBeChecked();
+      await expect(
+        general
+          .getByRole("radiogroup", { name: "Ready queue and label print order" })
+          .getByRole("radio", { name: "QA’d first at the top" }),
+      ).toBeChecked();
+    } finally {
+      await page.request.patch("/api/v1/settings", { data: { qaQueueOrder: "OLDEST_FIRST" } });
+    }
+  });
+});
+
 test("the cart weight limit is entered in the weight display unit and can be turned off (SPEC-picking A1)", async ({
   page,
 }) => {

@@ -87,6 +87,8 @@ function toAdminSettings(row: Settings): AdminSettings {
     weightDisplay: row.weightDisplay,
     piiRetentionDays: row.piiRetentionDays,
     qaMustDifferFromPacker: row.qaMustDifferFromPacker,
+    qaQueueOrder: row.qaQueueOrder,
+    readyQueueOrder: row.readyQueueOrder,
     labelCostConfirmRatio: row.labelCostConfirmRatio?.toNumber() ?? null,
     labelCostConfirmFreeCents: row.labelCostConfirmFreeCents,
     wooTrackingEnabled: row.wooTrackingEnabled,

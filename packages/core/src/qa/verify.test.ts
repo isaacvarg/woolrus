@@ -169,6 +169,34 @@ describe("getQaScreen", () => {
     );
   });
 
+  it("lists a package's rows in the order they were packed, ties in the order written (#281)", async () => {
+    const qa = await createActor(db, ["QA"]);
+    const { order, packages } = await createOrder(db, {
+      status: "QA",
+      lines: [0, 1, 2, 3].map(() => ({ quantity: 1, pickStatus: "PICKED" as const })),
+      packages: [{ items: [0, 1, 2, 3].map((line) => ({ line, quantity: 1 })) }],
+    });
+    const rows = await db.packageItem.findMany({
+      where: { packageId: packages[0]?.id },
+      orderBy: { id: "asc" },
+    });
+    // The last row went in first; the other three went in together, as Pack remaining does.
+    const [a, b, c, first] = rows;
+    if (!a || !b || !c || !first) throw new Error("no rows");
+    const together = [c, a, b];
+    await db.packageItem.update({ where: { id: first.id }, data: { packedAt: new Date(1_000) } });
+    await db.packageItem.updateMany({
+      where: { id: { in: together.map((r) => r.id) } },
+      data: { packedAt: new Date(2_000) },
+    });
+
+    const screen = await getQaScreen(db, qa, { orderId: order.id });
+    expect(screen.packages[0]?.rows.map((r) => r.id)).toEqual([
+      first.id,
+      ...together.map((r) => r.id).toSorted(),
+    ]);
+  });
+
   it("flags a row with an open critical issue, and carries picker and packer", async () => {
     const { qa, rows, order, items } = await inQa();
     await db.qualityIssue.create({
