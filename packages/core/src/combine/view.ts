@@ -70,20 +70,8 @@ export async function getCombinedOrder(
   });
   if (!group) throw notFound();
   // A dissolved group has no members left: its page lists the orders split out of it.
-  const formerIds = group.dissolvedAt
-    ? (
-        await db.auditEvent.findMany({
-          where: {
-            action: { in: ["order.split", "order.memberSplit"] },
-            before: { path: ["groupId"], equals: groupId },
-            orderId: { not: null },
-          },
-          select: { orderId: true },
-        })
-      ).flatMap((a) => (a.orderId ? [a.orderId] : []))
-    : [];
   const orders = await db.order.findMany({
-    where: group.dissolvedAt ? { id: { in: formerIds } } : { groupId },
+    where: group.dissolvedAt ? { id: { in: group.formerMemberIds } } : { groupId },
     orderBy: [{ orderedAt: "asc" }, { id: "asc" }],
     include: {
       zone: { select: { stageOrder: true, shippingMode: true } },
@@ -142,6 +130,7 @@ export async function getCombinedOrder(
   // Every member shares the lead's status while the group is live; a dissolved group's lead is
   // just the order that led it last.
   const lead = orders.find((o) => o.id === group.leadOrderId) ?? (await leadRow(db, group));
+
   return {
     id: group.id,
     leadOrderId: group.leadOrderId,

@@ -238,6 +238,10 @@ async function splitMembers(
     data: {
       leadOrderId: leadId,
       version: { increment: 1 },
+      // Its page lists them once no order points at it.
+      formerMemberIds: {
+        push: members.filter((m) => dissolves || leavingIds.includes(m.id)).map((m) => m.id),
+      },
       // Kept, so the history can link to it; no order points at it any more.
       ...(dissolves ? { dissolvedAt: now } : {}),
     },

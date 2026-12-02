@@ -12,8 +12,11 @@ model OrderGroup {
   dissolvedAt DateTime? @map("dissolved_at") @db.Timestamptz(3)
   /// Optimistic lock for group actions (combine, split, transitions).
   version     Int       @default(1)
+  /// Every order that was split out (or left as the group dissolved), so a dissolved group's page
+  /// still lists its orders. Appended by the split; never trimmed.
+  formerMemberIds String[] @default([]) @map("former_member_ids") @db.Uuid
 
-  lead      Order   @relation("OrderGroupLead", fields: [leadOrderId], references: [id], onDelete: Restrict)
+  lead     Order   @relation("OrderGroupLead", fields: [leadOrderId], references: [id], onDelete: Restrict)
   createdBy User    @relation("OrderGroupCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   members   Order[] @relation("OrderGroupMembers")
 

@@ -65,7 +65,8 @@ floor sees one unit of work.
 
 ### Model (`packages/core/src/combine/`)
 
-**`OrderGroup`**: `id`, `leadOrderId`, `createdById`, `createdAt`, `dissolvedAt`, `version`.
+**`OrderGroup`**: `id`, `leadOrderId`, `createdById`, `createdAt`, `dissolvedAt`, `version`, `formerMemberIds`
+(every order split out, or left as it dissolved, so a dissolved group's page still lists them).
 **`Order.groupId`** (nullable): the live group the order belongs to. An order is in at most one live group.
 
 - **Lead order:** the member with the earliest `orderedAt` when the group is formed. The lead owns every

@@ -5,7 +5,7 @@ import { createOrder } from "../../test/factories";
 import { getOrder, listOrders } from "../workflow/queries";
 import { hold } from "../workflow/service";
 import { combineOrders } from "./combine";
-import { splitGroup } from "./split";
+import { splitGroup, splitOrder } from "./split";
 import { getCombinedOrder } from "./view";
 
 // SPEC-combined-orders "Queues and lists" and "UI" (#262): a combined order is marked on the order
@@ -241,6 +241,40 @@ describe("getCombinedOrder", () => {
     const actions = new Set(view.history?.entries?.map((e) => e.action));
     expect(actions).toContain("order.combine");
     expect(actions).toContain("order.split");
+  });
+
+  it("records every order that left the group on the group itself", async () => {
+    const { admin, lead, member, group } = await combined();
+    const third = (await createOrder(db, { customerName: "Ana Pérez", orderedAt: minutesAgo(10) }))
+      .order;
+    await db.order.update({
+      where: { id: third.id },
+      data: { groupId: group.id, version: { increment: 1 } },
+    });
+    const at = () => db.orderGroup.findUniqueOrThrow({ where: { id: group.id } });
+
+    await splitOrder(db, admin, {
+      groupId: group.id,
+      orderId: third.id,
+      expectedVersion: (await at()).version,
+      reason: "Ships sooner",
+    });
+    expect((await at()).formerMemberIds).toEqual([third.id]);
+    await splitGroup(db, admin, {
+      groupId: group.id,
+      expectedVersion: (await at()).version,
+      reason: "Wrong address",
+    });
+    expect((await at()).formerMemberIds.toSorted()).toEqual(
+      [third.id, lead.order.id, member.order.id].toSorted(),
+    );
+
+    // The page reads the group, not the audit log.
+    await db.auditEvent.deleteMany({
+      where: { action: { in: ["order.split", "order.memberSplit"] } },
+    });
+    const view = await getCombinedOrder(db, admin, { groupId: group.id });
+    expect(view.members).toHaveLength(3);
   });
 
   it("is allowed for anyone who reads orders and forbidden without a role", async () => {
