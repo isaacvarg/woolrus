@@ -4,7 +4,7 @@
 **Used by:** `exceptions` (calls `reconcilePick` after a void or unvoid), `packing` (reads what was picked and
 substituted), `reporting` (pick events) · **State:** done; amendment 1 (suggested batches, approved 2026-11-16)
 is **done** (tickets #191–#193); amendment 2 (pick groups, clearer cards, approved 2026-12-01)
-is **spec approved** · **Issue:**
+is **done** (tickets #270, #272, #274) · **Issue:**
 [#23](https://github.com/isaacvarg/woolrus/issues/23); amendment 1: [#190](https://github.com/isaacvarg/woolrus/issues/190);
 amendment 2: [#261](https://github.com/isaacvarg/woolrus/issues/261)
 
