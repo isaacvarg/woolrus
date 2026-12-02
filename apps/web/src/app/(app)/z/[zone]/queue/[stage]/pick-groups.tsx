@@ -5,8 +5,9 @@ import { PICK_CANDIDATE_LIMIT, type PickGroupCard, type PickGroupCards } from "@
 import { formatWeight } from "@woolrus/core/format";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/fields";
+import { useErrorMessage } from "@/lib/errors";
 import { orpc } from "@/lib/orpc";
 import { BatchCard } from "./batch-card";
 import { type BatchOrder, BatchRefusals, useCreateBatch } from "./pick-together";
@@ -27,6 +28,7 @@ export function usePickGroups(zoneId: string, enabled: boolean) {
 
 export function PickGroups({
   data,
+  error,
   filterKey,
   onFilter,
   onBeginPicking,
@@ -35,6 +37,8 @@ export function PickGroups({
   canManageGroups,
 }: {
   data: PickGroupCards | undefined;
+  /** The read's error, shown in place of the cards. */
+  error: unknown;
   /** The card the queue is filtered to, if any. */
   filterKey: string | null;
   /** Tapping a card's body filters the queue to its orders; tapping it again clears it. */
@@ -49,18 +53,40 @@ export function PickGroups({
   canManageGroups: boolean;
 }) {
   const t = useTranslations();
+  const errorMessage = useErrorMessage();
   const { create, refused } = useCreateBatch();
-  if (!data) return null;
+  // The card whose **Pick these** is in flight: with several groups on, two cards can share their
+  // first order, so the card's own key tells them apart.
+  const [creatingKey, setCreatingKey] = useState<string | null>(null);
+
+  const heading = (
+    <h2 id="pick-groups" className="text-lg font-semibold">
+      {t("queue.groups.title")}
+    </h2>
+  );
+  if (!data) {
+    return (
+      <section aria-labelledby="pick-groups" className="space-y-2">
+        {heading}
+        {error ? (
+          <div role="alert" className="alert alert-error">
+            {errorMessage(error)}
+          </div>
+        ) : (
+          <p className="text-sm text-base-content/70">{t("common.loading")}</p>
+        )}
+      </section>
+    );
+  }
 
   const openBatch = data.openBatch;
   const busy = create.isPending || beginningId !== null;
   const locked = openBatch !== null || busy;
   const catchAllName = data.catchAllName ?? t("pickGroups.catchAllDefault");
-  const creating = (orders: BatchOrder[]) =>
-    create.isPending && create.variables?.[0]?.id === orders[0]?.id;
 
   return (
-    <section aria-label={t("queue.groups.title")} className="space-y-2">
+    <section aria-labelledby="pick-groups" className="space-y-2">
+      {heading}
       {data.truncated && (
         <p role="status" className="text-sm text-base-content/70">
           {t("queue.groups.truncated", { count: PICK_CANDIDATE_LIMIT })}
@@ -100,8 +126,11 @@ export function PickGroups({
                       <Button
                         className="btn-primary flex-1 whitespace-nowrap"
                         isDisabled={locked}
-                        isPending={creating(orders)}
-                        onPress={() => create.mutate(orders)}
+                        isPending={create.isPending && creatingKey === key}
+                        onPress={() => {
+                          setCreatingKey(key);
+                          create.mutate(orders);
+                        }}
                       >
                         {t("queue.suggestions.pickThese")}
                       </Button>
