@@ -1,8 +1,9 @@
-import type {
-  CombineDismissInput,
-  CombineSuggestion,
-  CombineSuggestionOrder,
-  CombineWarning,
+import {
+  COMBINE_MAX_ORDERS,
+  type CombineDismissInput,
+  type CombineSuggestion,
+  type CombineSuggestionOrder,
+  type CombineWarning,
 } from "@woolrus/contracts";
 import type { Db, DbTx } from "@woolrus/db";
 import { AppError, forbidden } from "../errors";
@@ -69,9 +70,13 @@ export async function suggestCombines(db: Db | DbTx, actor: Actor): Promise<Comb
       );
     });
 
+    // A set never exceeds COMBINE_MAX_ORDERS, which combining would refuse: it offers the oldest
+    // orders that fit, and a full group gets no Add suggestion.
     const sets: { group: CombineSuggestion["group"]; orders: Candidate[] }[] = addTo.length
-      ? addTo.map(([groupId, members]) => {
+      ? addTo.flatMap(([groupId, members]) => {
           const group = groups.get(groupId) as LiveGroup;
+          const room = COMBINE_MAX_ORDERS - members.length;
+          if (room <= 0) return [];
           const lead = members.find((m) => m.id === group.leadOrderId);
           return {
             group: { id: groupId, version: group.version, leadNumber: lead?.number ?? "" },
@@ -81,12 +86,12 @@ export async function suggestCombines(db: Db | DbTx, actor: Actor): Promise<Comb
                   Number(b.id === group.leadOrderId) - Number(a.id === group.leadOrderId) ||
                   byDate(a, b),
               ),
-              ...pending,
+              ...pending.slice(0, room),
             ],
           };
         })
       : ungrouped.length >= 2
-        ? [{ group: null, orders: ungrouped }]
+        ? [{ group: null, orders: oldestWithPending(ungrouped, pending) }]
         : [];
 
     for (const set of sets) {
@@ -138,7 +143,8 @@ export async function dismissCombine(
 async function loadCandidates(db: Db | DbTx): Promise<Candidate[]> {
   return db.$queryRaw<Candidate[]>`
     WITH open AS (
-      SELECT o.* FROM orders o JOIN zones z ON z.id = o.zone_id
+      SELECT o.*, count(*) OVER (PARTITION BY o.address_key, o.zone_id) AS peers
+      FROM orders o JOIN zones z ON z.id = o.zone_id
       WHERE o.address_key IS NOT NULL AND z.shipping_mode <> 'FREIGHT'
         AND o.status NOT IN ('COMPLETED', 'CANCELLED', 'ON_HOLD')
     ),
@@ -161,9 +167,7 @@ async function loadCandidates(db: Db | DbTx): Promise<Candidate[]> {
         WHERE i.order_id = o.id AND COALESCE(p.physical, true)
       ), 0)::int AS "itemCount"
     FROM open o JOIN keys k ON k.address_key = o.address_key AND k.zone_id = o.zone_id
-    WHERE (
-      SELECT count(*) FROM open s WHERE s.address_key = o.address_key AND s.zone_id = o.zone_id
-    ) > 1
+    WHERE o.peers > 1
     ORDER BY o.ordered_at, o.id`;
 }
 
@@ -236,6 +240,17 @@ function groupBy<T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> {
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
   return groups;
+}
+
+/**
+ * The oldest `COMBINE_MAX_ORDERS` of `ungrouped` (sorted by date), with the oldest Pending order in
+ * the last place when none made the cut: a Combine suggestion needs one.
+ */
+function oldestWithPending(ungrouped: Candidate[], pending: Candidate[]): Candidate[] {
+  const oldest = ungrouped.slice(0, COMBINE_MAX_ORDERS);
+  const firstPending = pending[0];
+  if (!firstPending || oldest.some((c) => c.status === "PENDING")) return oldest;
+  return [...oldest.slice(0, COMBINE_MAX_ORDERS - 1), firstPending];
 }
 
 const byDate = (a: Candidate, b: Candidate) =>

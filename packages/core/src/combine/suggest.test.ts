@@ -117,6 +117,52 @@ describe("suggestCombines", () => {
     ]);
   });
 
+  it("offers the oldest orders up to the 10-order maximum, keeping a Pending one", async () => {
+    // Ten past Pending, then two Pending: the set keeps the oldest nine and the oldest Pending.
+    for (let i = 0; i < 10; i++) await order({ number: `P${i}`, status: "PICKING" });
+    await order({ number: "N1" });
+    await order({ number: "N2" });
+
+    const suggestions = await suggestCombines(db, await admin());
+
+    expect(suggestions).toHaveLength(1);
+    expect(suggestions[0]?.orders.map((o) => o.number)).toEqual([
+      ...Array.from({ length: 9 }, (_, i) => `P${i}`),
+      "N1",
+    ]);
+    // And it can be combined as suggested.
+    const combined = await combineOrders(db, await admin(), {
+      orders: (suggestions[0]?.orders ?? []).map((o) => ({ id: o.id, expectedVersion: o.version })),
+      reason: "Same address",
+    });
+    expect(combined.members).toHaveLength(10);
+  });
+
+  it("adds only as many orders as a combined order has room for, and none to a full one", async () => {
+    const actor = await admin();
+    const members = [];
+    for (let i = 0; i < 9; i++) members.push(await order({ number: `M${i}` }));
+    const group = await combineOrders(db, actor, {
+      orders: members.map((o) => ({ id: o.id, expectedVersion: o.version })),
+      reason: "Same address",
+    });
+    const first = await order({ number: "N1" });
+    await order({ number: "N2" });
+
+    const [add, ...rest] = await suggestCombines(db, actor);
+    expect(rest).toEqual([]);
+    expect(add?.orders).toHaveLength(10);
+    expect(add?.orders.filter((o) => !o.inGroup).map((o) => o.number)).toEqual(["N1"]);
+
+    await combineOrders(db, actor, {
+      orders: [{ id: first.id, expectedVersion: first.version }],
+      group: { id: group.id, expectedVersion: group.version },
+      reason: "Same address",
+    });
+    // Full: N2 is left alone rather than offered a guaranteed failure.
+    expect(await numbersOf()).toEqual([]);
+  });
+
   it("warns about different shipping methods, customer emails and orders past Pending", async () => {
     const a = await order({ shippingMethod: "Ground" });
     const b = await order({ shippingMethod: "Express", status: "PICKING" });

@@ -91,6 +91,9 @@ changes.
 - at least one **Pending** ungrouped order and another ungrouped order, giving a **Combine** suggestion; or
 - an existing group plus a **Pending** ungrouped order, giving an **Add to #lead** suggestion.
 
+A suggestion never holds more than 10 orders: it offers the oldest that fit (keeping a Pending one), and a
+full group gets no Add suggestion.
+
 Each suggestion shows the orders, their statuses, item counts, `orderedAt`, and these **warnings**: different
 shipping methods, different customer emails, or a member that is past Pending (combining will send it back, see
 below). An Admin can **Dismiss** a suggestion. The dismissal is stored per pair of order ids, so it doesn't come
