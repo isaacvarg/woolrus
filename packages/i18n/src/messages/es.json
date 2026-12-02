@@ -515,6 +515,8 @@
     "beginPicking": "Comenzar surtido",
     "select": "Seleccionar",
     "selectOrder": "Seleccionar #{number}",
+    "selectAll": "Seleccionar todo",
+    "tooManySelected": "{count} pedidos seleccionados: imprime o envía hasta {max} a la vez.",
     "pickTogether": "Surtir juntos ({count})",
     "pickTogetherHint": "Marca de 2 a {max} pedidos para surtirlos juntos.",
     "pickTogetherTooMany": "Surtir juntos admite como máximo {max} pedidos.",

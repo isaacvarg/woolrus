@@ -515,6 +515,8 @@
     "beginPicking": "Begin Picking",
     "select": "Select",
     "selectOrder": "Select #{number}",
+    "selectAll": "Select all",
+    "tooManySelected": "{count} orders selected: print or ship up to {max} at a time.",
     "pickTogether": "Pick together ({count})",
     "pickTogetherHint": "Tick 2 to {max} orders to pick them together.",
     "pickTogetherTooMany": "Pick together takes {max} orders at most.",

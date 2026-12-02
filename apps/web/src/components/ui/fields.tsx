@@ -127,17 +127,17 @@ export function Checkbox({
 }: Omit<CheckboxProps, "children"> & { children: ReactNode }) {
   return (
     <AriaCheckbox {...props} className="flex cursor-pointer items-center gap-2 py-2">
-      {({ isSelected, isFocusVisible }) => (
+      {({ isSelected, isIndeterminate, isFocusVisible }) => (
         <>
           <span
             aria-hidden="true"
             className={`grid size-5 shrink-0 place-items-center rounded border-2 text-xs ${
-              isSelected
+              isSelected || isIndeterminate
                 ? "border-primary bg-primary text-primary-content"
                 : "border-base-content/40"
             } ${isFocusVisible ? focusRing : ""}`}
           >
-            {isSelected && "✓"}
+            {isIndeterminate ? "–" : isSelected && "✓"}
           </span>
           {children}
         </>

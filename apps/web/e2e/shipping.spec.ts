@@ -159,6 +159,50 @@ test("print three Ready orders, reprint a label, ship them confirming the unprin
   }
 });
 
+test("Select all ticks every shown Ready order, the actions take them all, and tapping it again clears them", async ({
+  page,
+}) => {
+  const token = crypto.randomUUID().slice(0, 8);
+  const a = await make({ customerName: `E2E ${token} A`, labels: ["ACTIVE"] });
+  const b = await make({ customerName: `E2E ${token} B`, labels: ["ACTIVE"] });
+  await signInAs(page, ["SHIPPER"]);
+  await readyQueue(page, token);
+  await expect(rowOf(page, b)).toBeVisible();
+  const all = page.getByRole("checkbox", { name: "Select all" });
+  const boxOf = (o: ShippingOrder) =>
+    page.getByRole("checkbox", { name: `Select #${o.order.number}` });
+
+  // One ticked by hand: the header box is mixed.
+  await select(page, a);
+  await expect(all).toBeChecked({ indeterminate: true });
+
+  await page.locator("label", { has: all }).click();
+  await expect(all).toBeChecked();
+  for (const o of [a, b]) await expect(boxOf(o)).toBeChecked();
+  await expect(page.getByRole("button", { name: "Ship (2)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Repack (2)" })).toBeVisible();
+
+  // Print acts on all of them.
+  const [popup] = await Promise.all([
+    page.waitForEvent("popup"),
+    page.getByRole("button", { name: "Print labels (2)" }).click(),
+  ]);
+  await popup.close();
+  const print = await expect
+    .poll(() => db.labelPrint.findFirst({ where: { labelIds: { hasSome: a.labelIds } } }))
+    .not.toBeNull()
+    .then(() => db.labelPrint.findFirstOrThrow({ where: { labelIds: { hasSome: a.labelIds } } }));
+  expect([...print.labelIds].sort()).toEqual([...a.labelIds, ...b.labelIds].sort());
+
+  // A print clears the selection; Select all then tapped twice ends with nothing ticked.
+  await expect(all).not.toBeChecked();
+  await page.locator("label", { has: all }).click();
+  await expect(all).toBeChecked();
+  await page.locator("label", { has: all }).click();
+  for (const o of [a, b]) await expect(boxOf(o)).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Print labels", exact: true })).toBeDisabled();
+});
+
 test("a Picker can't ship or print, and has no PDF", async ({ page }) => {
   const token = crypto.randomUUID().slice(0, 8);
   const a = await make({ customerName: `E2E ${token} A` });
