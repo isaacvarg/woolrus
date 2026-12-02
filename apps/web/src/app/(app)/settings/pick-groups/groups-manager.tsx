@@ -45,6 +45,8 @@ function useInvalidate() {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: orpc.pickGroups.key() }),
       queryClient.invalidateQueries({ queryKey: orpc.settings.key() }),
+      // The Pending queue's group cards, so they show the change on the way back.
+      queryClient.invalidateQueries({ queryKey: orpc.pickBatches.key() }),
     ]);
 }
 
@@ -317,6 +319,14 @@ function GroupDialog({ group, types }: { group?: PickGroup; types?: PickGroupIte
                   {t("typesReadOnly")}
                 </p>
               )}
+              {types &&
+                !types.readOnly &&
+                !types.types.some((type) => !type.removed) &&
+                form.rows.some((row) => row.type === "itemType") && (
+                  <p role="note" className="text-sm text-base-content/70">
+                    {t("noTypes")}
+                  </p>
+                )}
               {form.rows.map((row, index) => (
                 <div
                   key={row.key}
@@ -327,7 +337,13 @@ function GroupDialog({ group, types }: { group?: PickGroup; types?: PickGroupIte
                     label={t("filterType", { number: index + 1 })}
                     selectedKey={row.type}
                     onSelectionChange={(type) => editRow(row.key, { type: type as FilterType })}
-                    options={filterTypes.map((type) => ({ id: type, label: t(`types.${type}`) }))}
+                    // No new item type filter while Lumexia can't list the types to choose from.
+                    options={filterTypes
+                      .filter(
+                        (type) =>
+                          type !== "itemType" || !types?.readOnly || row.type === "itemType",
+                      )
+                      .map((type) => ({ id: type, label: t(`types.${type}`) }))}
                   />
                   {row.type === "itemType" ? (
                     <SelectField
