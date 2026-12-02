@@ -154,7 +154,8 @@ It then:
   after a label, like any split.
 - **Store changes (amends `store-sync`):** a Woo cancellation or external change on a member always puts the
   **whole group** on hold (`systemActor`, `CANCELLED_IN_STORE_REASON` or the change reason). It never auto-cancels,
-  even when the member is untouched. An Admin then splits it or applies the change.
+  even when the member is untouched. An Admin then splits it or applies the change. Apply refuses a new
+  shipping address whose address key no longer matches the lead's (`errors.combine.addressMismatch`): split first.
 - `forceStatus` (Admin) applies to the group.
 
 ### Queues and lists

@@ -2,6 +2,7 @@ import type { ExternalChange } from "@woolrus/contracts";
 import { type Db, type DbTx, type Order, Prisma } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { forgetShipTo } from "../carriers/ship-to";
+import { addressKey } from "../combine/address-key";
 import { AppError, type UnmetCondition } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { lockUnit } from "../workflow/lock";
@@ -39,6 +40,7 @@ export async function applyExternalChange(
     if (unmet.length > 0) {
       throw new AppError("CONFLICT", "errors.sync.cannotApply", undefined, { unmet });
     }
+    if (group && addressChanged(diff)) await assertSameAddress(tx, group, orderId, incoming);
 
     const header = headerFields(incoming);
     const before = Object.fromEntries(
@@ -130,6 +132,30 @@ async function lockFlagged(tx: DbTx, orderId: string, expectedVersion: number) {
     throw new AppError("CONFLICT", "errors.sync.notFlagged");
   }
   return { order, summary, group };
+}
+
+/**
+ * A combined order ships to one address: a member's new address must keep the group's key (the
+ * lead's, or for the lead its members'), or an Admin splits the order out first. Applying drops the
+ * ship-to, so the key comes from the store's address.
+ */
+async function assertSameAddress(
+  tx: DbTx,
+  group: { id: string; leadOrderId: string },
+  orderId: string,
+  incoming: { shippingAddress: unknown },
+): Promise<void> {
+  const key = addressKey(incoming.shippingAddress);
+  const others = await tx.order.findMany({
+    where: {
+      groupId: group.id,
+      id: orderId === group.leadOrderId ? { not: orderId } : group.leadOrderId,
+    },
+    select: { addressKey: true },
+  });
+  if (key === null || others.some((o) => o.addressKey !== key)) {
+    throw new AppError("CONFLICT", "errors.combine.addressMismatch");
+  }
 }
 
 /**

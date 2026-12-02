@@ -132,18 +132,55 @@ describe("a store edit on a member", () => {
     expect((await group(groupId)).version).toBeGreaterThan(1);
   });
 
-  it("Apply then resume: the change goes in and the group resumes as one", async () => {
-    const { groupId, lead, member, wooMember } = await combinedPair({ status: "PICKING" });
+  it("Apply refuses a new address that no longer matches the lead's: split first", async () => {
+    const { groupId, member, wooMember } = await combinedPair({ status: "PICKING" });
     store.editOrder(wooMember.id, { shipping: newStreet });
     await poll();
-
     const flagged = await row(member.id);
+    const before = (await group(groupId)).version;
+
+    await expect(
+      applyExternalChange(db, admin, { orderId: member.id, expectedVersion: flagged.version }),
+    ).rejects.toMatchObject({ kind: "CONFLICT", messageKey: "errors.combine.addressMismatch" });
+
+    const after = await row(member.id);
+    expect(after.externalChangeDetectedAt).not.toBeNull();
+    expect(after.shippingAddress).not.toMatchObject({ address1: "9 New Rd" });
+    expect((await group(groupId)).version).toBe(before);
+  });
+
+  it("Apply takes an address change that keeps the same key", async () => {
+    const { groupId, member, wooMember } = await combinedPair({ status: "PICKING" });
+    const sameKey = { ...newStreet, address_1: "1 MAIN ST.", postcode: "78701" };
+    store.editOrder(wooMember.id, { shipping: sameKey });
+    await poll();
+    const flagged = await row(member.id);
+
     const applied = await applyExternalChange(db, admin, {
       orderId: member.id,
       expectedVersion: flagged.version,
     });
+
     expect(applied).toMatchObject({ externalChangeDetectedAt: null, groupId });
-    expect(applied.shippingAddress).toMatchObject({ address1: "9 New Rd" });
+    expect(applied.shippingAddress).toMatchObject({ address1: "1 MAIN ST." });
+  });
+
+  it("Apply then resume: a change that isn't an address goes in and the group resumes as one", async () => {
+    const { groupId, lead, member, wooMember } = await combinedPair({ status: "PICKING" });
+    store.editOrder(wooMember.id, { customer_note: "Leave at the back door" });
+    await poll();
+
+    const flagged = await row(member.id);
+    expect(flagged.externalChangeDetectedAt).not.toBeNull();
+    const applied = await applyExternalChange(db, admin, {
+      orderId: member.id,
+      expectedVersion: flagged.version,
+    });
+    expect(applied).toMatchObject({
+      externalChangeDetectedAt: null,
+      groupId,
+      customerNote: "Leave at the back door",
+    });
 
     const held = await row(lead.id);
     await resume(db, admin, { orderId: lead.id, expectedVersion: held.version });
