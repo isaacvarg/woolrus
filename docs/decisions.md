@@ -194,6 +194,10 @@ positive quantities and dimensions, single-row settings. **Keep them when editin
   dumps go to a named volume unless `BACKUP_PATH` names a host folder. The env file is `.env`, not `.env.prod`,
   because compose only reads `.env` for `${...}` substitution.
   Upgrade with `docker compose -f compose.prod.yml pull && docker compose -f compose.prod.yml up -d`.
+- **Releases don't depend on Actions** (2026-12-02): `scripts/release.sh <main|vX.Y.Z>` publishes the same images
+  from a workstation during an Actions outage, and `release.yml` runs its `plan` mode so both follow one set of
+  rules: an image already pushed for a commit is re-tagged, not rebuilt; a run for a commit that is no longer
+  main's head does nothing; `:latest` only moves to the newest `vX.Y.Z`. The host pins `WOOLRUS_VERSION`.
 
 ## Open items
 

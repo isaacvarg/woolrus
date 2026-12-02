@@ -96,13 +96,29 @@ The REST/OpenAPI version appears at `/api/v1` and `/api/openapi.json` automatica
 
 ## Deploying
 
-Pushes to `main` publish images to GHCR as `:main`; a `v*` tag publishes `:<version>` and `:latest`. The
-images are public, so the host needs no registry login. `docker/compose.prod.yml` is self-contained: on the host
-(or in Arcane) it needs only a `.env` beside it, filled in from `docker/.env.prod.example`:
+Pushes to `main` publish images to GHCR as `:main`; a `v*` tag publishes `:<version>`, and `:latest` when it is
+the newest `vX.Y.Z`. The images are public, so the host needs no registry login. `docker/compose.prod.yml` is
+self-contained: on the host (or in Arcane) it needs only a `.env` beside it, filled in from
+`docker/.env.prod.example`. Pin `WOOLRUS_VERSION` there to the release you run, then:
 
 ```bash
 docker compose -f compose.prod.yml pull && docker compose -f compose.prod.yml up -d
 ```
+
+### When GitHub Actions is down
+
+Push the commit or tag as usual, then publish the same images from your machine. The script builds exactly what
+origin has for that ref, shows what it will push, and asks first:
+
+```bash
+pnpm release v2.3.0
+```
+
+`pnpm release main` publishes `:main`. It needs a GHCR login that can write packages (`gh auth refresh -s
+write:packages`, then `gh auth token | docker login ghcr.io -u <user> --password-stdin`). When Actions comes back
+and runs the delayed workflow, nothing needs cleaning up: images already pushed for a commit are re-tagged, not
+rebuilt, a run for a commit that is no longer main's head does nothing, and `:latest` only ever moves to the
+newest version. The rules live in `scripts/release.sh`, and `release.yml` calls its `plan` mode, so the two agree.
 
 ### HTTPS on the internal network
 
