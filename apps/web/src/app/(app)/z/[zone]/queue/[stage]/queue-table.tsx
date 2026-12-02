@@ -159,6 +159,20 @@ export function QueueTable({
       else next.delete(row.id);
       return next;
     });
+  // Ready's header box ticks every shown row (search-filtered, loaded pages), or clears them once
+  // all are ticked; ticks on rows a search hides stay. Print, Ship and Repack then act on them all.
+  const shownSelected = rows.filter((row) => selected.has(row.id)).length;
+  const allShownSelected = rows.length > 0 && shownSelected === rows.length;
+  const toggleAll = () =>
+    setSelected((current) => {
+      const next = new Map(current);
+      for (const row of rows) {
+        if (allShownSelected) next.delete(row.id);
+        else next.set(row.id, row);
+      }
+      return next;
+    });
+  const overLimit = selected.size > MAX_PRINT_ORDERS;
 
   const beginPicking = useMutation(
     orpc.orders.beginPicking.mutationOptions({
@@ -270,7 +284,7 @@ export function QueueTable({
 
       {showPrint && (
         <Button
-          isDisabled={selected.size === 0 || selected.size > MAX_PRINT_ORDERS}
+          isDisabled={selected.size === 0 || overLimit}
           isPending={printLabels.isPending}
           onPress={() => printLabels.mutate({ orderIds: [...selected.keys()] })}
         >
@@ -289,6 +303,12 @@ export function QueueTable({
           orderNumbers={new Map([...selected].map(([id, row]) => [id, row.number]))}
           onRepacked={() => setSelected(new Map())}
         />
+      )}
+
+      {showPrint && overLimit && (
+        <p role="status" className="text-sm text-warning">
+          {t("queue.tooManySelected", { count: selected.size, max: MAX_PRINT_ORDERS })}
+        </p>
       )}
 
       {filterCard && (
@@ -311,7 +331,20 @@ export function QueueTable({
         <table className="table text-base">
           <thead>
             <tr>
-              {(showBeginPicking || showPrint) && (
+              {showPrint && (
+                <th className="w-12">
+                  <Checkbox
+                    aria-label={t("queue.selectAll")}
+                    isDisabled={rows.length === 0}
+                    isSelected={allShownSelected}
+                    isIndeterminate={shownSelected > 0 && !allShownSelected}
+                    onChange={toggleAll}
+                  >
+                    {null}
+                  </Checkbox>
+                </th>
+              )}
+              {showBeginPicking && (
                 <th>
                   <span className="sr-only">{t("queue.select")}</span>
                 </th>
