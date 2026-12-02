@@ -174,7 +174,8 @@ It then:
 
 - The pick view of a grouped order lists the lines of every member. Lines for the **same product and variation**
   across members show as one **aggregated line** with the total quantity. Each line carries small order chips
-  (#1234 ×2, #1240 ×1).
+  (#1234 ×2, #1240 ×1). Lines whose line meta differs (Woo line attributes: colour, monogram) stay separate; packing
+  uses the same key and also keeps a substituted line apart.
 - A scan or tap on an aggregated line goes to the member lines in order (lead first, then by `orderedAt`), filling
   each before the next. Un-picking goes in reverse.
 - **Out of stock / substituted** apply to one member line. On an aggregated line the picker first chooses which

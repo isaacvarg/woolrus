@@ -105,6 +105,43 @@ describe("the pack view of a combined order", () => {
     }
   });
 
+  it("keeps the same variation with different line meta (a monogram) as separate cards", async () => {
+    const packer = await createActor(db, ["PACKER"]);
+    const claimed = { status: "PACKING" as const, claimedById: packer.userId, claimedAt: new Date() };
+    const monogram = (option: string) => [{ name: "Monogram", option }];
+    const lead = await createOrder(db, {
+      ...claimed,
+      orderedAt: minutesAgo(60),
+      lines: [{ name: "Tee", pickStatus: "PICKED", attributes: monogram("AB") }],
+    });
+    const tee = lead.items[0];
+    if (!tee) throw new Error("fixture");
+    const member = await createOrder(db, {
+      ...claimed,
+      orderedAt: minutesAgo(10),
+      lines: [{ sameAs: tee, pickStatus: "PICKED", attributes: monogram("CD") }],
+    });
+    await combine([lead.order, member.order]);
+    const { packages } = await addPackage(db, packer, {
+      orderId: lead.order.id,
+      box: { lengthIn: 12, widthIn: 10, heightIn: 8 },
+      idempotencyKey: key(),
+    });
+
+    const view = await getPackView(db, packer, { orderId: lead.order.id });
+    expect(view.lines.map((l) => l.orders.map((o) => o.orderItemId))).toEqual(
+      expect.arrayContaining([[item(lead, 0)], [item(member, 0)]]),
+    );
+    expect(view.lines).toHaveLength(2);
+    await expect(
+      packUnits(db, packer, {
+        packageId: packages[0]?.id as string,
+        orderItemId: item(lead, 0),
+        quantity: 2,
+      }),
+    ).rejects.toMatchObject({ messageKey: "errors.packing.nothingToPack" });
+  });
+
   it("shows no chips on an order alone", async () => {
     const packer = await createActor(db, ["PACKER"]);
     const { order } = await createOrder(db, {

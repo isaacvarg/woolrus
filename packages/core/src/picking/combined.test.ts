@@ -104,6 +104,26 @@ describe("the pick view of a combined order", () => {
     }
   });
 
+  it("keeps the same variation with different line meta (a monogram) as separate lines", async () => {
+    const monogram = (option: string) => [{ name: "Monogram", option }];
+    const { picker, lead, member } = await combinedPick({
+      lead: [{ name: "Tee", sku: "TEE-1", attributes: monogram("AB") }],
+      member: (leadTee) => [
+        { sameAs: leadTee, attributes: monogram("CD") },
+        { sameAs: leadTee, attributes: monogram("AB") },
+      ],
+    });
+    const [cd, ab] = member.items as [Item, Item];
+
+    const view = await getPickView(db, picker, { orderId: lead.order.id });
+
+    expect(view.total).toBe(2);
+    const parts = view.lines.map((l) => l.parts?.map((p) => p.itemId));
+    expect(parts).toEqual(
+      expect.arrayContaining([[(lead.items[0] as Item).id, ab.id], [cd.id]]),
+    );
+  });
+
   it("leaves an order alone without parts", async () => {
     const picker = await createActor(db, ["PICKER"]);
     const { order } = await createOrder(db, {
