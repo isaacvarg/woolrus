@@ -7,6 +7,7 @@ import { scanBatch } from "../picking/batch-scan";
 import { createBatch, getBatch } from "../picking/batches";
 import { getBatchSuggestions } from "../picking/queries";
 import { pickLine } from "../picking/service";
+import { splitOrder } from "./split";
 
 // SPEC-combined-orders "Queues and lists", batch picking (#271): a combined order is one slot (one
 // tote) in a batch. Each member is still a batch row, sharing the slot; criterion 17.
@@ -189,6 +190,39 @@ describe("picking a combined order in a batch", () => {
       expect((await orderRow(o.id)).status).toBe("PACKING");
     }
     expect(await db.orderStageEvent.count({ where: { toStatus: "PACKING" } })).toBe(2);
+  });
+
+  it("a member split out of its group in the batch doesn't take its old slot-mate's outcome", async () => {
+    const { picker, lead, member, groupId, batch } = await groupBatch();
+    // The lead is fully picked; the member's Mug isn't.
+    for (const item of [...lead.items, member.items[0]]) {
+      if (!item) continue;
+      await db.orderItem.update({
+        where: { id: item.id },
+        data: { pickStatus: "PICKED", pickedQuantity: item.quantity },
+      });
+    }
+    const admin = await createActor(db, ["ADMIN"]);
+    const { version } = await db.orderGroup.findUniqueOrThrow({ where: { id: groupId } });
+    await splitOrder(db, admin, {
+      groupId,
+      orderId: member.order.id,
+      reason: "Customer asked",
+      expectedVersion: version,
+    });
+    const [a, b] = [await orderRow(lead.order.id), await orderRow(member.order.id)];
+
+    const { results } = await completeBatchMembers(db, picker, {
+      id: batch.id,
+      orders: [
+        { id: a.id, expectedVersion: a.version },
+        { id: b.id, expectedVersion: b.version },
+      ],
+    });
+
+    expect(results[0]).toEqual({ orderId: a.id, moved: true });
+    expect(results[1]).toMatchObject({ orderId: b.id, moved: false });
+    expect((await orderRow(b.id)).status).toBe("PICKING");
   });
 
   it("removing a member removes its whole slot", async () => {

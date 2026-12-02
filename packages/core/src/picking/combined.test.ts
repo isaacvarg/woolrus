@@ -1,7 +1,9 @@
 import type { Db, Order } from "@woolrus/db";
+import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { type BuiltOrder, createOrder, type LineSpec } from "../../test/factories";
+import { ORDER_CHANGED_CHANNEL } from "../workflow/notify";
 import { completePick } from "./complete";
 import { scan } from "./scan";
 import { getPickView, markOutOfStock, pickLine, substitute, unpickLine } from "./service";
@@ -104,6 +106,24 @@ describe("the pick view of a combined order", () => {
     }
   });
 
+  it("keeps the same variation with different line meta (a monogram) as separate lines", async () => {
+    const monogram = (option: string) => [{ name: "Monogram", option }];
+    const { picker, lead, member } = await combinedPick({
+      lead: [{ name: "Tee", sku: "TEE-1", attributes: monogram("AB") }],
+      member: (leadTee) => [
+        { sameAs: leadTee, attributes: monogram("CD") },
+        { sameAs: leadTee, attributes: monogram("AB") },
+      ],
+    });
+    const [cd, ab] = member.items as [Item, Item];
+
+    const view = await getPickView(db, picker, { orderId: lead.order.id });
+
+    expect(view.total).toBe(2);
+    const parts = view.lines.map((l) => l.parts?.map((p) => p.itemId));
+    expect(parts).toEqual(expect.arrayContaining([[(lead.items[0] as Item).id, ab.id], [cd.id]]));
+  });
+
   it("leaves an order alone without parts", async () => {
     const picker = await createActor(db, ["PICKER"]);
     const { order } = await createOrder(db, {
@@ -131,6 +151,23 @@ describe("tapping an aggregated line", () => {
       { pickedQuantity: 1, pickStatus: "PENDING" },
     ]);
     expect(three).toMatchObject({ done: 0, total: 2 });
+  });
+
+  it("a line only one member has notifies every member of the group", async () => {
+    const { picker, lead, member, mug } = await teePair();
+    const listener = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+    await listener.connect();
+    const notified: string[] = [];
+    listener.on("notification", (msg) => notified.push(JSON.parse(msg.payload ?? "null").id));
+    await listener.query(`LISTEN ${ORDER_CHANGED_CHANNEL}`);
+    try {
+      await pickLine(db, picker, { itemId: mug.id });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    } finally {
+      await listener.end();
+    }
+
+    expect(notified.toSorted()).toEqual([lead.order.id, member.order.id].toSorted());
   });
 
   it("un-picks in reverse: the last member's units go first", async () => {

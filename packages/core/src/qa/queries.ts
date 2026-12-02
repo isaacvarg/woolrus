@@ -208,7 +208,7 @@ export async function qaResult(
       include: packageInclude,
       orderBy: { number: "asc" },
     }),
-    Promise.all(unit.orderIds.map((id) => openCriticalIssues(tx, id))).then((all) => all.flat()),
+    openCriticalIssues(tx, unit.orderIds),
     lineAndPackageNoteCounts(tx, unit.orderIds),
     loadGateSnapshot(tx, orderId),
     quoteOnlyProviders(tx),

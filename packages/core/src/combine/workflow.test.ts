@@ -429,4 +429,81 @@ describe("queues with a combined order", () => {
       expect(await row(id)).toMatchObject({ status: "PICKING", claimedById: picker.userId });
     }
   });
+
+  /** A Pending group whose lead's id sorts after its member's, as lock order sees them. */
+  async function leadAfterMember() {
+    const a = await order({ orderedAt: minutesAgo(60), priority: 5 });
+    const b = await order({ orderedAt: minutesAgo(50), priority: 5 });
+    const [low, high] = [a, b].toSorted((x, y) => (x.id < y.id ? -1 : 1)) as [Order, Order];
+    await combined([high, low]);
+    return { lead: high, member: low };
+  }
+
+  it("hands out a group whose lead's id sorts after its member's", async () => {
+    const picker = await createActor(db, ["PICKER"]);
+    const done = await order({
+      status: "PICKING",
+      claimedById: picker.userId,
+      claimedAt: new Date(),
+      priority: 9,
+      lines: [{ pickStatus: "PICKED" }],
+    });
+    const { lead, member } = await leadAfterMember();
+
+    const result = await completePick(db, picker, {
+      orderId: done.id,
+      expectedVersion: 1,
+      after: "next",
+    });
+
+    expect(result.nextOrderId).toBe(lead.id);
+    for (const id of [lead.id, member.id]) {
+      expect(await row(id)).toMatchObject({ status: "PICKING", claimedById: picker.userId });
+    }
+  });
+
+  it("passes over a group whose member another transaction holds, without holding its lead", async () => {
+    const picker = await createActor(db, ["PICKER"]);
+    const done = await order({
+      status: "PICKING",
+      claimedById: picker.userId,
+      claimedAt: new Date(),
+      priority: 9,
+      lines: [{ pickStatus: "PICKED" }],
+    });
+    const { lead, member } = await leadAfterMember();
+    const alone = await order({ number: "1300", priority: 1 });
+
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked!: () => void;
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    // Another transaction mid-`lockUnit` on the group: it holds the member and would take the lead next.
+    let leadTaken = false;
+    const holder = db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${member.id}::uuid FOR UPDATE`;
+        locked();
+        await released;
+        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${lead.id}::uuid FOR UPDATE NOWAIT`;
+        leadTaken = true;
+      },
+      { timeout: 20_000 },
+    );
+    await isLocked;
+
+    const result = await Promise.race([
+      completePick(db, picker, { orderId: done.id, expectedVersion: 1, after: "next" }),
+      new Promise((resolve) => setTimeout(() => resolve("blocked"), 3_000)),
+    ]);
+    release();
+    await holder;
+
+    expect(result).toEqual({ nextOrderId: alone.id });
+    expect(leadTaken).toBe(true);
+  });
 });

@@ -1,4 +1,5 @@
 import type { Db, Order } from "@woolrus/db";
+import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { type BuiltOrder, createOrder, type LineSpec } from "../../test/factories";
@@ -11,6 +12,7 @@ import {
   scanIntoPackage,
   unpackUnits,
 } from "../packing/service";
+import { ORDER_CHANGED_CHANNEL } from "../workflow/notify";
 
 // SPEC-combined-orders "Packing" (#267): a combined order packs into shared boxes the lead owns.
 // Any member's items go into them; items of an order outside the group don't.
@@ -105,6 +107,47 @@ describe("the pack view of a combined order", () => {
     }
   });
 
+  it("keeps the same variation with different line meta (a monogram) as separate cards", async () => {
+    const packer = await createActor(db, ["PACKER"]);
+    const claimed = {
+      status: "PACKING" as const,
+      claimedById: packer.userId,
+      claimedAt: new Date(),
+    };
+    const monogram = (option: string) => [{ name: "Monogram", option }];
+    const lead = await createOrder(db, {
+      ...claimed,
+      orderedAt: minutesAgo(60),
+      lines: [{ name: "Tee", pickStatus: "PICKED", attributes: monogram("AB") }],
+    });
+    const tee = lead.items[0];
+    if (!tee) throw new Error("fixture");
+    const member = await createOrder(db, {
+      ...claimed,
+      orderedAt: minutesAgo(10),
+      lines: [{ sameAs: tee, pickStatus: "PICKED", attributes: monogram("CD") }],
+    });
+    await combine([lead.order, member.order]);
+    const { packages } = await addPackage(db, packer, {
+      orderId: lead.order.id,
+      box: { lengthIn: 12, widthIn: 10, heightIn: 8 },
+      idempotencyKey: key(),
+    });
+
+    const view = await getPackView(db, packer, { orderId: lead.order.id });
+    expect(view.lines.map((l) => l.orders.map((o) => o.orderItemId))).toEqual(
+      expect.arrayContaining([[item(lead, 0)], [item(member, 0)]]),
+    );
+    expect(view.lines).toHaveLength(2);
+    await expect(
+      packUnits(db, packer, {
+        packageId: packages[0]?.id as string,
+        orderItemId: item(lead, 0),
+        quantity: 2,
+      }),
+    ).rejects.toMatchObject({ messageKey: "errors.packing.nothingToPack" });
+  });
+
   it("shows no chips on an order alone", async () => {
     const packer = await createActor(db, ["PACKER"]);
     const { order } = await createOrder(db, {
@@ -131,6 +174,23 @@ describe("packing a combined order", () => {
       unassigned: 0,
       packedIn: [{ packageId: pkg, number: 1, quantity: 1 }],
     });
+  });
+
+  it("notifies every member of the group, not just the lead", async () => {
+    const { packer, lead, member, pkg } = await packingPair();
+    const listener = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+    await listener.connect();
+    const notified: string[] = [];
+    listener.on("notification", (msg) => notified.push(JSON.parse(msg.payload ?? "null").id));
+    await listener.query(`LISTEN ${ORDER_CHANGED_CHANNEL}`);
+    try {
+      await packUnits(db, packer, { packageId: pkg, orderItemId: item(member, 1) });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    } finally {
+      await listener.end();
+    }
+
+    expect(notified.toSorted()).toEqual([lead.order.id, member.order.id].toSorted());
   });
 
   it("refuses units of an order outside the group", async () => {

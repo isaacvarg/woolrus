@@ -92,6 +92,45 @@ export async function lockUnit(tx: DbTx, orderId: string): Promise<LockedUnit> {
   };
 }
 
+/**
+ * Locks the first unit `candidate` offers (an id read without a row lock, skipping `tried`) that
+ * still `qualifies` once locked; null when none does within a few tries. The unit's rows are taken
+ * in id order with SKIP LOCKED, so a unit another transaction is working on is passed over rather
+ * than waited for. Locking the candidate row on its own first would hold a lead before members with
+ * lower ids, against the id order every other unit lock takes, and so could deadlock. A unit that
+ * changed under the read (taken, moved on, regrouped) is passed over for the next candidate.
+ */
+export async function lockFirstUnit(
+  tx: DbTx,
+  candidate: (tried: readonly string[]) => Promise<string | null>,
+  qualifies: (unit: LockedUnit) => boolean,
+  tries = 5,
+): Promise<LockedUnit | null> {
+  const tried: string[] = [];
+  for (let i = 0; i < tries; i++) {
+    const id = await candidate(tried);
+    if (id === null) return null;
+    tried.push(id);
+    const unitIds = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM orders WHERE id = ${id}::uuid
+        OR group_id = (SELECT group_id FROM orders WHERE id = ${id}::uuid)`;
+    const free = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM orders WHERE id = ANY(${unitIds.map((r) => r.id)}::uuid[])
+      ORDER BY id FOR UPDATE SKIP LOCKED`;
+    if (free.length < unitIds.length) continue;
+    try {
+      const unit = await lockUnit(tx, id);
+      if (qualifies(unit)) return unit;
+    } catch (error) {
+      // Regrouped or gone since the read: neither aborts the transaction, so try the next one.
+      if (!(error instanceof AppError) || !["CONFLICT", "NOT_FOUND"].includes(error.kind)) {
+        throw error;
+      }
+    }
+  }
+  return null;
+}
+
 /** The live members of a combined order: the lead first, then by order date. */
 async function groupMemberIds(tx: DbTx, groupId: string): Promise<string[]> {
   const rows = await tx.$queryRaw<{ id: string }[]>`

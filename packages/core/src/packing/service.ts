@@ -28,7 +28,7 @@ import { claimExpiryMinutes, holdsClaim, isClaimLive, touchClaim } from "../work
 import { isFreight, orderFlow } from "../workflow/flow";
 import { liveLabelStatuses } from "../workflow/gates";
 import { type LockedOrder, lockUnit } from "../workflow/lock";
-import { notifyOrderChanged } from "../workflow/notify";
+import { notifyOrdersChanged } from "../workflow/notify";
 import { loadCheckSettings } from "./check-inputs";
 import {
   isPhysical,
@@ -207,7 +207,10 @@ async function finish(
     at: now,
   });
   await touchClaim(tx, actor, order.id, { now });
-  await notifyOrderChanged(tx, { id: order.id, status: order.status });
+  await notifyOrdersChanged(
+    tx,
+    order.orderIds.map((id) => ({ id, status: order.status })),
+  );
   return packResult(tx, order.id);
 }
 
@@ -454,13 +457,14 @@ type Unassigned = Awaited<ReturnType<typeof unassignedByLine>>[number];
 /**
  * Where units asked for on `target` go: the line itself first, then, in a combined order, the same
  * product's lines on the other members in fill order (one aggregated card, SPEC-combined-orders
- * "Packing"). Refused whole when they don't add up to `quantity`.
+ * "Packing"). An order alone never spills onto its other lines. Refused whole when they don't add
+ * up to `quantity`.
  */
-function fill(lines: Unassigned[], target: Unassigned, quantity: number) {
+function fill(lines: Unassigned[], target: Unassigned, quantity: number, grouped: boolean) {
   const key = productKey(target.row);
-  const siblings = lines.filter(
-    (l) => l !== target && productKey(l.row) === key && isWorkLine(l.row),
-  );
+  const siblings = grouped
+    ? lines.filter((l) => l !== target && productKey(l.row) === key && isWorkLine(l.row))
+    : [];
   const out: { orderItemId: string; quantity: number }[] = [];
   let left = quantity;
   for (const l of [target, ...siblings]) {
@@ -504,7 +508,7 @@ export async function packUnits(
     if (!line || !isPhysical(line.row) || !isWorkLine(line.row)) {
       throw new AppError("CONFLICT", "errors.packing.lineNotPackable");
     }
-    for (const part of fill(lines, line, quantity)) {
+    for (const part of fill(lines, line, quantity, order.orderIds.length > 1)) {
       await addUnits(tx, actor, packageId, part.orderItemId, part.quantity, now);
     }
     await invalidate(tx, packageId, true);

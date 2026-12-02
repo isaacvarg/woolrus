@@ -55,32 +55,39 @@ export async function completeBatchMembers(
 ): Promise<CompletePickBatchResult> {
   assertMayPick(actor);
 
-  const { live, moved, slotOf } = await db.$transaction(async (tx) => {
+  const { live, moved, slotOf, groupOf } = await db.$transaction(async (tx) => {
     const expiry = await claimExpiryMinutes(tx);
     const row = await lockOwnBatch(tx, actor, id);
     if (row.closedAt) throw batchClosed();
     const ids = (keep: (m: BatchRow["orders"][number]) => boolean) =>
       new Set(row.orders.filter(keep).map((m) => m.orderId));
+    const groups = await tx.order.findMany({
+      where: { id: { in: row.orders.map((m) => m.orderId) }, groupId: { not: null } },
+      select: { id: true, groupId: true },
+    });
     return {
       live: ids((m) => memberState(m, row.ownerId, expiry, now) === "live"),
       moved: ids((m) => m.removedAt === null && m.order.status === "PACKING"),
       slotOf: new Map(row.orders.map((m) => [m.orderId, m.slot])),
+      groupOf: new Map(groups.map((o) => [o.id, o.groupId])),
     };
   });
 
   const results: PickBatchCompletion[] = [];
   // A combined order's members share a slot and complete together (SPEC-combined-orders): the first
-  // member's outcome stands for the rest of its slot.
-  const bySlot = new Map<number, PickBatchCompletion>();
+  // member's outcome stands for the rest of its slot that is still live and in the same group. An
+  // order split out while in the batch keeps its slot but completes on its own.
+  const bySlot = new Map<number, { groupId: string; result: PickBatchCompletion }>();
   const settle = (orderId: string, result: PickBatchCompletion) => {
     results.push(result);
     const slot = slotOf.get(orderId);
-    if (slot !== undefined) bySlot.set(slot, result);
+    const groupId = groupOf.get(orderId);
+    if (slot !== undefined && groupId) bySlot.set(slot, { groupId, result });
   };
   for (const { id: orderId, expectedVersion } of orders) {
-    const slotResult = bySlot.get(slotOf.get(orderId) ?? -1);
-    if (slotResult) {
-      results.push({ ...slotResult, orderId });
+    const shared = bySlot.get(slotOf.get(orderId) ?? -1);
+    if (shared && live.has(orderId) && groupOf.get(orderId) === shared.groupId) {
+      results.push({ ...shared.result, orderId });
       continue;
     }
     if (moved.has(orderId)) {

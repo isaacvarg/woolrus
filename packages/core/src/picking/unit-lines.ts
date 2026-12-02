@@ -35,9 +35,18 @@ export async function loadPickUnit(tx: DbTx, orderId: string): Promise<PickUnit>
   return { groupId, orderIds, rows };
 }
 
-/** Lines that are one aggregated line: the same product and variation. A line without a product stands alone. */
-const partKey = (row: LineRow) =>
-  row.productId ? `${row.productId}:${row.variationId ?? ""}` : `item:${row.id}`;
+/**
+ * Lines of a combined order that are one aggregated line, in picking and packing alike: the same
+ * product, variation and line meta (colour, monogram: Woo's line attributes, in their order). A line
+ * without a product stands alone. Packing also keeps a substitution apart (`productKey`); picking
+ * doesn't, since a member's swap is part of the shared line's state.
+ */
+export const lineKey = (row: Pick<LineRow, "id" | "productId" | "variationId" | "attributes">) =>
+  row.productId
+    ? `${row.productId}:${row.variationId ?? ""}:${JSON.stringify(
+        toAttributes(row.attributes).map((a) => [a.name, a.option]),
+      )}`
+    : `item:${row.id}`;
 
 const activeOf = (row: LineRow) =>
   Math.max(row.quantity - row.voids.reduce((sum, v) => sum + v.quantity, 0), 0);
@@ -48,7 +57,7 @@ const done = (status: PickStatus) => status === "PICKED" || status === "SUBSTITU
 export function aggregateLines(rows: readonly UnitRow[]): UnitRow[][] {
   const byKey = new Map<string, UnitRow[]>();
   for (const row of rows.filter(isWork)) {
-    const key = partKey(row);
+    const key = lineKey(row);
     byKey.set(key, [...(byKey.get(key) ?? []), row]);
   }
   const groups = [...byKey.values()].map((parts) => {
@@ -114,8 +123,7 @@ export function toUnitPickLine(parts: readonly UnitRow[], notes: Map<string, num
 
 /** Line note counts across every order of the unit. */
 export async function unitNoteCounts(tx: DbTx, unit: PickUnit): Promise<Map<string, number>> {
-  const counts = await Promise.all(unit.orderIds.map((id) => lineAndPackageNoteCounts(tx, id)));
-  return new Map(counts.flatMap((c) => [...c.items]));
+  return (await lineAndPackageNoteCounts(tx, unit.orderIds)).items;
 }
 
 /** A combined order's pick lines, in pick order, with its done/total counts. */

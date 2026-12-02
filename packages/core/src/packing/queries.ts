@@ -15,6 +15,7 @@ import { lineAndPackageNoteCounts } from "../notes/targets";
 import { type Actor, assertCan } from "../permissions";
 import { activeQuantity, isWorkLine, type LineRow, lineInclude } from "../picking/service";
 import { pickOrder } from "../picking/sort";
+import { lineKey } from "../picking/unit-lines";
 import { toNumber } from "../units";
 import { toOrderDetails } from "../workflow/detail";
 import { evaluateGate, loadGateSnapshot } from "../workflow/gates";
@@ -38,16 +39,13 @@ export type PackageRow = Prisma.PackageGetPayload<{ include: typeof packageInclu
 export const isPhysical = (row: LineRow) => row.product?.physical ?? true;
 
 /**
- * Lines of a combined order that pack as one card: the same product and variation (and the same
- * substitution), across members (SPEC-combined-orders "Packing"). A line without a product row
- * stands alone.
+ * Lines of a combined order that pack as one card: picking's aggregated line (`lineKey`: product,
+ * variation, line meta) with the same substitution, across members (SPEC-combined-orders
+ * "Packing"): what went into the tote differs once one was swapped.
  */
 export const productKey = (
-  row: Pick<LineRow, "id" | "productId" | "variationId" | "substitutionNote">,
-) =>
-  row.productId
-    ? `${row.productId}:${row.variationId ?? ""}:${row.substitutionNote ?? ""}`
-    : row.id;
+  row: Pick<LineRow, "id" | "productId" | "variationId" | "attributes" | "substitutionNote">,
+) => `${lineKey(row)}:${row.substitutionNote ?? ""}`;
 
 function toPackPackage(
   pkg: PackageRow,
