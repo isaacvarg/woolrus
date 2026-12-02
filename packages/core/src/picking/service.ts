@@ -17,7 +17,7 @@ import { claimExpiryMinutes, holdsClaim, isClaimLive, touchClaim } from "../work
 import { toOrderDetails } from "../workflow/detail";
 import { evaluateGate, loadGateSnapshot } from "../workflow/gates";
 import { type LockedOrder, lockUnit } from "../workflow/lock";
-import { notifyOrderChanged } from "../workflow/notify";
+import { notifyOrderChanged, notifyUnitChanged } from "../workflow/notify";
 import { displayName } from "../workflow/people";
 import { toAttributes } from "../workflow/queries";
 import { type LineRow, lineInclude } from "./lines";
@@ -193,7 +193,7 @@ export async function writeLineIn(
     at: now,
   });
   await touchClaim(tx, actor, order.id, { now });
-  await notifyOrderChanged(tx, { id: order.id, status: order.status });
+  await notifyUnitChanged(tx, order);
   return lineResult(tx, order.id, updated);
 }
 

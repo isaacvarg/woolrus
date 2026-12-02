@@ -1,9 +1,11 @@
 import type { Db, Order } from "@woolrus/db";
+import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { type BuiltOrder, createOrder, type LineSpec } from "../../test/factories";
 import { completePick } from "./complete";
 import { scan } from "./scan";
+import { ORDER_CHANGED_CHANNEL } from "../workflow/notify";
 import { getPickView, markOutOfStock, pickLine, substitute, unpickLine } from "./service";
 
 // SPEC-combined-orders "Picking" (#266): a combined order is picked on one screen. The same product
@@ -151,6 +153,23 @@ describe("tapping an aggregated line", () => {
       { pickedQuantity: 1, pickStatus: "PENDING" },
     ]);
     expect(three).toMatchObject({ done: 0, total: 2 });
+  });
+
+  it("a line only one member has notifies every member of the group", async () => {
+    const { picker, lead, member, mug } = await teePair();
+    const listener = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+    await listener.connect();
+    const notified: string[] = [];
+    listener.on("notification", (msg) => notified.push(JSON.parse(msg.payload ?? "null").id));
+    await listener.query(`LISTEN ${ORDER_CHANGED_CHANNEL}`);
+    try {
+      await pickLine(db, picker, { itemId: mug.id });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    } finally {
+      await listener.end();
+    }
+
+    expect(notified.toSorted()).toEqual([lead.order.id, member.order.id].toSorted());
   });
 
   it("un-picks in reverse: the last member's units go first", async () => {

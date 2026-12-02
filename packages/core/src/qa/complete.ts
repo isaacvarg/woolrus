@@ -18,7 +18,7 @@ import {
   liveLabelStatuses,
   loadGateSnapshot,
 } from "../workflow/gates";
-import { notifyOrderChanged } from "../workflow/notify";
+import { notifyOrdersChanged } from "../workflow/notify";
 import { completeStage, transition } from "../workflow/service";
 import { labelCostCents, needsCostConfirmation } from "./cost-guard";
 import type { QaOptions } from "./queries";
@@ -261,7 +261,10 @@ export async function completeQaWithLabels(
         { singletonKey: owner },
       );
     }
-    await notifyOrderChanged(tx, { id: orderId, status: order.status });
+    await notifyOrdersChanged(
+      tx,
+      members.map((id) => ({ id, status: order.status })),
+    );
     return updated;
   });
 }

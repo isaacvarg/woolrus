@@ -28,7 +28,7 @@ import { claimExpiryMinutes, holdsClaim, isClaimLive, touchClaim } from "../work
 import { isFreight, orderFlow } from "../workflow/flow";
 import { liveLabelStatuses } from "../workflow/gates";
 import { type LockedOrder, lockUnit } from "../workflow/lock";
-import { notifyOrderChanged } from "../workflow/notify";
+import { notifyOrdersChanged } from "../workflow/notify";
 import { loadCheckSettings } from "./check-inputs";
 import {
   isPhysical,
@@ -207,7 +207,10 @@ async function finish(
     at: now,
   });
   await touchClaim(tx, actor, order.id, { now });
-  await notifyOrderChanged(tx, { id: order.id, status: order.status });
+  await notifyOrdersChanged(
+    tx,
+    order.orderIds.map((id) => ({ id, status: order.status })),
+  );
   return packResult(tx, order.id);
 }
 

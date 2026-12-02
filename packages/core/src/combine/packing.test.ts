@@ -1,4 +1,5 @@
 import type { Db, Order } from "@woolrus/db";
+import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { type BuiltOrder, createOrder, type LineSpec } from "../../test/factories";
@@ -11,6 +12,7 @@ import {
   scanIntoPackage,
   unpackUnits,
 } from "../packing/service";
+import { ORDER_CHANGED_CHANNEL } from "../workflow/notify";
 
 // SPEC-combined-orders "Packing" (#267): a combined order packs into shared boxes the lead owns.
 // Any member's items go into them; items of an order outside the group don't.
@@ -168,6 +170,23 @@ describe("packing a combined order", () => {
       unassigned: 0,
       packedIn: [{ packageId: pkg, number: 1, quantity: 1 }],
     });
+  });
+
+  it("notifies every member of the group, not just the lead", async () => {
+    const { packer, lead, member, pkg } = await packingPair();
+    const listener = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+    await listener.connect();
+    const notified: string[] = [];
+    listener.on("notification", (msg) => notified.push(JSON.parse(msg.payload ?? "null").id));
+    await listener.query(`LISTEN ${ORDER_CHANGED_CHANNEL}`);
+    try {
+      await packUnits(db, packer, { packageId: pkg, orderItemId: item(member, 1) });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    } finally {
+      await listener.end();
+    }
+
+    expect(notified.toSorted()).toEqual([lead.order.id, member.order.id].toSorted());
   });
 
   it("refuses units of an order outside the group", async () => {
