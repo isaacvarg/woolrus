@@ -313,7 +313,8 @@ own: rule conditions mean "exact SKU", and groups need "SKU contains". Changing 
 and priority rules too.
 
 **Catch-all.** Not a row: two settings. `pickGroupCatchAllName String?` (null shows the translated default,
-"Everything else" / "Todo lo demás"; set, 1–60 characters, it must not equal a group's name). It's always last
+"Everything else" / "Todo lo demás"; set, 1–60 characters, it must not equal a group's name). While it's
+null, no group may take either default name, and clearing it is refused while a group has one. It's always last
 and has no filters: it holds the Pending orders that matched no group.
 
 **Several groups.** `pickGroupsAllowMultiple Boolean @default(false)`.

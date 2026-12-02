@@ -16,7 +16,12 @@ import { withIdempotency } from "../idempotency";
 import { lumexiaClientFor } from "../lumexia/connection";
 import { type Actor, assertCan } from "../permissions";
 import { loadSettings } from "../settings/service";
-import { assertGroupNameFree, lockPickGroups, pickGroupNameTaken } from "./group-names";
+import {
+  assertGroupNameFree,
+  isDefaultCatchAllName,
+  lockPickGroups,
+  pickGroupNameTaken,
+} from "./group-names";
 
 /**
  * Pick groups, admin half (SPEC-picking A2 "Pick groups"): named sets of filters the Pending queue
@@ -59,13 +64,16 @@ export async function readPickGroups(tx: DbTx | Db): Promise<PickGroupDto[]> {
   return (await tx.pickGroup.findMany({ orderBy: order })).map(toDto);
 }
 
-/** A group's name must differ from the other groups' and the catch-all's, ignoring case. */
+/**
+ * A group's name must differ from the other groups' and the catch-all's, ignoring case. While the
+ * catch-all has no name of its own, that's its translated default in every language.
+ */
 async function checkName(tx: DbTx, name: string, exceptId?: string) {
   await assertGroupNameFree(tx, name, { exceptId, field: "name" });
   const catchAll = (await loadSettings(tx)).pickGroupCatchAllName;
-  if (catchAll !== null && catchAll.toLowerCase() === name.toLowerCase()) {
-    throw pickGroupNameTaken("name");
-  }
+  const taken =
+    catchAll === null ? isDefaultCatchAllName(name) : catchAll.toLowerCase() === name.toLowerCase();
+  if (taken) throw pickGroupNameTaken("name");
 }
 
 /** The `lower(name)` index the check above lost a race on. */
