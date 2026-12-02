@@ -181,7 +181,7 @@ model Station {
   registeredById  String?   @map("registered_by_id") @db.Uuid
   lastSeenAt      DateTime? @map("last_seen_at") @db.Timestamptz(3)
   /// Idle lock for this station (SPEC-identity A4): null follows Settings.stationIdleLockMinutes,
-  /// 0 is Never, 1–120 is minutes. Read only through stationIdleLimit.
+  /// 0 is Never, 1–120 is minutes. Decoded only in core/src/identity/idle-lock.ts.
   idleLockMinutes Int?      @map("idle_lock_minutes")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)

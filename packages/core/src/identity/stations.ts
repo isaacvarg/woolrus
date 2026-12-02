@@ -3,7 +3,6 @@ import {
   type RegisterStationInput,
   type RenameStationInput,
   type SetStationIdleLockInput,
-  type StationIdleLock,
   StationIdleLockMinutes,
   StationName,
   type StationSummary,
@@ -13,7 +12,7 @@ import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { loadSettings } from "../settings/service";
-import { stationIdleLimit } from "./station-session";
+import { fromIdleLock, stationIdleLimit, toIdleLock } from "./idle-lock";
 
 // Shared floor tablets (SPEC-identity "Stations"): registering and administering them. A station
 // holds a long-lived random token in an httpOnly cookie; only its SHA-256 is stored, so a database
@@ -37,19 +36,6 @@ const select = {
 } satisfies Prisma.StationSelect;
 
 type StationRow = Prisma.StationGetPayload<{ select: typeof select }>;
-
-/** The column as the contract sees it (SPEC-identity A4): null is the default, 0 is Never. */
-function toIdleLock(idleLockMinutes: number | null): StationIdleLock {
-  if (idleLockMinutes === null) return { kind: "default" };
-  if (idleLockMinutes === 0) return { kind: "never" };
-  return { kind: "minutes", minutes: idleLockMinutes };
-}
-
-function fromIdleLock(idleLock: StationIdleLock): number | null {
-  if (idleLock.kind === "default") return null;
-  if (idleLock.kind === "never") return 0;
-  return idleLock.minutes;
-}
 
 function toSummary(row: StationRow, settings: { stationIdleLockMinutes: number }): StationSummary {
   return {

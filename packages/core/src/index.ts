@@ -59,6 +59,7 @@ export * from "./identity/approvals";
 export * from "./identity/credentials";
 export * from "./identity/email";
 export * from "./identity/emails";
+export { stationIdleLimit } from "./identity/idle-lock";
 export * from "./identity/invitations";
 export * from "./identity/preferences";
 export * from "./identity/sign-in";

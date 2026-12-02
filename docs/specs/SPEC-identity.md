@@ -350,8 +350,9 @@ or gets a badge first, through the Users page like anyone else.
   `station.touch` at most once a minute while there is input, and shows the lock screen at the deadline it got from
   the last response. Background refetches and SSE don't count as activity.
 - *(A4)* **Idle lock per station:** `Station.idleLockMinutes` is `null` (follow `Settings.stationIdleLockMinutes`),
-  `1`–`120` (this station's own limit, the same range as the setting) or `0` (**Never**). One core helper,
-  `stationIdleLimit(station, settings)`, turns it into minutes or `null` for never; nothing else reads the column.
+  `1`–`120` (this station's own limit, the same range as the setting) or `0` (**Never**). One core module,
+  `identity/idle-lock.ts`, decodes it: `stationIdleLimit(station, settings)` gives minutes or `null` for never, and
+  `toIdleLock`/`fromIdleLock` map it to the contract's `default` / `minutes` / `never`. Nothing else decodes the column.
   The limit is read on every request, so a change applies at once to the open turn: setting a **Never** station back
   to 10 minutes ends a turn whose last input is older than that on its next request (`IDLE`, at last input + 10).
   With **Never**, `idleLockAt` is `null` in `me.get` and `station.touch`, and the client sets no timer, but it still
@@ -564,7 +565,7 @@ Rows are kept after use for the audit trail; they're small and few.
 model Station {
   // …
   /// Idle lock for this station (SPEC-identity A4): null follows Settings.stationIdleLockMinutes,
-  /// 0 is Never, 1–120 is minutes. Read only through stationIdleLimit.
+  /// 0 is Never, 1–120 is minutes. Decoded only in core/src/identity/idle-lock.ts.
   idleLockMinutes Int? @map("idle_lock_minutes")
 }
 ```
@@ -818,7 +819,7 @@ Original scope: `packages/core/src/identity/**` (+ tests), `packages/core/src/ad
     unlocks a **Never** station and walks away leaves an admin terminal open until someone presses Lock or
     another person unlocks. Accepted knowing that: it's an admin's choice per station, and the dialog says so.
 33. **Custom limits use the setting's range** (1–120 minutes). Longer than two hours is what Never is for.
-34. **One nullable column, `0` for Never, read through one helper.** No second column that could disagree with
+34. **One nullable column, `0` for Never, decoded in one module.** No second column that could disagree with
     the first; the contract exposes `default` / `minutes` / `never` so nothing outside core sees the `0`. A CHECK
     keeps the range in the database.
 35. Recorded in `docs/decisions.md` (data model, stations bullet) in the same PR as the code.

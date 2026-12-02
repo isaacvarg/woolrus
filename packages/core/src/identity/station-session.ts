@@ -10,6 +10,7 @@ import { AppError } from "../errors";
 import type { Actor, UserActor } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { hashBadgeCode, hashPin, verifyPin } from "./credentials";
+import { stationIdleLimit } from "./idle-lock";
 
 // A worker's turn on a station (SPEC-identity "Stations", "Actor resolution"): the lock screen,
 // unlocking by PIN or badge, switching users, idle lock and Lock. Each turn is a
@@ -74,19 +75,6 @@ function openActivation(db: Db | DbTx, stationId: string) {
 }
 
 const MINUTE = 60_000;
-
-/**
- * The idle limit in force on a station, in minutes, or null for Never (SPEC-identity A4). The only
- * reader of `Station.idleLockMinutes`: null follows the setting, 0 is Never, 1–120 is minutes.
- */
-export function stationIdleLimit(
-  station: Pick<Station, "idleLockMinutes">,
-  settings: { stationIdleLockMinutes: number },
-): number | null {
-  const own = station.idleLockMinutes;
-  if (own === null) return settings.stationIdleLockMinutes;
-  return own === 0 ? null : own;
-}
 
 /**
  * When an activation locks itself: the station's limit after the last input, or null when the
