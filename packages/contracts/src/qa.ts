@@ -107,6 +107,8 @@ export const QaPackage = z.object({
   weightOz: z.number().nullable(),
   /** The box's inner dimensions, or the custom outer ones without a box, for the Confirm box row. */
   dimensions: Size.nullable(),
+  /** The box's outer dimensions (its inner ones when unset), or the custom ones without a box. */
+  outerDimensions: Size.nullable(),
   trips: z.array(QaTrip),
   /** By `Settings.qaBoxConfirm`, read live. */
   boxConfirmRequired: z.boolean(),

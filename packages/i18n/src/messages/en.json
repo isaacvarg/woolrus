@@ -166,6 +166,12 @@
       "LB_OZ": "Pounds and ounces ({example})",
       "LB_DECIMAL": "Decimal pounds ({example})"
     },
+    "boxDimensionsShown": {
+      "label": "Box dimensions on QA",
+      "INSIDE": "Inside (what fits)",
+      "OUTSIDE": "Outside (what the carrier measures)",
+      "hint": "QA shows these beside the box's name. A box without outside dimensions shows its inside ones."
+    },
     "piiRetention": {
       "label": "Keep customer details (days)",
       "hint": "Completed and cancelled orders lose the customer's name, email, address and notes this many days after they finish; the order, its items and labels stay for reporting. Leave empty to never remove them. Between 30 and 3650 days."

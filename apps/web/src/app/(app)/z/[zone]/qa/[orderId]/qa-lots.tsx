@@ -46,16 +46,22 @@ export function RowLots({
   const [replacing, setReplacing] = useState<LotDto | null>(null);
   const remove = useLotWrite(orderId, (lot: LotDto) => client.qa.removeLot({ lotId: lot.id }));
 
+  // Inside the row's card, under a rule, set large like the units count (issue #280).
   if (row.lots.length === 0) {
     return row.needsLot ? (
-      <p className="ps-3 pt-1 text-sm" data-testid="qa-lot-none">
-        {t("qa.lotNone")}
-      </p>
+      <div className="border-t border-base-300 px-4 py-3">
+        <span className="badge badge-warning badge-lg" data-testid="qa-lot-none">
+          {t("qa.lotNone")}
+        </span>
+      </div>
     ) : null;
   }
   return (
     <>
-      <ul className="grid gap-1 ps-3 pt-1 text-sm" aria-label={t("qa.lots", { name: row.name })}>
+      <ul
+        className="grid gap-2 border-t border-base-300 px-4 py-3"
+        aria-label={t("qa.lots", { name: row.name })}
+      >
         {row.lots.map((lot) => {
           const blocking = lot.status === "WRONG_ITEM";
           return (
@@ -63,14 +69,16 @@ export function RowLots({
               key={lot.id}
               data-testid="qa-lot"
               data-status={lot.status}
-              className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${
-                blocking ? "rounded-box border border-error p-2" : ""
+              className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${
+                blocking ? "rounded-box border-2 border-error p-2" : ""
               }`}
             >
-              <span className="font-semibold">
+              <span className="text-xl font-bold tabular-nums">
                 {t("qa.lotUnits", { count: lot.quantity, lot: lotText(lot) })}
               </span>
-              <LotStatus status={lot.status} warnUnverified />
+              <span className="font-semibold">
+                <LotStatus status={lot.status} warnUnverified />
+              </span>
               {blocking && (
                 <>
                   <span className="badge badge-error" data-testid="qa-lot-blocking">

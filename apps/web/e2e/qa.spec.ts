@@ -69,6 +69,55 @@ test("Start QA claims the order; tapping a row verifies it in full and tapping a
     .toBe(0);
 });
 
+test("the package shows its box with inside or outside dimensions by setting, set like its weight", async ({
+  page,
+}) => {
+  const order = await qaOrder(`E2E ${crypto.randomUUID()}`, 1);
+  const box = await db.box.create({
+    data: {
+      name: `E2E box ${crypto.randomUUID().slice(0, 8)}`,
+      lengthIn: 10,
+      widthIn: 8,
+      heightIn: 6,
+      outerLengthIn: 11,
+      outerWidthIn: 9,
+      outerHeightIn: 7,
+    },
+  });
+  await db.package.updateMany({ where: { orderId: order.id }, data: { boxId: box.id } });
+  const qa = await signInAs(page, ["QA"]);
+  await db.order.update({
+    where: { id: order.id },
+    data: { claimedById: qa.id, claimedAt: new Date() },
+  });
+  try {
+    await withSettingsLock(async () => {
+      const { boxDimensionsShown } = await db.settings.findFirstOrThrow();
+      try {
+        await db.settings.updateMany({ data: { boxDimensionsShown: "INSIDE" } });
+        await page.goto(`/qa/${order.id}`);
+        const boxLine = page.getByTestId("qa-package-box");
+        await expect(boxLine).toContainText(`Box: ${box.name}`);
+        await expect(page.getByTestId("qa-package-dimensions")).toHaveText("· 10 × 8 × 6 in");
+        // The box line is the weight's size, not a smaller caption.
+        const size = (testId: string) =>
+          page.getByTestId(testId).evaluate((el) => getComputedStyle(el).fontSize);
+        expect(await size("qa-package-box")).toBe(await size("qa-package-weight"));
+        await page.screenshot({ path: "test-results/qa-package-card.png" });
+
+        await db.settings.updateMany({ data: { boxDimensionsShown: "OUTSIDE" } });
+        await page.reload();
+        await expect(page.getByTestId("qa-package-dimensions")).toHaveText("· 11 × 9 × 7 in");
+      } finally {
+        await db.settings.updateMany({ data: { boxDimensionsShown } });
+      }
+    });
+  } finally {
+    await db.package.updateMany({ where: { orderId: order.id }, data: { boxId: null } });
+    await db.box.delete({ where: { id: box.id } });
+  }
+});
+
 test("the order drawer shows picker, packer, rate and notes", async ({ page }) => {
   const order = await qaOrder(`E2E ${crypto.randomUUID()}`, 2);
   const qa = await signInAs(page, ["QA"]);

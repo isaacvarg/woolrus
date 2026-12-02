@@ -40,6 +40,7 @@ describe("settings service", () => {
       pickGroupsAllowMultiple: false,
       stageSlaMinutes: {},
       weightDisplay: "LB_OZ",
+      boxDimensionsShown: "INSIDE",
       piiRetentionDays: null,
       qaMustDifferFromPacker: false,
       qaQueueOrder: "OLDEST_FIRST",
@@ -173,6 +174,7 @@ describe("settings service", () => {
       const actor = await createActor(db, roles);
       expect(await getPublicSettings(db, actor)).toEqual({
         weightDisplay: "LB_DECIMAL",
+        boxDimensionsShown: "INSIDE",
         stationIdleLockMinutes: 10,
         claimExpiryMinutes: 30,
         pickBatchMaxOrders: 10,
@@ -254,6 +256,18 @@ describe("settings service", () => {
     const audit = await db.auditEvent.findFirstOrThrow({ where: { entityType: "Settings" } });
     expect(audit.before).toEqual({ qaQueueOrder: "OLDEST_FIRST", readyQueueOrder: "OLDEST_FIRST" });
     expect(audit.after).toEqual(patch);
+  });
+
+  it("lets an admin show the boxes' outside dimensions, and every user read it", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const qa = await createActor(db, ["QA"]);
+    const patch = { boxDimensionsShown: "OUTSIDE" } as const;
+    await expect(updateSettings(db, qa, patch)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+
+    expect(await updateSettings(db, admin, patch)).toMatchObject(patch);
+    expect(await getPublicSettings(db, qa)).toMatchObject(patch);
+    const audit = await db.auditEvent.findFirstOrThrow({ where: { entityType: "Settings" } });
+    expect(audit.before).toEqual({ boxDimensionsShown: "INSIDE" });
   });
 
   it("reads stored activity visibility that no longer fits as unset", async () => {

@@ -31,7 +31,17 @@ import { purchaseConditions } from "./complete";
 export type QaOptions = { now?: Date };
 
 const packageInclude = {
-  box: { select: { name: true, lengthIn: true, widthIn: true, heightIn: true } },
+  box: {
+    select: {
+      name: true,
+      lengthIn: true,
+      widthIn: true,
+      heightIn: true,
+      outerLengthIn: true,
+      outerWidthIn: true,
+      outerHeightIn: true,
+    },
+  },
   boxConfirmedBy: { select: nameFields },
   checkTrips: {
     orderBy: { check: "asc" },
@@ -234,6 +244,13 @@ export async function qaResult(
       boxName: pkg.box?.name ?? null,
       weightOz: toNumber(pkg.weightOz),
       dimensions: sizeOf(pkg.box ?? pkg),
+      outerDimensions: pkg.box
+        ? sizeOf({
+            lengthIn: pkg.box.outerLengthIn ?? pkg.box.lengthIn,
+            widthIn: pkg.box.outerWidthIn ?? pkg.box.widthIn,
+            heightIn: pkg.box.outerHeightIn ?? pkg.box.heightIn,
+          })
+        : sizeOf(pkg),
       trips: pkg.checkTrips.map((row) => toQaTrip(row, forcedMoves)),
       boxConfirmRequired: gate.packages.find((p) => p.id === pkg.id)?.boxConfirmRequired ?? false,
       boxConfirmed: pkg.boxConfirmedAt
