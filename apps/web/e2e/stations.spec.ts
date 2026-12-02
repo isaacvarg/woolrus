@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { hashBadgeCode, hashPin } from "@woolrus/core";
 import { createDb, type Role } from "@woolrus/db";
 import { signInAs } from "./support/auth";
@@ -207,6 +207,64 @@ test("input pushes the idle lock out, and the station locks itself at the deadli
   await page.clock.fastForward("11:00");
   await expect(page).toHaveURL(/\/station$/);
   await expect(page.getByText("Locked", { exact: true })).toBeVisible();
+});
+
+test("an admin sets a station to never idle-lock, then back to the default (A4)", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  // The tablet, in its own context; `page` is the admin's desk.
+  const tablet = await (await browser.newContext({ baseURL })).newPage();
+  const station = await becomeStation(tablet, baseURL);
+  const packer = await worker(["PACKER"]);
+  await signInAs(page, ["ADMIN"]);
+
+  const setIdleLock = async (choice: string) => {
+    await page.goto("/stations");
+    const row = page.getByRole("row").filter({ hasText: station.name });
+    await row.getByRole("button", { name: `Actions for ${station.name}` }).click();
+    await page.getByRole("menuitem", { name: "Idle lock…" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("radio", { name: choice }).check();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    return row;
+  };
+
+  // Name, current user, last seen, idle lock: "Never" alone could be the last-seen cell.
+  const idleLockCell = (row: Locator) => row.getByRole("cell").nth(3);
+  await expect(idleLockCell(await setIdleLock("Never"))).toHaveText("Never");
+
+  await tablet.clock.install();
+  await tablet.goto("/station");
+  await chooseTile(tablet, packer.name);
+  await tablet.getByLabel(`PIN for ${packer.name}`).fill(packer.pin);
+  await expect(tablet).toHaveURL("/");
+
+  // Days without input: the server keeps the turn, and the client has no deadline to lock at.
+  await db.stationActivation.updateMany({
+    where: { stationId: station.id, endedAt: null },
+    data: { lastActivityAt: new Date(Date.now() - 3 * 24 * 60 * 60_000) },
+  });
+  expect(await (await tablet.request.get("/api/v1/me")).json()).toMatchObject({
+    id: packer.id,
+    idleLockAt: null,
+  });
+  await tablet.clock.fastForward("11:00");
+  await tablet.reload();
+  await expect(tablet).toHaveURL("/");
+
+  // Back to the default: the turn's last input is long past it, so the next request locks.
+  await expect(idleLockCell(await setIdleLock("Use the default"))).toHaveText(
+    /^Default \(\d+ min\)$/,
+  );
+  await tablet.reload();
+  await expect(tablet).toHaveURL(/\/station$/);
+  expect(
+    await db.stationActivation.findFirst({ where: { stationId: station.id, userId: packer.id } }),
+  ).toMatchObject({ endReason: "IDLE" });
+  await tablet.context().close();
 });
 
 test("a link to /station/forget doesn't make an active station forget itself", async ({

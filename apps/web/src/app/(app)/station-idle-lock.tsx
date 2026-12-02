@@ -15,8 +15,10 @@ const TOUCH_NEAR_DEADLINE_MS = 30_000;
  * Background refetches and SSE never call it. At the deadline the lock screen shows on its own;
  * the server has the final say and ends the turn on the next request after it.
  */
-export function StationIdleLock({ idleLockAt }: { idleLockAt: Date }) {
-  const [deadline, setDeadline] = useState(idleLockAt.getTime());
+export function StationIdleLock({ idleLockAt }: { idleLockAt: Date | null }) {
+  // Null: this station never locks itself (SPEC-identity A4). Input is still reported, so a limit
+  // set later counts from real activity.
+  const [deadline, setDeadline] = useState<number | null>(idleLockAt?.getTime() ?? null);
   const deadlineRef = useRef(deadline);
   deadlineRef.current = deadline;
   const lastTouch = useRef(0);
@@ -24,13 +26,14 @@ export function StationIdleLock({ idleLockAt }: { idleLockAt: Date }) {
   useEffect(() => {
     const onInput = () => {
       const now = Date.now();
-      const near = deadlineRef.current - now <= TOUCH_NEAR_DEADLINE_MS;
+      const near =
+        deadlineRef.current !== null && deadlineRef.current - now <= TOUCH_NEAR_DEADLINE_MS;
       if (now - lastTouch.current < TOUCH_EVERY_MS && !near) return;
       // Never more than one touch in flight or within a few seconds, however fast the input.
       if (now - lastTouch.current < 5_000) return;
       lastTouch.current = now;
       client.station.touch().then(
-        ({ idleLockAt: next }) => setDeadline(next.getTime()),
+        ({ idleLockAt: next }) => setDeadline(next?.getTime() ?? null),
         (error: unknown) => {
           // Only the server saying the turn is over locks the screen; a network blip doesn't.
           const key = error instanceof ORPCError ? error.data?.messageKey : undefined;
@@ -46,6 +49,7 @@ export function StationIdleLock({ idleLockAt }: { idleLockAt: Date }) {
   }, []);
 
   useEffect(() => {
+    if (deadline === null) return;
     const timer = setTimeout(
       () => window.location.assign("/station"),
       Math.max(0, deadline - Date.now()),

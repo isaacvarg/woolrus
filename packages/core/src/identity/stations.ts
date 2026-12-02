@@ -2,6 +2,9 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   type RegisterStationInput,
   type RenameStationInput,
+  type SetStationIdleLockInput,
+  type StationIdleLock,
+  StationIdleLockMinutes,
   StationName,
   type StationSummary,
 } from "@woolrus/contracts";
@@ -9,6 +12,8 @@ import { type Db, type DbTx, Prisma, type Station } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
+import { loadSettings } from "../settings/service";
+import { stationIdleLimit } from "./station-session";
 
 // Shared floor tablets (SPEC-identity "Stations"): registering and administering them. A station
 // holds a long-lived random token in an httpOnly cookie; only its SHA-256 is stored, so a database
@@ -22,6 +27,7 @@ const select = {
   active: true,
   lastSeenAt: true,
   createdAt: true,
+  idleLockMinutes: true,
   activations: {
     where: { endedAt: null },
     select: { user: { select: { name: true } } },
@@ -32,7 +38,20 @@ const select = {
 
 type StationRow = Prisma.StationGetPayload<{ select: typeof select }>;
 
-function toSummary(row: StationRow): StationSummary {
+/** The column as the contract sees it (SPEC-identity A4): null is the default, 0 is Never. */
+function toIdleLock(idleLockMinutes: number | null): StationIdleLock {
+  if (idleLockMinutes === null) return { kind: "default" };
+  if (idleLockMinutes === 0) return { kind: "never" };
+  return { kind: "minutes", minutes: idleLockMinutes };
+}
+
+function fromIdleLock(idleLock: StationIdleLock): number | null {
+  if (idleLock.kind === "default") return null;
+  if (idleLock.kind === "never") return 0;
+  return idleLock.minutes;
+}
+
+function toSummary(row: StationRow, settings: { stationIdleLockMinutes: number }): StationSummary {
   return {
     id: row.id,
     name: row.name,
@@ -40,11 +59,17 @@ function toSummary(row: StationRow): StationSummary {
     currentUserName: row.activations[0]?.user.name ?? null,
     lastSeenAt: row.lastSeenAt,
     createdAt: row.createdAt,
+    idleLock: toIdleLock(row.idleLockMinutes),
+    idleLockLimit: stationIdleLimit(row, settings),
   };
 }
 
 async function summary(tx: DbTx, id: string): Promise<StationSummary> {
-  return toSummary(await tx.station.findUniqueOrThrow({ where: { id }, select }));
+  const [row, settings] = await Promise.all([
+    tx.station.findUniqueOrThrow({ where: { id }, select }),
+    loadSettings(tx),
+  ]);
+  return toSummary(row, settings);
 }
 
 /** Validated here as well as in the contract: core is also called without one. */
@@ -93,11 +118,11 @@ export async function createStation(
 
 export async function listStations(db: Db, actor: Actor): Promise<StationSummary[]> {
   assertCan(actor, "station.manage");
-  const rows = await db.station.findMany({
-    select,
-    orderBy: [{ active: "desc" }, { name: "asc" }],
-  });
-  return rows.map(toSummary);
+  const [rows, settings] = await Promise.all([
+    db.station.findMany({ select, orderBy: [{ active: "desc" }, { name: "asc" }] }),
+    loadSettings(db),
+  ]);
+  return rows.map((row) => toSummary(row, settings));
 }
 
 /**
@@ -144,6 +169,38 @@ export async function renameStation(
   } catch (error) {
     rethrowNameTaken(error);
   }
+}
+
+/**
+ * A station's own idle lock (SPEC-identity A4): the default, its own minutes, or never. Applies to
+ * the turn already open on it, from that turn's last input. Audited `station.idleLock`.
+ */
+export async function setStationIdleLock(
+  db: Db,
+  actor: Actor,
+  input: SetStationIdleLockInput,
+): Promise<StationSummary> {
+  assertCan(actor, "station.manage");
+  if (
+    input.idleLock.kind === "minutes" &&
+    !StationIdleLockMinutes.safeParse(input.idleLock.minutes).success
+  ) {
+    throw new AppError("BAD_REQUEST", "errors.validation", { minutes: "errors.field.invalid" });
+  }
+  const idleLockMinutes = fromIdleLock(input.idleLock);
+  return db.$transaction(async (tx) => {
+    const existing = await tx.station.findUnique({ where: { id: input.id } });
+    if (!existing) throw notFound();
+    await tx.station.update({ where: { id: input.id }, data: { idleLockMinutes } });
+    await recordAudit(tx, actor, {
+      entityType: "Station",
+      entityId: input.id,
+      action: "station.idleLock",
+      before: { idleLock: toIdleLock(existing.idleLockMinutes) },
+      after: { idleLock: toIdleLock(idleLockMinutes) },
+    });
+    return summary(tx, input.id);
+  });
 }
 
 /**

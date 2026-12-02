@@ -104,6 +104,8 @@ describe("SetupCode", () => {
         active: true,
         currentUserName: null,
         lastSeenAt: null,
+        idleLock: { kind: "default" },
+        idleLockLimit: 10,
         createdAt: new Date(),
       },
     ];
