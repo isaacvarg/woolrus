@@ -158,6 +158,7 @@ export function QuoteScreen({ canManage }: { canManage: boolean }) {
                 boxId={parcel.boxId}
                 onBoxChange={(boxId) => update(parcel.key, { boxId })}
                 boxOptions={boxOptions}
+                boxesLoading={boxes.isPending}
                 size={parcel.size}
                 onSizeChange={(size) => update(parcel.key, { size })}
               />
