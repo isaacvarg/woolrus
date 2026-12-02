@@ -14,7 +14,7 @@ import { createLabelPrint, orderPrintableLabels } from "../shipping/print";
 import { repackOrders } from "../shipping/repack";
 import { shipOrders } from "../shipping/ship";
 import { pushToWoo } from "../shipping/woo-push";
-import { getCombinedOrder } from "./queries";
+import { getCombinedOrder } from "./view";
 
 // SPEC-combined-orders "QA, rates and labels" and "Shipping and Woo push" (#268): one label for the
 // group, Ship completes every member, and each member's Woo order gets the shared tracking.

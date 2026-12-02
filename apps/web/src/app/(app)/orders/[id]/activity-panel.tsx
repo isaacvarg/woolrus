@@ -100,7 +100,8 @@ function Chip({ id, label, count }: { id: Filter; label: string; count: number }
   );
 }
 
-function Entry({ entry, orderId }: { entry: ActivityEntry; orderId: string }) {
+/** One timeline line; the combined order page lists every member's with it. */
+export function Entry({ entry, orderId }: { entry: ActivityEntry; orderId: string }) {
   const t = useTranslations();
   const format = useFormatter();
   const [open, setOpen] = useState(false);

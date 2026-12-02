@@ -35,6 +35,7 @@ export * from "./combine/combine";
 export * from "./combine/queries";
 export * from "./combine/split";
 export * from "./combine/suggest";
+export * from "./combine/view";
 export * from "./csv";
 export * from "./enqueue";
 export * from "./errors";

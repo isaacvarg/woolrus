@@ -1133,6 +1133,10 @@
     "splitDone": "Se separó #{number} del pedido combinado.",
     "splitAllDone": "Se separó el pedido combinado.",
     "actions": "Acciones del pedido combinado",
+    "holdTitle": "Poner el pedido combinado en espera",
+    "moved": "{numbers}: {status}",
+    "noIssues": "Ninguna",
+    "entryOrder": "#{number}",
     "suggestions": {
       "link": "Sugerencias para combinar",
       "count": "{count, plural, one {# sugerencia} other {# sugerencias}}",

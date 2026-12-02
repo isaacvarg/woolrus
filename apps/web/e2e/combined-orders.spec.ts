@@ -309,4 +309,68 @@ test("an Admin splits one order out, then splits the rest, and the page turns re
   await expect(page.getByRole("button", { name: "Split all" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Split #/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add orders…" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Hold" })).toHaveCount(0);
+  // Its history stays: the splits are tagged with the orders they were on.
+  await expect(
+    page
+      .getByTestId("combined-history")
+      .getByRole("link", { name: `#${second.number}` })
+      .first(),
+  ).toBeVisible();
+});
+
+test("an Admin holds and resumes a combined order from its page, and sees both orders' history", async ({
+  page,
+}) => {
+  const customerName = `E2E combine ${crypto.randomUUID()}`;
+  const street = `${Math.floor(Math.random() * 1_000_000)} Hold Rd`;
+  const first = await createOrder({
+    customerName,
+    street,
+    orderedAt: new Date(Date.now() - 60 * 60_000),
+  });
+  const second = await createOrder({
+    customerName,
+    street,
+    orderedAt: new Date(Date.now() - 30 * 60_000),
+  });
+  const admin = await signInAs(page, ["ADMIN"]);
+  const group = await db.orderGroup.create({
+    data: { leadOrderId: first.id, createdById: admin.id },
+  });
+  await db.order.updateMany({
+    where: { id: { in: [first.id, second.id] } },
+    data: { groupId: group.id, version: { increment: 1 } },
+  });
+
+  await page.goto(`/orders/combined/${group.id}`);
+  const status = page.getByTestId("combined-status");
+  await expect(status).toHaveText("Pending", slowRender);
+  // Each member's open issues and Woo push are listed with it.
+  const members = page.getByTestId("combined-members");
+  await expect(members.getByRole("columnheader", { name: "Issues" })).toBeVisible();
+  await expect(members.getByRole("columnheader", { name: "Woo update" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Hold" }).click();
+  const dialog = page.getByRole("dialog", { name: "Put the combined order on hold" });
+  await dialog.getByRole("textbox", { name: "Reason" }).fill("Address check");
+  await dialog.getByRole("button", { name: "Hold" }).click();
+  await expect(status).toHaveText("On Hold", slowRender);
+  for (const { id } of [first, second]) {
+    expect(await db.order.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      status: "ON_HOLD",
+      holdReason: "Address check",
+    });
+  }
+  // The merged history tags each member's hold with its order.
+  const history = page.getByTestId("combined-history");
+  await expect(history.getByRole("link", { name: `#${first.number}` }).first()).toBeVisible();
+  await expect(history.getByRole("link", { name: `#${second.number}` }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(status).toHaveText("Pending", slowRender);
+  await expect(page.getByRole("button", { name: "Hold" })).toBeVisible();
+  expect(await db.order.findUniqueOrThrow({ where: { id: second.id } })).toMatchObject({
+    status: "PENDING",
+  });
 });

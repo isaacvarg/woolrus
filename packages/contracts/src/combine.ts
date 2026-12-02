@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { base, Id } from "./base";
-import { ExpectedVersion, Reason, WorkflowStatus } from "./orders";
+import { ActivityEntry, ActivityParts } from "./order-activity";
+import { ExpectedVersion, OrderAction, Reason, WooPushView, WorkflowStatus } from "./orders";
 import { LabelState } from "./qa";
 
 // Combined orders (SPEC-combined-orders "API"): orders to the same address picked, packed and
@@ -72,6 +73,10 @@ export const CombinedOrderMember = z.object({
   itemCount: z.number().int(),
   version: z.number().int(),
   lines: z.array(CombinedOrderLine),
+  /** Its open quality issues, and whether one is Critical (that blocks the whole group). */
+  issues: z.object({ open: z.number().int(), critical: z.boolean() }),
+  /** Each member is pushed to WooCommerce on its own (SPEC-combined-orders "Shipping and Woo push"). */
+  wooPush: WooPushView,
 });
 export type CombinedOrderMember = z.infer<typeof CombinedOrderMember>;
 
@@ -103,6 +108,26 @@ export const CombinedPackage = z.object({
 });
 export type CombinedPackage = z.infer<typeof CombinedPackage>;
 
+/** A history entry of one member, tagged with that member's order. */
+export const CombinedActivityEntry = ActivityEntry.extend({
+  order: z.object({ id: Id, number: z.string() }),
+});
+export type CombinedActivityEntry = z.infer<typeof CombinedActivityEntry>;
+
+/**
+ * Every member's history merged, newest first (SPEC-combined-orders "UI"). Only the timeline parts
+ * of the activity view: stage time and people stay on each order's own History tab.
+ */
+export const CombinedHistory = z.object({
+  /** The parts this viewer may see, as on an order's History tab. */
+  visible: ActivityParts,
+  /** Absent when the viewer may not see the timeline. */
+  entries: z.array(CombinedActivityEntry).optional(),
+  /** A member's history stopped at its row cap; older activity is left out. */
+  truncated: z.boolean(),
+});
+export type CombinedHistory = z.infer<typeof CombinedHistory>;
+
 /** The combined order page: its members, the lead first, then by order date. */
 export const CombinedOrderView = z.object({
   id: Id,
@@ -115,6 +140,17 @@ export const CombinedOrderView = z.object({
   members: z.array(CombinedOrderMember),
   /** The lead's packages, shared by every member (SPEC-combined-orders, decision 1). */
   packages: z.array(CombinedPackage),
+  /** The group's status: the lead's, which every member shares while the group is live. */
+  status: WorkflowStatus,
+  heldFromStatus: WorkflowStatus.nullable(),
+  holdReason: z.string().nullable(),
+  /**
+   * What the caller may do to the whole group, through the lead (hold, resume), as an order's
+   * `allowedActions` lists it. Empty once dissolved.
+   */
+  allowedActions: z.array(OrderAction),
+  /** Present on `combine.get`; the combine and split results leave it out. */
+  history: CombinedHistory.optional(),
 });
 export type CombinedOrderView = z.infer<typeof CombinedOrderView>;
 
@@ -216,7 +252,8 @@ export const combine = {
       method: "GET",
       path: "/orders/combined/{groupId}",
       tags,
-      summary: "One combined order: its members and their items",
+      summary:
+        "One combined order: its members with their items, issues and Woo push, and their merged history",
     })
     .input(z.object({ groupId: Id }))
     .output(CombinedOrderView),
