@@ -119,6 +119,8 @@ write:packages`, then `gh auth token | docker login ghcr.io -u <user> --password
 and runs the delayed workflow, nothing needs cleaning up: images already pushed for a commit are re-tagged, not
 rebuilt, a run for a commit that is no longer main's head does nothing, and `:latest` only ever moves to the
 newest version. The rules live in `scripts/release.sh`, and `release.yml` calls its `plan` mode, so the two agree.
+The whole procedure, from checks to merge, deploy and rollback, is in
+[docs/manual-release.md](docs/manual-release.md).
 
 ### HTTPS on the internal network
 
