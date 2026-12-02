@@ -3,9 +3,9 @@ import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { type BuiltOrder, createOrder, type LineSpec } from "../../test/factories";
+import { ORDER_CHANGED_CHANNEL } from "../workflow/notify";
 import { completePick } from "./complete";
 import { scan } from "./scan";
-import { ORDER_CHANGED_CHANNEL } from "../workflow/notify";
 import { getPickView, markOutOfStock, pickLine, substitute, unpickLine } from "./service";
 
 // SPEC-combined-orders "Picking" (#266): a combined order is picked on one screen. The same product
@@ -121,9 +121,7 @@ describe("the pick view of a combined order", () => {
 
     expect(view.total).toBe(2);
     const parts = view.lines.map((l) => l.parts?.map((p) => p.itemId));
-    expect(parts).toEqual(
-      expect.arrayContaining([[(lead.items[0] as Item).id, ab.id], [cd.id]]),
-    );
+    expect(parts).toEqual(expect.arrayContaining([[(lead.items[0] as Item).id, ab.id], [cd.id]]));
   });
 
   it("leaves an order alone without parts", async () => {

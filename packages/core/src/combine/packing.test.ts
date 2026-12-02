@@ -109,7 +109,11 @@ describe("the pack view of a combined order", () => {
 
   it("keeps the same variation with different line meta (a monogram) as separate cards", async () => {
     const packer = await createActor(db, ["PACKER"]);
-    const claimed = { status: "PACKING" as const, claimedById: packer.userId, claimedAt: new Date() };
+    const claimed = {
+      status: "PACKING" as const,
+      claimedById: packer.userId,
+      claimedAt: new Date(),
+    };
     const monogram = (option: string) => [{ name: "Monogram", option }];
     const lead = await createOrder(db, {
       ...claimed,
