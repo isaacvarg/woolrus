@@ -7,7 +7,7 @@ import { formatWeight } from "../settings/format";
 import { loadSettings } from "../settings/service";
 import { toNumber } from "../units";
 import { claimExpiryMinutes, claimUnit } from "../workflow/claims";
-import { type LockedUnit, lockFirstUnit } from "../workflow/lock";
+import { lockFirstUnit, lockUnit } from "../workflow/lock";
 import { completeStage } from "../workflow/service";
 import { assertZoneAccess } from "../zones/access";
 import { verifyPackApproval } from "./approval";
@@ -30,10 +30,10 @@ export async function lockNextPacking(
   actor: Actor,
   zoneId: string,
   now: Date,
-): Promise<LockedUnit | null> {
+): Promise<{ id: string } | null> {
   await assertZoneAccess(tx, actor, zoneId);
   const cutoff = new Date(now.getTime() - (await claimExpiryMinutes(tx)) * 60_000);
-  return lockFirstUnit(
+  const unit = await lockFirstUnit(
     tx,
     async (tried) => {
       const [row] = await tx.$queryRaw<{ id: string }[]>`
@@ -58,6 +58,7 @@ export async function lockNextPacking(
         order.claimedAt === null ||
         order.claimedAt <= cutoff),
   );
+  return unit && { id: unit.order.id };
 }
 
 /**
@@ -111,8 +112,13 @@ export async function completePack(
       // The next order comes from the zone the packer is working in.
       const next = await lockNextPacking(tx, actor, finished.zoneId, now);
       if (!next) return { nextOrderId: null };
-      await claimUnit(tx, actor, next, { action: "order.claim", live: false, now });
-      return { nextOrderId: next.order.id };
+      // Already held by this transaction: the lock is taken again at once.
+      await claimUnit(tx, actor, await lockUnit(tx, next.id), {
+        action: "order.claim",
+        live: false,
+        now,
+      });
+      return { nextOrderId: next.id };
     }
     return { nextOrderId: null };
   });
