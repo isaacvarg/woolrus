@@ -1,3 +1,4 @@
+import { OrdersExportInput } from "@woolrus/contracts";
 import type { CsvExport } from "@woolrus/core";
 import type { Role } from "@woolrus/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -127,6 +128,20 @@ describe("query parameters", () => {
       },
       expect.anything(),
     );
+  });
+
+  it("passes the All orders Combined filter, either way; core reads it as a boolean", async () => {
+    await get("/api/orders/export.csv", "?combined=true");
+    expect(mocks.csv).toHaveBeenLastCalledWith("orders", { combined: "true" }, expect.anything());
+    await get("/api/orders/export.csv", "?combined=false&statuses=PICKING");
+    expect(mocks.csv).toHaveBeenLastCalledWith(
+      "orders",
+      { combined: "false", statuses: ["PICKING"] },
+      expect.anything(),
+    );
+    expect(OrdersExportInput.parse({ combined: "true" }).combined).toBe(true);
+    expect(OrdersExportInput.parse({ combined: "false" }).combined).toBe(false);
+    expect(OrdersExportInput.parse({}).combined).toBeUndefined();
   });
 
   it("passes the Issues tab and filters", async () => {

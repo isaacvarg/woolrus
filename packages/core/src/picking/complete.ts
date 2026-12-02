@@ -1,9 +1,10 @@
 import type { CompletePickInput, CompletePickResult } from "@woolrus/contracts";
 import type { Db, DbTx } from "@woolrus/db";
+import { unitOrderedAt, unitPriority } from "../combine/queries";
 import { AppError } from "../errors";
 import { type Actor, assertCan } from "../permissions";
-import { claimExpiryMinutes, writeClaim } from "../workflow/claims";
-import { lockOrder } from "../workflow/lock";
+import { claimExpiryMinutes, claimUnit } from "../workflow/claims";
+import { lockFirstUnit, lockUnit } from "../workflow/lock";
 import { completeStage, transition } from "../workflow/service";
 import { assertZoneAccess } from "../zones/access";
 
@@ -14,8 +15,9 @@ export type CompletePickOptions = { now?: Date };
 
 /**
  * Locks the first Pending order of the zone in queue order (priority desc, oldest first) that nobody
- * else holds a live claim on. SKIP LOCKED: a picker finishing at the same moment takes the next one
- * instead. Refuses a zone the actor doesn't work in (SPEC-zones "Zone access").
+ * else holds a live claim on, with the rest of its unit (`lockFirstUnit`). SKIP LOCKED: a picker
+ * finishing at the same moment takes the next one instead.
+ * Refuses a zone the actor doesn't work in (SPEC-zones "Zone access").
  */
 export async function lockNextPending(
   tx: DbTx,
@@ -25,14 +27,30 @@ export async function lockNextPending(
 ): Promise<{ id: string; version: number } | null> {
   await assertZoneAccess(tx, actor, zoneId);
   const cutoff = new Date(now.getTime() - (await claimExpiryMinutes(tx)) * 60_000);
-  const [row] = await tx.$queryRaw<{ id: string; version: number }[]>`
-    SELECT id, version FROM orders
-    WHERE status = 'PENDING' AND zone_id = ${zoneId}::uuid
-      AND (claimed_by_id IS NULL OR claimed_by_id = ${actor.userId}::uuid OR claimed_at <= ${cutoff})
-    ORDER BY priority DESC, ordered_at ASC, id ASC
-    LIMIT 1
-    FOR UPDATE SKIP LOCKED`;
-  return row ?? null;
+  const unit = await lockFirstUnit(
+    tx,
+    async (tried) => {
+      const [row] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT o.id FROM orders o
+        LEFT JOIN order_groups g ON g.id = o.group_id
+        WHERE o.status = 'PENDING' AND o.zone_id = ${zoneId}::uuid
+          AND (o.claimed_by_id IS NULL OR o.claimed_by_id = ${actor.userId}::uuid OR o.claimed_at <= ${cutoff})
+          -- A combined order is one unit: its lead stands for it, in its queue place.
+          AND (g.id IS NULL OR g.lead_order_id = o.id)
+          AND o.id <> ALL(${[...tried]}::uuid[])
+        ORDER BY ${unitPriority} DESC, ${unitOrderedAt} ASC, o.id ASC
+        LIMIT 1`;
+      return row?.id ?? null;
+    },
+    ({ order, group }) =>
+      order.status === "PENDING" &&
+      order.zoneId === zoneId &&
+      (group === null || group.leadOrderId === order.id) &&
+      (order.claimedById === null ||
+        order.claimedById === actor.userId ||
+        (order.claimedAt !== null && order.claimedAt <= cutoff)),
+  );
+  return unit && { id: unit.order.id, version: unit.order.version };
 }
 
 /**
@@ -62,7 +80,7 @@ export async function completePick(
       if (finished.status !== "PACKING")
         throw new AppError("CONFLICT", "errors.picking.packNotNext");
       // completePicking just cleared the claim, so there's nobody's claim to refuse over.
-      await writeClaim(tx, actor, await lockOrder(tx, orderId), {
+      await claimUnit(tx, actor, await lockUnit(tx, orderId), {
         action: "order.claim",
         live: false,
         now,

@@ -23,6 +23,7 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ApprovalDialog } from "@/components/approval-dialog";
+import { OrderChip } from "@/components/combined/order-chip";
 import { ReportIssueFlow } from "@/components/exceptions/report-issue-flow";
 import { VoidDialog } from "@/components/exceptions/void-dialog";
 import { LotStatus, useLotText } from "@/components/lots/lot-status";
@@ -49,11 +50,18 @@ import { OverweightDialog, overweightMax, WeightField } from "./weight-field";
 
 const priorityBadge: Record<number, string> = { 1: "badge-warning", 2: "badge-error" };
 
-/** Units moved into (positive) or out of (negative) a package. */
-type Move = { pkg: PackPackage; line: PackLine; delta: number };
+/**
+ * Units moved into (positive) or out of (negative) a package. `orderItemId` is the line in the box
+ * when it isn't the card's own: a combined order's card stands for every member's line of the product.
+ */
+type Move = { pkg: PackPackage; line: PackLine; delta: number; orderItemId?: string };
+
+/** The card a line is on: its own, or the combined order's card for its product. */
+const cardOf = (lines: PackLine[], orderItemId: string) =>
+  lines.find((l) => l.id === orderItemId || l.orders.some((o) => o.orderItemId === orderItemId));
 
 /** What the server will make of a move, so the screen can show it before the answer comes. */
-function applyMove(view: PackView, { pkg, line, delta }: Move): PackView {
+function applyMove(view: PackView, { pkg, line, delta, orderItemId = line.id }: Move): PackView {
   const lines = view.lines.map((l) => {
     if (l.id !== line.id) return l;
     const held = l.packedIn.find((p) => p.packageId === pkg.id)?.quantity ?? 0;
@@ -67,17 +75,21 @@ function applyMove(view: PackView, { pkg, line, delta }: Move): PackView {
   });
   const packages = view.packages.map((p) => {
     if (p.id !== pkg.id) return p;
-    const current = p.items.find((it) => it.orderItemId === line.id);
+    const current = p.items.find((it) => it.orderItemId === orderItemId);
     const held = current?.quantity ?? 0;
     // Lots stay as they were until the server's answer says how the split rule moved them.
     const items = [
-      ...p.items.filter((it) => it.orderItemId !== line.id),
+      ...p.items.filter((it) => it.orderItemId !== orderItemId),
       ...(held + delta > 0
         ? [
             {
-              orderItemId: line.id,
+              orderItemId,
               name: line.name,
               quantity: held + delta,
+              orderNumber:
+                current?.orderNumber ??
+                line.orders.find((o) => o.orderItemId === orderItemId)?.orderNumber ??
+                null,
               needsLot: current?.needsLot ?? false,
               lots: current?.lots ?? [],
             },
@@ -363,12 +375,12 @@ function PackLayout({
     mutationKey: writeKey,
     // One at a time per order: a tap and its undo reach the server in the order they were made.
     scope: { id: writeScope },
-    mutationFn: ({ pkg, line, delta }: Move) =>
+    mutationFn: ({ pkg, line, delta, orderItemId = line.id }: Move) =>
       delta > 0
-        ? client.packing.packUnits({ packageId: pkg.id, orderItemId: line.id, quantity: delta })
+        ? client.packing.packUnits({ packageId: pkg.id, orderItemId, quantity: delta })
         : client.packing.unpackUnits({
             packageId: pkg.id,
-            orderItemId: line.id,
+            orderItemId,
             quantity: -delta,
           }),
     onMutate: async (m) => {
@@ -788,11 +800,14 @@ function PackLayout({
                   ) : (
                     <ul className="divide-y divide-base-300">
                       {pkg.items.map((item) => {
-                        const line = view.lines.find((l) => l.id === item.orderItemId);
+                        const line = cardOf(view.lines, item.orderItemId);
                         return (
                           <li key={item.orderItemId} className="flex items-center gap-3 py-2">
                             <ItemThumb url={line?.imageUrl ?? null} className="size-12" />
-                            <span className="grow">{item.name}</span>
+                            <span className="grow">
+                              {item.name}{" "}
+                              {item.orderNumber && <OrderChip number={item.orderNumber} />}
+                            </span>
                             <span className="text-xl font-bold tabular-nums">×{item.quantity}</span>
                             {line && (
                               <Button
@@ -801,7 +816,14 @@ function PackLayout({
                                   name: item.name,
                                   number: pkg.number,
                                 })}
-                                onPress={() => move.mutate({ pkg, line, delta: -1 })}
+                                onPress={() =>
+                                  move.mutate({
+                                    pkg,
+                                    line,
+                                    delta: -1,
+                                    orderItemId: item.orderItemId,
+                                  })
+                                }
                               >
                                 −
                               </Button>
@@ -1034,6 +1056,13 @@ function ItemCard({
           {line.substitutionNote && (
             <span className="block text-sm" data-testid="pack-substitution">
               {line.substitutionNote}
+            </span>
+          )}
+          {line.orders.length > 0 && (
+            <span className="flex flex-wrap gap-1" data-testid="pack-order-chips">
+              {line.orders.map((o) => (
+                <OrderChip key={o.orderItemId} number={o.orderNumber} count={o.quantity} />
+              ))}
             </span>
           )}
           <WhereRest line={line} />
@@ -1316,10 +1345,11 @@ function PackageCard({
                     aria-label={t("pack.packagedItems", { count: item.quantity, name: item.name })}
                   >
                     <ItemThumb
-                      url={lines.find((l) => l.id === item.orderItemId)?.imageUrl ?? null}
+                      url={cardOf(lines, item.orderItemId)?.imageUrl ?? null}
                       className="size-12"
                     />
                     <span className="text-xl font-bold tabular-nums">×{item.quantity}</span>
+                    {item.orderNumber && <OrderChip number={item.orderNumber} />}
                   </span>
                 ))}
               </Button>

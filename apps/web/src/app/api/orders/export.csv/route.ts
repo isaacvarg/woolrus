@@ -8,6 +8,6 @@ import { queryInput, serveCsv } from "@/server/csv-export";
  */
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
-  const input = queryInput(query, ["search", "sort", "dir", "timeZone"], ["statuses"]);
+  const input = queryInput(query, ["search", "combined", "sort", "dir", "timeZone"], ["statuses"]);
   return serveCsv(request, (actor, { locale }) => ordersCsv(db, actor, input, { locale }));
 }

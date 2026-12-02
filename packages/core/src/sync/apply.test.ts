@@ -2,6 +2,7 @@ import type { Db, Order, Prisma } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
+import { addressKey } from "../combine/address-key";
 import type { ExternalChangeSummary } from "./apply";
 import { syncOrders } from "./orders";
 
@@ -161,6 +162,9 @@ describe("store edits an order", () => {
       shipToResidential: null,
     });
     expect(after).toMatchObject({ externalChangeDetectedAt: null, status: "PENDING" });
+    // The ship-to is gone, so the key is the new Woo address's (SPEC-combined-orders).
+    expect(after.addressKey).toBe(addressKey(after.shippingAddress));
+    expect(after.addressKey).toContain("9 new rd");
     expect(after.version).toBe(order.version + 1);
     const audit = await db.auditEvent.findFirstOrThrow({
       where: { orderId: order.id, action: "order.externalChange.applied" },

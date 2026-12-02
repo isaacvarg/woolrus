@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Db, DbTx, Prisma, SyncStatus } from "@woolrus/db";
 import type { ListOrdersQuery, StoreAdapter, WooOrder } from "../adapters/woocommerce/adapter";
 import { recordAudit } from "../audit";
+import { orderAddressKey } from "../combine/address-key";
 import { systemActor } from "../permissions";
 import { integrationEnvFallback } from "../settings/env";
 import { notifyOrderChanged } from "../workflow/notify";
@@ -293,6 +294,8 @@ async function createOrder(
       syncedAt: fetchedAt,
       zoneId: (await defaultZone(tx)).id,
       zoneSource: "DEFAULT",
+      // SPEC-combined-orders: no ship-to yet, so the Woo shipping address.
+      addressKey: orderAddressKey({ shipTo: null, shippingAddress: fields.shippingAddress }),
     },
   });
   await createLines(tx, created.id, items);

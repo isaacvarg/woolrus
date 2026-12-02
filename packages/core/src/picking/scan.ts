@@ -19,6 +19,7 @@ import {
   writeLineIn,
 } from "./service";
 import { pickOrder } from "./sort";
+import { aggregateLines, loadPickUnit, type PickUnit } from "./unit-lines";
 
 // Scan to confirm (SPEC-picking "Code matching", FR-PICK-06): one scanned code is one unit on the
 // first matching line that still needs it. A refused scan throws, so it changes and audits nothing.
@@ -46,10 +47,15 @@ export async function scan(
 
     // The lock comes before the idempotency check too, so a duplicate sent at the same moment waits
     // for the first and then replays it.
-    await lockForPicking(tx, actor, orderId, now);
+    const order = await lockForPicking(tx, actor, orderId, now);
     const { itemId } = await withIdempotency(tx, scanId, "picking.scan", actor, async () => {
-      const rows = await tx.orderItem.findMany({ where: { orderId }, include: lineInclude });
-      const matching = matchingLines(rows, wanted);
+      const matching =
+        order.groupId === null
+          ? matchingLines(
+              await tx.orderItem.findMany({ where: { orderId }, include: lineInclude }),
+              wanted,
+            )
+          : unitMatchingLines(await loadPickUnit(tx, orderId), wanted);
       if (matching.length === 0) {
         const refusal = await notOnOrder(tx, wanted, can(actor, "product.manage"));
         throw misses.notOnOrder(refusal, { orderId });
@@ -75,6 +81,16 @@ export function matchingLines(rows: LineRow[], wanted: string): LineRow[] {
       .filter((row) => isWorkLine(row) && codesForLine(row).has(wanted))
       .map((row) => ({ ...row, binLocation: binOf(row) })),
   );
+}
+
+/**
+ * A combined order's lines the code matches: by aggregated line in pick order, and within one the
+ * member lines in fill order, so a scan fills the lead's line before the next member's.
+ */
+function unitMatchingLines(unit: PickUnit, wanted: string): LineRow[] {
+  return aggregateLines(unit.rows)
+    .flat()
+    .filter((row) => codesForLine(row).has(wanted));
 }
 
 /** A line a scanned unit can go on. */

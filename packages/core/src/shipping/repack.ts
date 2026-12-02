@@ -5,17 +5,20 @@ import type {
   RepackResult,
 } from "@woolrus/contracts";
 import type { Db } from "@woolrus/db";
+import { packageOwners } from "../combine/queries";
 import { AppError } from "../errors";
 import { linkIssueToRepack } from "../exceptions/issues";
 import { storedResult } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
 import { type VoidLabelOptions, voidLabelStep } from "../qa/labels";
 import { liveLabelStatuses } from "../workflow/gates";
-import { lockOrder } from "../workflow/lock";
+import { lockUnit } from "../workflow/lock";
 import { repack } from "../workflow/service";
 
 // Repack (SPEC-shipping "Repack", FR-SHIP-08, SRS §7.1 #6): void every live label at its provider,
 // and only when none is left live move the order back to Packing. Labels are never deleted.
+// A combined order repacks as one: its labels are the lead's, and the whole group goes back to
+// Packing (SPEC-combined-orders "Shipping and Woo push").
 
 const PROCEDURE = "shipping.repack";
 /** Labels a void can be attempted for; a PURCHASING one has nothing to void yet. */
@@ -59,8 +62,20 @@ export async function repackOrders(
   );
   if (previous) return previous;
 
+  // One run per unit: members of one combined order share its answer.
+  const owners = await packageOwners(db, orderIds);
+  const units = new Map<string, Promise<RepackOrderResult>>();
+  for (const orderId of orderIds) {
+    const owner = owners.get(orderId) ?? orderId;
+    if (!units.has(owner)) {
+      units.set(owner, repackOne(db, actor, orderId, owner, reason, issueId, options));
+    }
+  }
   const orders = await Promise.all(
-    orderIds.map((orderId) => repackOne(db, actor, orderId, reason, issueId, options)),
+    orderIds.map(async (orderId) => ({
+      ...(await (units.get(owners.get(orderId) ?? orderId) as Promise<RepackOrderResult>)),
+      orderId,
+    })),
   );
   const result: RepackResult = { orders };
   await db.idempotentRequest.upsert({
@@ -71,10 +86,12 @@ export async function repackOrders(
   return result;
 }
 
+/** Repacks `orderId`'s unit; `owner` is the order its packages and labels are on (its lead). */
 async function repackOne(
   db: Db,
   actor: Actor,
   orderId: string,
+  owner: string,
   reason: string,
   issueId: string | undefined,
   options: RepackOptions,
@@ -90,7 +107,7 @@ async function repackOne(
   if (found.status !== "READY") return refuse(illegal);
 
   const failures = new Map<string, string>();
-  for (const label of await liveLabels(db, orderId)) {
+  for (const label of await liveLabels(db, owner)) {
     if (!voidable.includes(label.status)) continue;
     try {
       await voidLabelStep(db, actor, { labelId: label.id, reason }, options);
@@ -101,17 +118,17 @@ async function repackOne(
     }
   }
 
-  const stillLive = await liveLabels(db, orderId);
+  const stillLive = await liveLabels(db, owner);
   if (stillLive.length > 0)
     return { orderId, repacked: false, error: null, blocked: toBlocked(stillLive, failures) };
 
   const now = options.now ?? new Date();
   try {
     await db.$transaction(async (tx) => {
-      const order = await lockOrder(tx, orderId);
+      const { order } = await lockUnit(tx, orderId);
       if (order.status !== "READY") throw new AppError("CONFLICT", illegal);
       const packages = await tx.package.findMany({
-        where: { orderId },
+        where: { orderId: owner },
         select: {
           id: true,
           labels: {
@@ -143,7 +160,7 @@ async function repackOne(
           own?.id ??
           (
             await tx.shippingLabel.findFirst({
-              where: { status: "VOIDED", package: { orderId } },
+              where: { status: "VOIDED", package: { orderId: owner } },
               orderBy: { createdAt: "asc" },
               select: { id: true },
             })

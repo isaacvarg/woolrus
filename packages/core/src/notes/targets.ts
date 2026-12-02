@@ -99,11 +99,14 @@ export async function lineNoteCounts(
 
 export async function lineAndPackageNoteCounts(
   tx: DbTx,
-  orderId: string,
+  orderId: string | readonly string[],
 ): Promise<{ items: Map<string, number>; packages: Map<string, number> }> {
   const groups = await tx.note.groupBy({
     by: ["orderItemId", "packageId"],
-    where: { orderId, OR: [{ orderItemId: { not: null } }, { packageId: { not: null } }] },
+    where: {
+      orderId: typeof orderId === "string" ? orderId : { in: [...orderId] },
+      OR: [{ orderItemId: { not: null } }, { packageId: { not: null } }],
+    },
     _count: { _all: true },
   });
   const items = new Map<string, number>();

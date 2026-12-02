@@ -139,6 +139,15 @@ export const QualityIssueSeverity = z.enum(["MINOR", "MAJOR", "CRITICAL"]);
 export type QualityIssueSeverity = z.infer<typeof QualityIssueSeverity>;
 
 /** One queue row. Sorted by priority, then oldest order first. */
+/**
+ * The combined order an order is in (SPEC-combined-orders), or null. `numbers` are every member's,
+ * the lead's first, then by order date.
+ */
+export const OrderCombined = z
+  .object({ groupId: Id, leadOrderId: Id, numbers: z.array(z.string()) })
+  .nullable();
+export type OrderCombined = z.infer<typeof OrderCombined>;
+
 export const QueueRow = z.object({
   id: Id,
   number: z.string(),
@@ -172,6 +181,11 @@ export const QueueRow = z.object({
   packageCount: z.number().int(),
   shippingSummary: z.string().nullable(),
   printState: PrintState,
+  /**
+   * The row stands for a combined order (its lead's row): the counts, priority and dates are the
+   * group's (SPEC-combined-orders "Queues and lists").
+   */
+  combined: OrderCombined,
 });
 export type QueueRow = z.infer<typeof QueueRow>;
 
@@ -250,6 +264,13 @@ export const OrderAction = z.enum([
   "takeOver",
   /** Apply or dismiss a change made in the store (SPEC-store-sync "Reviewing a flagged change"). */
   "resolveExternalChange",
+  /**
+   * Combine this order with others to the same address, or add orders to its combined order
+   * (SPEC-combined-orders).
+   */
+  "combine",
+  /** Split this order out of its combined order. */
+  "split",
 ]);
 export type OrderAction = z.infer<typeof OrderAction>;
 
@@ -520,6 +541,7 @@ export const OrderView = OrderDetail.extend({
   allowedActions: z.array(OrderAction),
   wooPush: WooPushView,
   zone: OrderZone,
+  combined: OrderCombined,
 });
 export type OrderView = z.infer<typeof OrderView>;
 
@@ -535,6 +557,8 @@ export const OrderListInput = z.object({
   statuses: z
     .preprocess((v) => (typeof v === "string" ? [v] : v), z.array(WorkflowStatus).max(8))
     .optional(),
+  /** Only orders in a live combined order (true), or only those that aren't (false). */
+  combined: QueryBoolean.optional(),
   sort: OrderListSort.default("orderedAt"),
   dir: z.enum(["asc", "desc"]).default("desc"),
   page: z.coerce.number().int().min(1).default(1),
@@ -556,6 +580,9 @@ export const OrderListRow = z.object({
   /** Notes on the order, any target (FR-NOTE-05). */
   noteCount: z.number().int(),
   zone: z.object({ id: Id, name: z.string() }),
+  combined: OrderCombined,
+  /** For actions started from the list, e.g. picking orders to combine. */
+  version: z.number().int(),
 });
 export type OrderListRow = z.infer<typeof OrderListRow>;
 

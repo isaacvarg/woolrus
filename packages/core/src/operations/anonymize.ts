@@ -214,6 +214,8 @@ export async function anonymizeOrder(
       shipTo: reduceAddress(order.shipTo) ?? Prisma.DbNull,
       shipToOriginal: reduceAddress(order.shipToOriginal) ?? Prisma.DbNull,
       shipToMessages: [],
+      // Name and street, normalized (SPEC-combined-orders); a finished order is never combined.
+      addressKey: null,
       externalChangeSummary: Prisma.DbNull,
       rawPayload: redactedPayload(order.rawPayload),
       piiRedactedAt: now,

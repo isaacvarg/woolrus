@@ -28,7 +28,23 @@ export const PackedIn = z.object({
 });
 export type PackedIn = z.infer<typeof PackedIn>;
 
-/** One card on the items side. `quantity` is what's left to pack after voids. */
+/**
+ * One member order's line behind a combined order's pack line (SPEC-combined-orders "Packing"): its
+ * order chip, "#1234 ×2". Listed in fill order: the lead first, then by order date.
+ */
+export const PackLineOrder = z.object({
+  orderItemId: Id,
+  orderNumber: z.string(),
+  quantity: z.number().int(),
+  unassigned: z.number().int(),
+});
+export type PackLineOrder = z.infer<typeof PackLineOrder>;
+
+/**
+ * One card on the items side. `quantity` is what's left to pack after voids. In a combined order,
+ * one card stands for the same product across members: the counts are summed, `id` is the member
+ * line the next unit goes to, and `orders` lists the member lines (empty for an order alone).
+ */
 export const PackLine = z.object({
   id: Id,
   name: z.string(),
@@ -43,6 +59,7 @@ export const PackLine = z.object({
   tooMany: z.number().int(),
   packedIn: z.array(PackedIn),
   noteCount: z.number().int(),
+  orders: z.array(PackLineOrder),
 });
 export type PackLine = z.infer<typeof PackLine>;
 
@@ -62,6 +79,8 @@ export const PackageItemView = z.object({
   orderItemId: Id,
   name: z.string(),
   quantity: z.number().int(),
+  /** In a combined order, the number of the order the line is on (its chip); null for an order alone. */
+  orderNumber: z.string().nullable(),
   /** The line's product needs a Lumexia lot (read live from the lot rules). */
   needsLot: z.boolean(),
   /** Its lots, the default first; once there are any, they cover every unit. */

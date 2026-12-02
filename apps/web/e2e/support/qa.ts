@@ -98,24 +98,7 @@ export async function qaJourneyOrder({
     });
     packageIds.push(pkg.id);
     await db.packageItem.create({ data: { packageId: pkg.id, orderItemId: line.id, quantity: 1 } });
-    for (const amountCents of [450, 600]) {
-      await db.shippingRate.create({
-        data: {
-          packageId: pkg.id,
-          provider: "SHIPSTATION",
-          carrierId: carrier.id,
-          serviceId: service.id,
-          carrierCode: "demo_ground",
-          serviceCode: "demo_ground",
-          serviceName: "Demo Ground",
-          providerRateId: `se-rate:se-demo-ground:demo_ground:${amountCents}`,
-          amountCents,
-          currency: "USD",
-          selected: amountCents === 450,
-          expiresAt: new Date(Date.now() + 3_600_000),
-        },
-      });
-    }
+    await addDemoRates(pkg.id, { carrierId: carrier.id, serviceId: service.id });
   }
 
   return {
@@ -124,18 +107,89 @@ export async function qaJourneyOrder({
     sku: line.sku as string,
     packageIds,
     /** Runs the `labels.purchase` job as the worker would (CI starts none), against the fake. */
-    async runPurchase(requestedById: string, providerLabels = new Map()) {
-      const provider = createFakeShippingProvider("SHIPSTATION", { labels: providerLabels });
-      await purchaseLabels(
-        db,
-        { providers: [provider], storage: createMemoryStorage() },
-        { orderId: order.id, requestedById },
-      );
+    runPurchase(requestedById: string, providerLabels = new Map()) {
+      return runDemoPurchase(order.id, requestedById, providerLabels);
     },
     async cleanup() {
       await db.shippingLabel.deleteMany({ where: { package: { orderId: order.id } } });
       await db.shippingRate.deleteMany({ where: { packageId: { in: packageIds } } });
       await db.order.update({ where: { id: order.id }, data: { claimedById: null } });
+      if (created) {
+        await db.carrierService.deleteMany({ where: { carrierId: carrier.id } });
+        await db.shippingCarrier.deleteMany({ where: { id: carrier.id } });
+      }
+      await db.shippingProviderAccount.update({
+        where: { provider: "SHIPSTATION" },
+        data: { enabled: before?.enabled ?? false },
+      });
+    },
+  };
+}
+
+/** A $4.50 (selected) and a $6.00 Demo Ground rate on the package, as the fake ShipStation quotes. */
+async function addDemoRates(
+  packageId: string,
+  { carrierId, serviceId }: { carrierId: string; serviceId: string },
+) {
+  for (const amountCents of [450, 600]) {
+    await db.shippingRate.create({
+      data: {
+        packageId,
+        provider: "SHIPSTATION",
+        carrierId,
+        serviceId,
+        carrierCode: "demo_ground",
+        serviceCode: "demo_ground",
+        serviceName: "Demo Ground",
+        providerRateId: `se-rate:se-demo-ground:demo_ground:${amountCents}`,
+        amountCents,
+        currency: "USD",
+        selected: amountCents === 450,
+        expiresAt: new Date(Date.now() + 3_600_000),
+      },
+    });
+  }
+}
+
+/** Runs the `labels.purchase` job for the order as the worker would (CI starts none), against the fake. */
+export async function runDemoPurchase(
+  orderId: string,
+  requestedById: string,
+  providerLabels = new Map(),
+) {
+  const provider = createFakeShippingProvider("SHIPSTATION", { labels: providerLabels });
+  await purchaseLabels(
+    db,
+    { providers: [provider], storage: createMemoryStorage() },
+    { orderId, requestedById },
+  );
+}
+
+/**
+ * Rates the packages packing left on `orderId` as the `rates.fetch` job would with the fake
+ * ShipStation (CI starts no worker): Demo Ground at $4.50 (selected) and $6.00, shipping to Austin.
+ * Call it inside `withSettingsLock`: it enables ShipStation, and `cleanup` puts that back.
+ */
+export async function rateWithDemo(orderId: string) {
+  await ensureShipFrom();
+  const before = await db.shippingProviderAccount.findUnique({
+    where: { provider: "SHIPSTATION" },
+  });
+  await db.shippingProviderAccount.upsert({
+    where: { provider: "SHIPSTATION" },
+    create: { provider: "SHIPSTATION", enabled: true },
+    update: { enabled: true },
+  });
+  const { carrier, service, created } = await demoService();
+  await db.order.update({ where: { id: orderId }, data: { shipTo } });
+  const packages = await db.package.findMany({ where: { orderId, discardedAt: null } });
+  for (const pkg of packages) {
+    await addDemoRates(pkg.id, { carrierId: carrier.id, serviceId: service.id });
+  }
+  return {
+    async cleanup() {
+      await db.shippingLabel.deleteMany({ where: { package: { orderId } } });
+      await db.shippingRate.deleteMany({ where: { package: { orderId } } });
       if (created) {
         await db.carrierService.deleteMany({ where: { carrierId: carrier.id } });
         await db.shippingCarrier.deleteMany({ where: { id: carrier.id } });

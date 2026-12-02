@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { StoreError } from "../adapters/woocommerce/errors";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
+import { addressKey } from "../combine/address-key";
 import { moveOrderToZone } from "../zones/move";
 import { withSyncLock } from "./lock";
 import { type SyncOrdersOptions, syncOrders } from "./orders";
@@ -244,6 +245,16 @@ describe("syncOrders: first import (SC 1)", () => {
     });
     expect(order.zone).toMatchObject({ name: "Standard", isDefault: true });
     expect(order).toMatchObject({ zoneSource: "DEFAULT", zoneRuleId: null });
+  });
+
+  it("sets the address key from the shipping address (SPEC-combined-orders)", async () => {
+    const woo = store.addOrder();
+
+    await poll();
+
+    const order = await db.order.findUniqueOrThrow({ where: { wooOrderId: woo.id } });
+    expect(order.addressKey).not.toBeNull();
+    expect(order.addressKey).toBe(addressKey(order.shippingAddress));
   });
 
   describe("zone rules (SPEC-zones SC 3)", () => {

@@ -6,7 +6,7 @@ import { storedResult, withIdempotency } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
 import { claimExpiryMinutes, holdsClaim, isClaimLive, touchClaim } from "../workflow/claims";
 import { orderFlow } from "../workflow/flow";
-import { type LockedOrder, lockOrder } from "../workflow/lock";
+import { type LockedOrder, lockUnit } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { type QaOptions, qaResult } from "./queries";
 
@@ -27,7 +27,10 @@ export async function assertVerifyTarget(
 // Per-item verification (SPEC-qa "Verification"). Like pick and pack writes, these don't bump
 // Order.version: only the claim holder writes, and the order lock orders them against transitions.
 
-/** Locks the order and checks it is in QA under the actor's live claim. Run inside a transaction. */
+/**
+ * Locks the order (with its combined order's members, which share the status and claim) and checks
+ * it is in QA under the actor's live claim. Run inside a transaction.
+ */
 export async function lockForQa(
   tx: DbTx,
   actor: Actor,
@@ -36,7 +39,7 @@ export async function lockForQa(
 ): Promise<LockedOrder> {
   // Settings before the order lock: the lock order workflow uses everywhere.
   const expiry = await claimExpiryMinutes(tx);
-  const order = await lockOrder(tx, orderId);
+  const { order } = await lockUnit(tx, orderId);
   if (order.status !== "QA") throw new AppError("CONFLICT", "errors.qa.notQa");
   if (!isClaimLive(order, expiry, now) || !holdsClaim(actor, order.claimedById)) {
     throw new AppError("CONFLICT", "errors.workflow.claimRequired");

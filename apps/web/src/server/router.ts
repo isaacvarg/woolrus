@@ -17,6 +17,7 @@ import {
   clearPin,
   clearProviderCredentials,
   clearSecret,
+  combineOrders,
   completeBatchMembers,
   completePack,
   completePick,
@@ -49,6 +50,7 @@ import {
   deletePackage,
   deletePriorityRule,
   deleteZoneRule,
+  dismissCombine,
   dismissFailedJob,
   duplicateLabAddress,
   duplicateLabParcel,
@@ -57,6 +59,7 @@ import {
   freightCounts,
   getBatch,
   getBatchSuggestions,
+  getCombinedOrder,
   getEmailSender,
   getInvoice,
   getIssue,
@@ -199,10 +202,13 @@ import {
   setVerified,
   setWeight,
   shipOrders,
+  splitGroup,
+  splitOrder,
   startLabRun,
   stationStatus,
   stuckLabels,
   substitute,
+  suggestCombines,
   suggestLinks,
   syncCarriers,
   testLumexiaConnection,
@@ -439,6 +445,24 @@ export const router = implementer.router({
     },
     claimMany: api.orders.claimMany.handler(({ input, context }) =>
       orderMutations.claimMany(db, context.actor, input),
+    ),
+  },
+  combine: {
+    combine: api.combine.combine.handler(({ input, context }) =>
+      combineOrders(db, context.actor, input),
+    ),
+    suggestions: api.combine.suggestions.handler(({ context }) =>
+      suggestCombines(db, context.actor),
+    ),
+    dismiss: api.combine.dismiss.handler(({ input, context }) =>
+      dismissCombine(db, context.actor, input),
+    ),
+    get: api.combine.get.handler(({ input, context }) =>
+      getCombinedOrder(db, context.actor, input),
+    ),
+    split: api.combine.split.handler(({ input, context }) => splitOrder(db, context.actor, input)),
+    splitAll: api.combine.splitAll.handler(({ input, context }) =>
+      splitGroup(db, context.actor, input),
     ),
   },
   notes: {

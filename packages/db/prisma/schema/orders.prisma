@@ -118,14 +118,24 @@ model Order {
   /// The fallback order note that carries tracking when the plugin is off.
   wooTrackingNoteId Int?          @map("woo_tracking_note_id")
 
+  // Combined orders (SPEC-combined-orders): the live group the order is in, and where it ships to.
+  groupId    String? @map("group_id") @db.Uuid
+  /// `addressKey` of the ship-to, else the Woo shipping address; null without a street. Set at
+  /// import and whenever either address changes.
+  addressKey String? @map("address_key")
+
   /// Optimistic locking (NFR-REL-04): every workflow write increments this and checks the old value.
   version   Int      @default(1)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  claimedBy        User?             @relation("OrderClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
-  zone             Zone              @relation(fields: [zoneId], references: [id], onDelete: Restrict)
-  zoneRule         ZoneRule?         @relation(fields: [zoneRuleId], references: [id], onDelete: SetNull)
+  claimedBy        User?              @relation("OrderClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
+  zone             Zone               @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  zoneRule         ZoneRule?          @relation(fields: [zoneRuleId], references: [id], onDelete: SetNull)
+  group            OrderGroup?        @relation("OrderGroupMembers", fields: [groupId], references: [id], onDelete: Restrict)
+  ledGroups        OrderGroup[]       @relation("OrderGroupLead")
+  dismissalsA      CombineDismissal[] @relation("CombineDismissalA")
+  dismissalsB      CombineDismissal[] @relation("CombineDismissalB")
   items            OrderItem[]
   packages         Package[]
   stageEvents      OrderStageEvent[]
@@ -143,6 +153,8 @@ model Order {
   @@index([zoneId, status])
   @@index([number])
   @@index([customerName])
+  @@index([groupId])
+  @@index([addressKey, zoneId, status])
   @@map("orders")
 }
 
@@ -283,7 +295,8 @@ model PickBatch {
   @@map("pick_batches")
 }
 
-/// An order's place in a batch. Slots are given in queue order and never renumbered.
+/// An order's place in a batch. Slots are given in queue order and never renumbered; a combined
+/// order's members share one slot (SPEC-combined-orders "Queues and lists").
 model PickBatchOrder {
   batchId   String    @map("batch_id") @db.Uuid
   orderId   String    @map("order_id") @db.Uuid
@@ -294,7 +307,8 @@ model PickBatchOrder {
   order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@id([batchId, orderId])
-  @@unique([batchId, slot])
+  // Not unique: a combined order's members share a slot (hand-written trigger `pick_batch_orders_slot_group`).
+  @@index([batchId, slot])
   @@map("pick_batch_orders")
 }
 

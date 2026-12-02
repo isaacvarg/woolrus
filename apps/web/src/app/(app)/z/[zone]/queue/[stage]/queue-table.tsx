@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Input, Label, SearchField } from "react-aria-components";
+import { CombinedBadge } from "@/components/combined/combined-badge";
 import { NoteCount } from "@/components/notes/note-count";
 import { RepackButton } from "@/components/shipping/repack-button";
 import { ShipButton } from "@/components/shipping/ship-button";
@@ -335,6 +336,11 @@ export function QueueTable({
                     <Link href={href} className="link link-hover">
                       #{row.number}
                     </Link>
+                    {row.combined && (
+                      <span className="ms-2">
+                        <CombinedBadge combined={row.combined} number={row.number} />
+                      </span>
+                    )}
                     {row.externalChange && (
                       <span
                         role="img"
