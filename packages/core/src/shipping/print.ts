@@ -1,5 +1,5 @@
 import type { CreateLabelPrintInput, LabelPrintResult, PrintableLabel } from "@woolrus/contracts";
-import type { Db } from "@woolrus/db";
+import type { Db, DbTx } from "@woolrus/db";
 import { PDFDocument } from "pdf-lib";
 import type { ObjectStorage } from "../adapters/storage/storage";
 import { recordAudit } from "../audit";
@@ -7,6 +7,7 @@ import { packageOwner, packageOwners } from "../combine/queries";
 import { AppError, notFound } from "../errors";
 import { withIdempotency } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
+import { loadSettings } from "../settings/service";
 
 // Printing labels (SPEC-shipping "Print", FR-SHIP-11, SRS §7.1 #2). Two steps: `createLabelPrint`
 // records the print and counts it; the GET route then streams the merged PDF with no side effects,
@@ -19,8 +20,32 @@ export const PRINT_TTL_MS = 24 * 60 * 60_000;
 const unprintable = () => new AppError("CONFLICT", "errors.shipping.notPrintable");
 
 /**
- * Records a print of every `ACTIVE` label of `orderIds` (in the given order, then package number),
- * or of `labelIds` (in the given order), and bumps each label's count. Replays return the first answer.
+ * When each order entered Ready, i.e. QA finished: its latest move to Ready, or its status time
+ * if its history has none. A Completed order's status time is when it shipped, hence the history.
+ */
+async function readyTimes(tx: DbTx, orderIds: string[]): Promise<Map<string, number>> {
+  const [orders, events] = await Promise.all([
+    tx.order.findMany({
+      where: { id: { in: orderIds } },
+      select: { id: true, statusChangedAt: true },
+    }),
+    tx.orderStageEvent.groupBy({
+      by: ["orderId"],
+      where: { orderId: { in: orderIds }, toStatus: "READY" },
+      _max: { at: true },
+    }),
+  ]);
+  const moved = new Map(events.map((e) => [e.orderId, e._max.at]));
+  return new Map(orders.map((o) => [o.id, (moved.get(o.id) ?? o.statusChangedAt).getTime()]));
+}
+
+/**
+ * Records a print of every `ACTIVE` label of `orderIds` (in the order QA finished them, oldest or
+ * newest first per `Settings.readyQueueOrder`, then package number), or of `labelIds` (in the given
+ * order), and bumps each label's count. Replays return the first answer.
+ *
+ * Orders print in QA order whatever order they were selected in: QA leaves the boxes on the line in
+ * that order, so the labels come off the printer in the order they go on (#277).
  */
 export async function createLabelPrint(
   db: Db,
@@ -45,7 +70,13 @@ export async function createLabelPrint(
       if (input.orderIds) {
         // A combined order's labels are on its lead (SPEC-combined-orders): any member prints them.
         const owners = await packageOwners(tx, input.orderIds);
-        const orderIds = [...new Set(input.orderIds.map((id) => owners.get(id) ?? id))];
+        const owned = [...new Set(input.orderIds.map((id) => owners.get(id) ?? id))];
+        const [ready, settings] = await Promise.all([readyTimes(tx, owned), loadSettings(tx)]);
+        const sign = settings.readyQueueOrder === "NEWEST_FIRST" ? -1 : 1;
+        // Stable: orders that entered Ready together keep the order they were given in.
+        const orderIds = owned.toSorted(
+          (a, b) => sign * ((ready.get(a) ?? 0) - (ready.get(b) ?? 0)),
+        );
         const labels = await tx.shippingLabel.findMany({
           where: { ...where, package: { ...where.package, orderId: { in: orderIds } } },
           select,

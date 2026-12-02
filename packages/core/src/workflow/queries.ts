@@ -11,6 +11,7 @@ import {
   QueueStage,
   SlaStage,
   StageSlaMinutes,
+  type TimeOrder,
 } from "@woolrus/contracts";
 import { type DbTx, Prisma, type WorkflowStatus } from "@woolrus/db";
 import { z } from "zod";
@@ -31,8 +32,8 @@ import { liveLabelStatuses } from "./gates";
 import { displayName, nameFields } from "./people";
 
 // Read models for the floor (SPEC-workflow "Reads"). Queues are keyset-paged on the
-// (status, priority desc, ordered_at) index and searched in Postgres, so they stay fast with
-// thousands of open orders.
+// (status, priority desc, ordered_at) index, QA and Ready on (zone, status, status_changed_at), and
+// searched in Postgres, so they stay fast with thousands of open orders.
 
 export type ListQueueInput = {
   stage: QueueStage;
@@ -47,23 +48,45 @@ export type ListQueueInput = {
 
 export type QueryOptions = { now?: Date };
 
-/** Where the previous page stopped, in sort order: priority desc, orderedAt asc, id asc. */
-type Cursor = { priority: number; orderedAt: Date; id: string };
+/**
+ * How a queue is sorted. Most queues are most urgent first: priority desc, then the oldest order.
+ * QA and Ready go by the time each order entered the stage instead, oldest or newest first per
+ * settings, because their orders are lined up on the floor in that order (#277).
+ */
+type QueueSort = { kind: "urgency" } | { kind: "inStage"; newestFirst: boolean };
+
+/** Where the previous page stopped, in the queue's sort order; ids break ties. */
+type Cursor =
+  | { kind: "urgency"; priority: number; orderedAt: Date; id: string }
+  | { kind: "inStage"; enteredAt: Date; id: string };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function encodeCursor({ priority, orderedAt, id }: Cursor): string {
-  return Buffer.from(JSON.stringify([priority, orderedAt.toISOString(), id])).toString("base64url");
+function encodeCursor(cursor: Cursor): string {
+  const parts =
+    cursor.kind === "urgency"
+      ? [cursor.priority, cursor.orderedAt.toISOString(), cursor.id]
+      : ["inStage", cursor.enteredAt.toISOString(), cursor.id];
+  return Buffer.from(JSON.stringify(parts)).toString("base64url");
 }
 
-function decodeCursor(cursor: string): Cursor {
+/** A cursor this queue's sort issued, or a 400: one from a queue sorted another way doesn't fit. */
+function decodeCursor(cursor: string, sort: QueueSort): Cursor {
   try {
-    const [priority, orderedAt, id] = JSON.parse(Buffer.from(cursor, "base64url").toString());
-    const at = new Date(orderedAt);
-    // Priority is bound as a Postgres int: anything larger is an error there, not a value.
-    const int32 = Number.isInteger(priority) && Math.abs(priority) <= 2_147_483_647;
-    if (int32 && !Number.isNaN(at.getTime()) && uuid.test(id)) {
-      return { priority, orderedAt: at, id };
+    const parts = JSON.parse(Buffer.from(cursor, "base64url").toString());
+    if (Array.isArray(parts) && parts.length === 3) {
+      const [first, time, id] = parts;
+      const at = new Date(time);
+      if (!Number.isNaN(at.getTime()) && typeof id === "string" && uuid.test(id)) {
+        if (sort.kind === "inStage" && first === "inStage") {
+          return { kind: "inStage", enteredAt: at, id };
+        }
+        // Priority is bound as a Postgres int: anything larger is an error there, not a value.
+        const int32 = Number.isInteger(first) && Math.abs(first) <= 2_147_483_647;
+        if (sort.kind === "urgency" && int32) {
+          return { kind: "urgency", priority: first, orderedAt: at, id };
+        }
+      }
     }
   } catch {
     // Falls through to the refusal below.
@@ -71,9 +94,18 @@ function decodeCursor(cursor: string): Cursor {
   throw new AppError("BAD_REQUEST", "errors.validation", { cursor: "errors.field.invalid" });
 }
 
+/** The QA and Ready queues sort by time in stage, in the direction settings give (#277). */
+function queueSortFor(
+  stage: QueueStage,
+  settings: { qaQueueOrder: TimeOrder; readyQueueOrder: TimeOrder },
+): QueueSort {
+  const order = { QA: settings.qaQueueOrder, READY: settings.readyQueueOrder }[stage as string];
+  return order ? { kind: "inStage", newestFirst: order === "NEWEST_FIRST" } : { kind: "urgency" };
+}
+
 /**
  * Queue order: highest priority first, then oldest, then id. `listQueue` writes the same
- * order in SQL; keep the two in step.
+ * order in SQL for every queue but QA and Ready; keep the two in step.
  */
 export const queueOrderBy = [
   { priority: "desc" },
@@ -123,12 +155,28 @@ function searchFilter(
 }
 
 /** Past the cursor in queue order, by the unit's sort keys (`unitPriority`, `unitOrderedAt`). */
-function afterCursor(cursor: Cursor | null): Prisma.Sql {
+function afterCursor(cursor: Cursor | null, sort: QueueSort): Prisma.Sql {
   if (!cursor) return Prisma.empty;
+  if (cursor.kind === "inStage") {
+    const { enteredAt, id } = cursor;
+    return sort.kind === "inStage" && sort.newestFirst
+      ? Prisma.sql`AND (o.status_changed_at, o.id) < (${enteredAt}, ${id}::uuid)`
+      : Prisma.sql`AND (o.status_changed_at, o.id) > (${enteredAt}, ${id}::uuid)`;
+  }
   const { priority, orderedAt, id } = cursor;
   return Prisma.sql`AND (${unitPriority} < ${priority}
     OR (${unitPriority} = ${priority} AND (${unitOrderedAt} > ${orderedAt}
       OR (${unitOrderedAt} = ${orderedAt} AND o.id > ${id}::uuid))))`;
+}
+
+/** The ORDER BY matching `afterCursor`. */
+function queueOrderSql(sort: QueueSort): Prisma.Sql {
+  if (sort.kind === "inStage") {
+    return sort.newestFirst
+      ? Prisma.sql`o.status_changed_at DESC, o.id DESC`
+      : Prisma.sql`o.status_changed_at ASC, o.id ASC`;
+  }
+  return Prisma.sql`${unitPriority} DESC, ${unitOrderedAt} ASC, o.id ASC`;
 }
 
 /**
@@ -177,8 +225,8 @@ function printStateOf(r: QueueSqlRow): PrintState {
 }
 
 /**
- * One queue, most urgent first: priority desc, then the oldest order. `nextCursor` is null on the
- * last page. Claims show only while live; the item count is active units of physical lines.
+ * One queue, most urgent first: priority desc, then the oldest order. QA and Ready go by time in
+ * stage instead (`queueSortFor`). `nextCursor` is null on the last page. Claims show only while live; the item count is active units of physical lines.
  */
 export async function listQueue(
   db: DbTx,
@@ -188,10 +236,11 @@ export async function listQueue(
 ): Promise<QueuePage> {
   assertCan(actor, "order.read");
   await assertZoneAccess(db, actor, zoneId);
-  const after = cursor ? decodeCursor(cursor) : null;
   const pageSize = Math.min(Math.max(Math.trunc(limit), 1), 100);
 
   const settings = await loadSettings(db);
+  const sort = queueSortFor(stage, settings);
+  const after = cursor ? decodeCursor(cursor, sort) : null;
   const claimCutoff = new Date(now.getTime() - settings.claimExpiryMinutes * 60_000);
   const lateBefore = stage === "ON_HOLD" ? null : slaCutoff(stageSlas(settings)[stage], now);
 
@@ -286,8 +335,8 @@ export async function listQueue(
       AND (g.id IS NULL OR g.lead_order_id = o.id)
       ${searchFilter(search, { members: true })}
       ${late ? lateFilter(lateBefore) : Prisma.empty}
-      ${afterCursor(after)}
-    ORDER BY ${unitPriority} DESC, ${unitOrderedAt} ASC, o.id ASC
+      ${afterCursor(after, sort)}
+    ORDER BY ${queueOrderSql(sort)}
     LIMIT ${pageSize + 1}`;
 
   const page = rows.slice(0, pageSize);
@@ -328,7 +377,19 @@ export async function listQueue(
       printState: printStateOf(r),
       combined: groups.get(r.id) ?? null,
     })),
-    nextCursor: rows.length > pageSize && last ? encodeCursor(last) : null,
+    nextCursor:
+      rows.length > pageSize && last
+        ? encodeCursor(
+            sort.kind === "inStage"
+              ? { kind: "inStage", enteredAt: last.stageEnteredAt, id: last.id }
+              : {
+                  kind: "urgency",
+                  priority: last.priority,
+                  orderedAt: last.orderedAt,
+                  id: last.id,
+                },
+          )
+        : null,
   };
 }
 
@@ -431,7 +492,7 @@ export async function getOrder(
           box: { select: { name: true } },
           items: {
             select: { orderItemId: true, quantity: true, lots: { orderBy: lotOrder } },
-            orderBy: { packedAt: "asc" },
+            orderBy: [{ packedAt: "asc" }, { id: "asc" }],
           },
           labels: { where: { status: { in: [...liveLabelStatuses] } }, select: { id: true } },
         },

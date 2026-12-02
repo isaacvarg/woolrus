@@ -42,6 +42,8 @@ describe("settings service", () => {
       weightDisplay: "LB_OZ",
       piiRetentionDays: null,
       qaMustDifferFromPacker: false,
+      qaQueueOrder: "OLDEST_FIRST",
+      readyQueueOrder: "OLDEST_FIRST",
       labelCostConfirmRatio: 2,
       labelCostConfirmFreeCents: 1500,
       wooTrackingEnabled: false,
@@ -239,6 +241,18 @@ describe("settings service", () => {
       freightRequirePlacards: false,
       freightPrintTogether: true,
     });
+    expect(audit.after).toEqual(patch);
+  });
+
+  it("lets only an admin change the QA and Ready queue orders, audited (#277)", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const patch = { qaQueueOrder: "NEWEST_FIRST", readyQueueOrder: "NEWEST_FIRST" } as const;
+    const qa = await createActor(db, ["QA", "SHIPPER"]);
+    await expect(updateSettings(db, qa, patch)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+
+    expect(await updateSettings(db, admin, patch)).toMatchObject(patch);
+    const audit = await db.auditEvent.findFirstOrThrow({ where: { entityType: "Settings" } });
+    expect(audit.before).toEqual({ qaQueueOrder: "OLDEST_FIRST", readyQueueOrder: "OLDEST_FIRST" });
     expect(audit.after).toEqual(patch);
   });
 

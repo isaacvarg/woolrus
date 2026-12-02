@@ -26,9 +26,14 @@ async function storeLabel(labelId: string, marker: number) {
 }
 
 /** An order with one ACTIVE, stored label per package. */
-async function orderWithLabels(status: "READY" | "COMPLETED", markers: number[]) {
+async function orderWithLabels(
+  status: "READY" | "COMPLETED",
+  markers: number[],
+  statusChangedAt = new Date(),
+) {
   const built = await createOrder(db, {
     status,
+    statusChangedAt,
     packages: markers.map(() => ({ label: "ACTIVE" as const })),
   });
   const labels = await db.shippingLabel.findMany({
@@ -39,24 +44,26 @@ async function orderWithLabels(status: "READY" | "COMPLETED", markers: number[])
   return { order: built.order, labels };
 }
 
+const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000);
 const widths = async (bytes: Uint8Array) =>
   (await PDFDocument.load(bytes)).getPages().map((p) => p.getWidth());
 const key = () => `print-${crypto.randomUUID()}`;
 
 describe("createLabelPrint", () => {
-  it("merges orders in the given order then package order, counting each label, changing nothing else", async () => {
+  it("merges orders by when QA finished, then package order, counting each label, changing nothing else", async () => {
     const shipper = await createActor(db, ["SHIPPER"]);
-    const a = await orderWithLabels("READY", [101, 102]);
-    const b = await orderWithLabels("READY", [201]);
+    const a = await orderWithLabels("READY", [101, 102], minutesAgo(30));
+    const b = await orderWithLabels("READY", [201], minutesAgo(10));
     const before = await db.order.findUniqueOrThrow({ where: { id: a.order.id } });
 
+    // Selected newest first: the print still follows the line, oldest QA first.
     const { printId, labelCount } = await createLabelPrint(db, shipper, {
       orderIds: [b.order.id, a.order.id],
       idempotencyKey: key(),
     });
     expect(labelCount).toBe(3);
     expect(await widths(await labelPrintPdf(db, shipper, storage, printId))).toEqual([
-      201, 101, 102,
+      101, 102, 201,
     ]);
 
     const counts = await db.shippingLabel.findMany({
@@ -66,6 +73,30 @@ describe("createLabelPrint", () => {
     const after = await db.order.findUniqueOrThrow({ where: { id: a.order.id } });
     expect([after.status, after.version]).toEqual([before.status, before.version]);
     expect(await db.auditEvent.count({ where: { action: "label.print" } })).toBe(2);
+  });
+
+  it("prints newest QA first when the Ready order is set so, and a Completed order by its Ready time (#277)", async () => {
+    const shipper = await createActor(db, ["SHIPPER"]);
+    const a = await orderWithLabels("READY", [101], minutesAgo(30));
+    const b = await orderWithLabels("READY", [201], minutesAgo(10));
+    // Shipped since: its Ready time is in its history, not its status time.
+    const c = await orderWithLabels("COMPLETED", [301], minutesAgo(1));
+    await db.orderStageEvent.create({
+      data: { orderId: c.order.id, fromStatus: "QA", toStatus: "READY", at: minutesAgo(20) },
+    });
+    await db.settings.upsert({
+      where: { id: 1 },
+      create: { id: 1, readyQueueOrder: "NEWEST_FIRST" },
+      update: { readyQueueOrder: "NEWEST_FIRST" },
+    });
+
+    const { printId } = await createLabelPrint(db, shipper, {
+      orderIds: [a.order.id, c.order.id, b.order.id],
+      idempotencyKey: key(),
+    });
+    expect(await widths(await labelPrintPdf(db, shipper, storage, printId))).toEqual([
+      201, 301, 101,
+    ]);
   });
 
   it("reprints one label, and a Completed order's labels", async () => {

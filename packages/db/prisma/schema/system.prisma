@@ -7,6 +7,14 @@ enum WeightDisplay {
   @@map("weight_display")
 }
 
+/// Which end of a time-sorted queue comes first (the QA and Ready queues, and label prints).
+enum TimeOrder {
+  OLDEST_FIRST
+  NEWEST_FIRST
+
+  @@map("time_order")
+}
+
 /// How a packing check runs (SPEC-packing A1): not at all, as a warning, or blocking the packed gate.
 enum PackCheckMode {
   OFF
@@ -90,6 +98,12 @@ model Settings {
   packCheckWeightOffPercent Int           @default(25) @map("pack_check_weight_off_percent")
   /// Read live by the verified gate, so a change applies to orders already in QA.
   qaBoxConfirm              QaBoxConfirm  @default(WHEN_TRIPPED) @map("qa_box_confirm")
+
+  /// The QA queue's order by the time each order entered QA (its packing time); priority is ignored.
+  qaQueueOrder    TimeOrder @default(OLDEST_FIRST) @map("qa_queue_order")
+  /// The Ready queue's and multi-order label prints' order by the time each order entered Ready
+  /// (QA finished), so labels come out in the order the boxes sit on the line.
+  readyQueueOrder TimeOrder @default(OLDEST_FIRST) @map("ready_queue_order")
 
   /// Freight (SPEC-freight "Freight settings"): ASK has an Admin approve the customer note at pickup.
   freightNoteMode        FreightNoteMode @default(ASK) @map("freight_note_mode")
