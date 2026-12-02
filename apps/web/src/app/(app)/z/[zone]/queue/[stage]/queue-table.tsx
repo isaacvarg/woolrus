@@ -109,16 +109,21 @@ export function QueueTable({
   const [view, setView] = usePendingView();
   const showCards = showBeginPicking && search === "";
   const groups = usePickGroups(zoneId, showCards && view === "groups");
-  // A group card's body filters the table to its orders, client-side; switching views, searching
-  // or the group disappearing on a refetch clears it.
+  // A group card's body filters the table to its orders, client-side. Switching views, searching,
+  // **Select these**, or the group emptying (or going) on a refetch clears it: an empty card can't
+  // be tapped, so a filter left on it would strand the picker on "No orders".
   const [groupFilter, setGroupFilter] = useState<string | null>(null);
   useEffect(() => {
     if (search !== "") setGroupFilter(null);
   }, [search]);
   const filterCard =
     showCards && view === "groups"
-      ? groups.data?.groups.find((card) => groupKey(card) === groupFilter)
+      ? groups.data?.groups.find((card) => groupKey(card) === groupFilter && card.orders.length > 0)
       : undefined;
+  const staleFilter = groupFilter !== null && !filterCard && (view !== "groups" || !!groups.data);
+  useEffect(() => {
+    if (staleFilter) setGroupFilter(null);
+  }, [staleFilter]);
   const filterIds = filterCard ? new Set(filterCard.orders.map((o) => o.id)) : null;
   const rows = filterIds ? loadedRows.filter((row) => filterIds.has(row.id)) : loadedRows;
   const showStartPacking = stage === "PACKING" && canPack;
@@ -242,13 +247,18 @@ export function QueueTable({
       {showCards && view === "groups" && (
         <PickGroups
           data={groups.data}
+          error={groups.error}
           filterKey={filterCard ? groupFilter : null}
           onFilter={setGroupFilter}
           onBeginPicking={({ id, version }) =>
             beginPicking.mutate({ id, expectedVersion: version })
           }
           beginningId={beginPicking.isPending ? (beginPicking.variables?.id ?? null) : null}
-          onSelect={(orders) => setSelected(new Map(orders.map((order) => [order.id, order])))}
+          onSelect={(orders) => {
+            // Ticks the filter would hide couldn't be reviewed before Pick together.
+            setGroupFilter(null);
+            setSelected(new Map(orders.map((order) => [order.id, order])));
+          }}
           canManageGroups={canManageGroups}
         />
       )}
@@ -354,7 +364,10 @@ export function QueueTable({
             )}
             {queue.isSuccess && rows.length === 0 && (
               <tr>
-                <td colSpan={columns}>{t("queue.noOrders")}</td>
+                <td colSpan={columns}>
+                  {/* A group's orders past the loaded pages are still on their way. */}
+                  {filterIds && unloaded && hasNextPage ? t("common.loading") : t("queue.noOrders")}
+                </td>
               </tr>
             )}
             {rows.map((row) => {
@@ -562,7 +575,8 @@ export function QueueTable({
         </table>
       </div>
 
-      {queue.hasNextPage && (
+      {/* Filtered to a group, more pages load on their own and add nothing to see. */}
+      {queue.hasNextPage && !filterIds && (
         <Button
           className="btn-outline"
           isPending={queue.isFetchingNextPage}
