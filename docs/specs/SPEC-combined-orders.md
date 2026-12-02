@@ -65,7 +65,8 @@ floor sees one unit of work.
 
 ### Model (`packages/core/src/combine/`)
 
-**`OrderGroup`**: `id`, `leadOrderId`, `createdById`, `createdAt`, `dissolvedAt`, `version`.
+**`OrderGroup`**: `id`, `leadOrderId`, `createdById`, `createdAt`, `dissolvedAt`, `version`, `formerMemberIds`
+(every order split out, or left as it dissolved, so a dissolved group's page still lists them).
 **`Order.groupId`** (nullable): the live group the order belongs to. An order is in at most one live group.
 
 - **Lead order:** the member with the earliest `orderedAt` when the group is formed. The lead owns every
@@ -82,14 +83,18 @@ floor sees one unit of work.
 
 `addressKey(address)` is a pure function. It joins name, company, address 1, address 2, city, state, postcode and
 country after trimming, lower-casing, removing punctuation and collapsing whitespace. US postcodes are cut to 5
-digits and `Apt`/`Apartment`/`#` and `Suite`/`Ste` are made the same. It reads `shipTo` when set, otherwise the Woo
-shipping address. It is stored on `Order.addressKey`, set at import and recomputed when the ship-to or Woo address
-changes.
+digits and `Apt`/`Apartment`/`#` and `Suite`/`Ste` are made the same. It reads the ship-to as resolved from Woo
+(`shipToOriginal`) when set, otherwise the Woo shipping address; corrections by the carrier's address check
+don't change the key. It is stored on `Order.addressKey`, set at import and recomputed when the ship-to or Woo
+address changes.
 
 **Suggestions** (`suggestCombines(db, actor)`, `order.combine`) are sets of 2+ open orders with the same
 `addressKey`, in the same non-freight zone, that are not on hold and have no live label. Each set has either:
 - at least one **Pending** ungrouped order and another ungrouped order, giving a **Combine** suggestion; or
 - an existing group plus a **Pending** ungrouped order, giving an **Add to #lead** suggestion.
+
+A suggestion never holds more than 10 orders: it offers the oldest that fit (keeping a Pending one), and a
+full group gets no Add suggestion.
 
 Each suggestion shows the orders, their statuses, item counts, `orderedAt`, and these **warnings**: different
 shipping methods, different customer emails, or a member that is past Pending (combining will send it back, see

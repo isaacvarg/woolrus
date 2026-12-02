@@ -9,8 +9,8 @@ import { type LockedOrder, type LockedUnit, lockUnit } from "../workflow/lock";
 import { stageTarget, type ZoneFlow } from "../workflow/machine";
 import { notifyOrderChanged } from "../workflow/notify";
 import { movePackagesToLead } from "./combine";
-import { getCombinedOrder } from "./queries";
 import { pastPacking, resetBoxChecks, resetLineQa, stageOrder } from "./stages";
+import { getCombinedOrder } from "./view";
 
 // Splitting orders out of a combined order (SPEC-combined-orders "Splitting"), any time before a
 // live label: the leaving orders' units come out of the shared boxes, each carries on alone from
@@ -41,7 +41,7 @@ export async function splitOrder(
     if (unit.group?.id !== groupId || unit.group.version !== expectedVersion) throw stale();
     await splitMembers(tx, actor, unit, [orderId], reasonText, now);
   });
-  return getCombinedOrder(db, actor, { groupId });
+  return getCombinedOrder(db, actor, { groupId }, { history: false });
 }
 
 /** Splits every order out: the combined order dissolves. */
@@ -71,7 +71,7 @@ export async function splitGroup(
       now,
     );
   });
-  return getCombinedOrder(db, actor, { groupId });
+  return getCombinedOrder(db, actor, { groupId }, { history: false });
 }
 
 /**
@@ -238,6 +238,10 @@ async function splitMembers(
     data: {
       leadOrderId: leadId,
       version: { increment: 1 },
+      // Its page lists them once no order points at it.
+      formerMemberIds: {
+        push: members.filter((m) => dissolves || leavingIds.includes(m.id)).map((m) => m.id),
+      },
       // Kept, so the history can link to it; no order points at it any more.
       ...(dissolves ? { dissolvedAt: now } : {}),
     },

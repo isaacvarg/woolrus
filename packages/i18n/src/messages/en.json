@@ -1132,6 +1132,10 @@
     "splitDone": "Split #{number} from the combined order.",
     "splitAllDone": "Split the combined order.",
     "actions": "Combined order actions",
+    "holdTitle": "Put the combined order on hold",
+    "moved": "{numbers}: {status}",
+    "noIssues": "None",
+    "entryOrder": "#{number}",
     "suggestions": {
       "link": "Combine suggestions",
       "count": "{count, plural, one {# suggestion} other {# suggestions}}",

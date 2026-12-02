@@ -11,8 +11,8 @@ import { orderFlow } from "../workflow/flow";
 import { liveLabelStatuses } from "../workflow/gates";
 import { lockOrders } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
-import { getCombinedOrder } from "./queries";
 import { earliestStage, resetBoxChecks, resetLineQa, stageOrder } from "./stages";
+import { getCombinedOrder } from "./view";
 
 // Combining orders (SPEC-combined-orders "Combining"). An Admin's choice, never automatic: the
 // orders must go to the same address (address key), in one non-freight zone, with no live label.
@@ -190,7 +190,7 @@ export async function combineOrders(
     }
     return saved.id;
   });
-  return getCombinedOrder(db, actor, { groupId });
+  return getCombinedOrder(db, actor, { groupId }, { history: false });
 }
 
 /** The group row, held with `FOR UPDATE` until the transaction ends; missing is not found. */
