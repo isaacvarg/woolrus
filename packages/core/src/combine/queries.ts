@@ -2,6 +2,7 @@ import type { CombinedOrderView, CombinedPackage, OrderCombined } from "@woolrus
 import { type DbTx, Prisma } from "@woolrus/db";
 import { notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
+import { liveLabelStatuses } from "../workflow/gates";
 import { displayName, nameFields } from "../workflow/people";
 
 // Reads for combined orders (SPEC-combined-orders "UI"): the marker every order screen shows, and
@@ -84,8 +85,6 @@ export async function packageOwner(db: DbTx, orderId: string): Promise<string> {
   return (await packageOwners(db, [orderId])).get(orderId) ?? orderId;
 }
 
-const liveLabels = new Set(["PURCHASING", "ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]);
-
 /** The lead's packages with each line's order and the live (or latest) label. */
 async function sharedPackages(db: DbTx, leadId: string): Promise<CombinedPackage[]> {
   const packages = await db.package.findMany({
@@ -103,7 +102,7 @@ async function sharedPackages(db: DbTx, leadId: string): Promise<CombinedPackage
     },
   });
   return packages.map((pkg) => {
-    const label = pkg.labels.find((l) => liveLabels.has(l.status)) ?? pkg.labels[0];
+    const label = pkg.labels.find((l) => liveLabelStatuses.includes(l.status)) ?? pkg.labels[0];
     return {
       id: pkg.id,
       number: pkg.number,
