@@ -123,8 +123,7 @@ export function toUnitPickLine(parts: readonly UnitRow[], notes: Map<string, num
 
 /** Line note counts across every order of the unit. */
 export async function unitNoteCounts(tx: DbTx, unit: PickUnit): Promise<Map<string, number>> {
-  const counts = await Promise.all(unit.orderIds.map((id) => lineAndPackageNoteCounts(tx, id)));
-  return new Map(counts.flatMap((c) => [...c.items]));
+  return (await lineAndPackageNoteCounts(tx, unit.orderIds)).items;
 }
 
 /** A combined order's pick lines, in pick order, with its done/total counts. */
