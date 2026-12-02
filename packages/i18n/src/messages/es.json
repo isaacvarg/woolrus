@@ -166,6 +166,12 @@
       "LB_OZ": "Libras y onzas ({example})",
       "LB_DECIMAL": "Libras decimales ({example})"
     },
+    "boxDimensionsShown": {
+      "label": "Medidas de caja en QA",
+      "INSIDE": "Interiores (lo que cabe)",
+      "OUTSIDE": "Exteriores (lo que mide la paquetería)",
+      "hint": "QA las muestra junto al nombre de la caja. Una caja sin medidas exteriores muestra las interiores."
+    },
     "piiRetention": {
       "label": "Conservar datos de clientes (días)",
       "hint": "Los pedidos completados y cancelados pierden el nombre, correo, dirección y notas del cliente después de estos días; el pedido, sus artículos y etiquetas se conservan para reportes. Déjalo vacío para no eliminarlos nunca. Entre 30 y 3650 días."

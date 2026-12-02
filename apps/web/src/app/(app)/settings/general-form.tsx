@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type AdminSettings,
+  type BoxDimensionsShown,
   PICK_BATCH_MAX_ORDERS_CEILING,
   type TimeOrder,
   type UpdateSettingsInput,
@@ -54,6 +55,7 @@ type FormState = {
   cartWeightOff: boolean;
   sla: Record<Stage, number>;
   weightDisplay: WeightDisplay;
+  boxDimensionsShown: BoxDimensionsShown;
   piiRetentionDays: number;
   qaMustDifferFromPacker: boolean;
   qaQueueOrder: TimeOrder;
@@ -81,6 +83,7 @@ function toForm(settings: AdminSettings): FormState {
       stages.map((s) => [s, settings.stageSlaMinutes[s] ?? Number.NaN]),
     ) as Record<Stage, number>,
     weightDisplay: settings.weightDisplay,
+    boxDimensionsShown: settings.boxDimensionsShown,
     piiRetentionDays: settings.piiRetentionDays ?? Number.NaN,
     qaMustDifferFromPacker: settings.qaMustDifferFromPacker,
     qaQueueOrder: settings.qaQueueOrder,
@@ -111,6 +114,7 @@ function toInput(form: FormState): UpdateSettingsInput {
       stages.filter((s) => !Number.isNaN(form.sla[s])).map((s) => [s, form.sla[s]]),
     ),
     weightDisplay: form.weightDisplay,
+    boxDimensionsShown: form.boxDimensionsShown,
     piiRetentionDays: Number.isNaN(form.piiRetentionDays) ? null : form.piiRetentionDays,
     qaMustDifferFromPacker: form.qaMustDifferFromPacker,
     qaQueueOrder: form.qaQueueOrder,
@@ -344,6 +348,27 @@ function GeneralForm({ settings }: { settings: AdminSettings }) {
             </Radio>
           ))}
         </RadioGroup>
+
+        <div>
+          <RadioGroup
+            label={t("settings.boxDimensionsShown.label")}
+            name="boxDimensionsShown"
+            aria-describedby={`${hintId}-boxDimensionsShown`}
+            value={form.boxDimensionsShown}
+            onChange={(value) =>
+              edit("boxDimensionsShown", { boxDimensionsShown: value as BoxDimensionsShown })
+            }
+          >
+            {(["INSIDE", "OUTSIDE"] as const).map((shown) => (
+              <Radio key={shown} value={shown}>
+                {t(`settings.boxDimensionsShown.${shown}`)}
+              </Radio>
+            ))}
+          </RadioGroup>
+          <p id={`${hintId}-boxDimensionsShown`} className="text-sm text-base-content/70">
+            {t("settings.boxDimensionsShown.hint")}
+          </p>
+        </div>
 
         <div className="grid gap-x-4 sm:grid-cols-2">
           <NumberField

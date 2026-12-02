@@ -85,6 +85,7 @@ function toAdminSettings(row: Settings): AdminSettings {
     pickGroupsAllowMultiple: row.pickGroupsAllowMultiple,
     stageSlaMinutes: sla.success ? sla.data : {},
     weightDisplay: row.weightDisplay,
+    boxDimensionsShown: row.boxDimensionsShown,
     piiRetentionDays: row.piiRetentionDays,
     qaMustDifferFromPacker: row.qaMustDifferFromPacker,
     qaQueueOrder: row.qaQueueOrder,

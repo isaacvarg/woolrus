@@ -115,6 +115,10 @@ export type StageSlaMinutes = z.infer<typeof StageSlaMinutes>;
 export const WeightDisplay = z.enum(["LB_OZ", "LB_DECIMAL"]);
 export type WeightDisplay = z.infer<typeof WeightDisplay>;
 
+/** Which of a box's dimensions QA shows beside its name: what fits, or what the carrier measures. */
+export const BoxDimensionsShown = z.enum(["INSIDE", "OUTSIDE"]);
+export type BoxDimensionsShown = z.infer<typeof BoxDimensionsShown>;
+
 /** Which end of a time-sorted queue comes first: the QA queue, the Ready queue and its prints. */
 export const TimeOrder = z.enum(["OLDEST_FIRST", "NEWEST_FIRST"]);
 export type TimeOrder = z.infer<typeof TimeOrder>;
@@ -184,6 +188,7 @@ export const AdminSettings = z.object({
   pickGroupsAllowMultiple: z.boolean(),
   stageSlaMinutes: StageSlaMinutes,
   weightDisplay: WeightDisplay,
+  boxDimensionsShown: BoxDimensionsShown,
   piiRetentionDays: z.number().nullable(),
   qaMustDifferFromPacker: z.boolean(),
   /** The QA queue's order by time entered QA (packing finished); priority is ignored. */
@@ -216,6 +221,7 @@ export type AdminSettings = z.infer<typeof AdminSettings>;
 /** The operational values every signed-in user's UI needs. */
 export const PublicSettings = AdminSettings.pick({
   weightDisplay: true,
+  boxDimensionsShown: true,
   stationIdleLockMinutes: true,
   claimExpiryMinutes: true,
   pickBatchMaxOrders: true,
@@ -249,6 +255,7 @@ export const UpdateSettingsInput = z.object({
   pickGroupsAllowMultiple: z.boolean().optional(),
   stageSlaMinutes: StageSlaMinutes.optional(),
   weightDisplay: WeightDisplay.optional(),
+  boxDimensionsShown: BoxDimensionsShown.optional(),
   piiRetentionDays: PiiRetentionDays.optional(),
   qaMustDifferFromPacker: z.boolean().optional(),
   qaQueueOrder: TimeOrder.optional(),

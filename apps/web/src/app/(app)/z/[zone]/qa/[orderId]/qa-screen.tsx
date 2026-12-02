@@ -3,7 +3,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QaPackage, QaResult, QaRow, QaView } from "@woolrus/contracts";
 import { formatWeight } from "@woolrus/core/format";
-import { ArrowUpRight, Check, Flag, Package, Weight } from "lucide-react";
+import {
+  ArrowUpRight,
+  Box,
+  Check,
+  Flag,
+  MessageSquareWarning,
+  Package,
+  Weight,
+} from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -523,7 +531,7 @@ function LinesCard({
         </span>
       </div>
       <p className="text-sm opacity-70">{t("qa.linesHint")}</p>
-      <ul className="grid gap-2">
+      <ul className="grid gap-3">
         {rows.map((row) => (
           <RowButton
             key={row.id}
@@ -606,18 +614,12 @@ function PackageCard({
           {t("qa.verifiedCount", { verified, total: pkg.rows.length })}
         </span>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm opacity-70">
-          {pkg.kind === "PALLET"
-            ? t("qa.palletKind")
-            : pkg.boxName
-              ? t("qa.box", { name: pkg.boxName })
-              : t("qa.customBox")}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-lg">
+        <PackageBox pkg={pkg} />
         <PackageWeight weightOz={pkg.weightOz} />
       </div>
       <PackageChecks pkg={pkg} orderId={orderId} disabled={disabled} />
-      <ul className="grid gap-2">
+      <ul className="grid gap-3">
         {pkg.rows.map((row) => (
           <RowButton
             key={row.id}
@@ -709,6 +711,42 @@ function PackageTiles({
   );
 }
 
+/**
+ * The package's box and its dimensions, set like the weight beside it. Inside or outside
+ * dimensions by `Settings.boxDimensionsShown`; a custom size or pallet has only its own.
+ */
+function PackageBox({ pkg }: { pkg: QaPackage }) {
+  const t = useTranslations();
+  const settings = useQuery(orpc.settings.public.queryOptions());
+  const size =
+    settings.data?.boxDimensionsShown === "OUTSIDE" ? pkg.outerDimensions : pkg.dimensions;
+  const name =
+    pkg.kind === "PALLET"
+      ? t("qa.palletKind")
+      : pkg.boxName
+        ? t("qa.box", { name: pkg.boxName })
+        : t("qa.customBox");
+  return (
+    <span
+      className="flex flex-wrap items-center gap-x-1.5 font-semibold"
+      data-testid="qa-package-box"
+    >
+      <Box className="size-4" aria-hidden="true" />
+      {name}
+      {size && (
+        <span className="font-normal tabular-nums" data-testid="qa-package-dimensions">
+          {" · "}
+          {t("pack.dimensions", {
+            length: size.lengthIn,
+            width: size.widthIn,
+            height: size.heightIn,
+          })}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** The package's weight from packing, in the store's display unit. */
 function PackageWeight({ weightOz }: { weightOz: number | null }) {
   const t = useTranslations();
@@ -733,6 +771,10 @@ function noteLabel(name: string) {
   return /[?:]$/.test(name.trim()) ? name : `${name}:`;
 }
 
+/**
+ * A row as a card like Picking's and Packing's (issue #280): a tap on it verifies the row in full
+ * or clears it, its lots sit inside the card, and Report issue is an icon in its corner.
+ */
 function RowButton({
   row,
   orderId,
@@ -749,7 +791,11 @@ function RowButton({
   const t = useTranslations();
   const done = row.verifiedQuantity === row.quantity;
   return (
-    <li>
+    <li
+      className={`relative rounded-box border-2 shadow-sm ${
+        done ? "border-success bg-success/10" : "border-base-300 bg-base-100"
+      } ${row.criticalIssueId ? "ring-2 ring-error" : ""}`}
+    >
       <Button
         isDisabled={disabled}
         onPress={onTap}
@@ -761,63 +807,62 @@ function RowButton({
         }
         data-testid="qa-row"
         data-verified={done}
-        className={`flex h-auto min-h-16 w-full flex-nowrap items-center justify-start gap-3 whitespace-normal rounded-box border-2 p-3 text-start font-normal ${
-          done ? "border-success bg-success/10" : "border-base-300 bg-base-100"
-        } ${row.criticalIssueId ? "ring-2 ring-error" : ""}`}
+        className={`btn-ghost h-auto min-h-32 w-full flex-nowrap items-start justify-start gap-4 whitespace-normal rounded-box border-0 bg-transparent p-4 text-start font-normal ${
+          onReport ? "pe-14" : ""
+        }`}
       >
         {row.imageUrl ? (
           // biome-ignore lint/performance/noImgElement: store-hosted thumbnail, sized by the card
-          <img src={row.imageUrl} alt="" className="size-12 shrink-0 rounded object-cover" />
-        ) : null}
-        <span className="min-w-0 grow wrap-anywhere">
-          <span className="block font-semibold">{row.name}</span>
-          {row.sku && (
-            <span className="block text-sm opacity-70">{t("qa.sku", { sku: row.sku })}</span>
-          )}
+          <img src={row.imageUrl} alt="" className="size-24 shrink-0 rounded-box object-cover" />
+        ) : (
+          <span className="size-24 shrink-0 rounded-box bg-base-200" aria-hidden="true" />
+        )}
+        <span className="min-w-0 grow space-y-1 wrap-anywhere">
+          <span className="block text-xl font-bold">{row.name}</span>
+          {row.sku && <span className="block text-sm">{t("qa.sku", { sku: row.sku })}</span>}
           {row.orderNumber && (
-            <span className="mt-1 block">
+            <span className="block">
               <OrderChip number={row.orderNumber} />
             </span>
           )}
           {row.attributes.length > 0 && (
-            <span className="mt-1 block space-y-0.5 text-sm" data-testid="qa-row-notes">
+            <span className="block space-y-0.5 text-sm" data-testid="qa-row-notes">
               {row.attributes.map((a) => (
                 <span key={`${a.name}:${a.option}`} className="block">
-                  <span className="opacity-70">{noteLabel(a.name)}</span> {a.option}
+                  <span className="text-base-content/70">{noteLabel(a.name)}</span>{" "}
+                  <span className="font-medium">{a.option}</span>
                 </span>
               ))}
             </span>
           )}
           {row.criticalIssueId && (
-            <span className="badge badge-error mt-1 gap-1" data-testid="qa-critical">
+            <span className="badge badge-error gap-1" data-testid="qa-critical">
               <span aria-hidden="true">⚠</span>
               {t("qa.criticalIssue")}
             </span>
           )}
         </span>
         <span className="shrink-0 text-end">
-          <span className="block text-lg font-bold" data-testid="qa-row-progress">
+          <span className="block text-4xl font-bold tabular-nums" data-testid="qa-row-progress">
             {t("qa.unitsProgress", { verified: row.verifiedQuantity, quantity: row.quantity })}
           </span>
-          <span className="block text-sm">
-            <span aria-hidden="true">{done ? "✓ " : ""}</span>
+          <span className="mt-1 block font-semibold">
+            <span aria-hidden="true">{done ? "✓ " : "○ "}</span>
             {done ? t("qa.rowVerified") : t("qa.rowNotVerified")}
           </span>
         </span>
       </Button>
-      <RowLots row={row} orderId={orderId} disabled={disabled} />
       {onReport && (
-        <div className="flex justify-end pt-1">
-          <Button
-            className="btn-outline btn-warning btn-sm"
-            onPress={onReport}
-            aria-label={t("issues.reportRow", { name: row.name })}
-            data-testid="qa-report"
-          >
-            {t("issues.button")}
-          </Button>
-        </div>
+        <Button
+          className="btn-ghost btn-square btn-sm absolute end-2 top-2 text-warning"
+          onPress={onReport}
+          aria-label={t("issues.reportRow", { name: row.name })}
+          data-testid="qa-report"
+        >
+          <MessageSquareWarning className="size-5" aria-hidden="true" />
+        </Button>
       )}
+      <RowLots row={row} orderId={orderId} disabled={disabled} />
     </li>
   );
 }
