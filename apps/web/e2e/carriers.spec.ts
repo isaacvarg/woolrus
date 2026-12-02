@@ -28,9 +28,17 @@ async function saveApiKey(page: Page, value: string) {
 
 test("an admin sets credentials, tests, enables and disables a provider", async ({ page }) => {
   const apiKey = `e2e-${crypto.randomUUID()}-${LEAK_TAIL}`;
+  // Only responses received in full: one cut off by the reload never settles its text().
   const bodies: Promise<string>[] = [];
-  page.on("response", (response) => {
-    if (/\/(rpc|api\/v1)\//.test(response.url())) bodies.push(response.text().catch(() => ""));
+  page.on("requestfinished", (request) => {
+    if (/\/(rpc|api\/v1)\//.test(request.url())) {
+      bodies.push(
+        request.response().then(
+          (response) => response?.text() ?? "",
+          () => "",
+        ),
+      );
+    }
   });
   await signInAs(page, ["ADMIN"]);
   await withSettingsLock(async () => {

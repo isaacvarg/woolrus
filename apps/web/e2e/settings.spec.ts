@@ -120,10 +120,22 @@ test("an admin sees the Settings link", async ({ page }) => {
  * Records every API response body the page receives (RPC and REST), to search them for a secret.
  * Secrets in these tests end in a tail that can't occur by chance in ids or timestamps.
  */
+/**
+ * The bodies of the API responses the page received in full. Not every `response`: one still
+ * arriving when the test reloads is cut off, and Playwright never settles its `text()` (nor fires
+ * `requestfinished` or `requestfailed` for it), so waiting on it hangs the test.
+ */
 function recordApiResponses(page: Page) {
   const bodies: Promise<string>[] = [];
-  page.on("response", (response) => {
-    if (/\/(rpc|api\/v1)\//.test(response.url())) bodies.push(response.text().catch(() => ""));
+  page.on("requestfinished", (request) => {
+    if (/\/(rpc|api\/v1)\//.test(request.url())) {
+      bodies.push(
+        request.response().then(
+          (response) => response?.text() ?? "",
+          () => "",
+        ),
+      );
+    }
   });
   return async () => {
     const all = (await Promise.all(bodies)).join("\n");
