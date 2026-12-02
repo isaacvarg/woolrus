@@ -226,7 +226,9 @@ test("an admin sets a station to never idle-lock, then back to the default (A4)"
     await row.getByRole("button", { name: `Actions for ${station.name}` }).click();
     await page.getByRole("menuitem", { name: "Idle lock…" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("radio", { name: choice }).check();
+    // React Aria hides the native input; people click the label.
+    await dialog.getByText(new RegExp(`^${choice}`)).click();
+    await expect(dialog.getByRole("radio", { name: choice })).toBeChecked();
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toBeHidden();
     return row;
@@ -342,8 +344,12 @@ test("with a 1-minute idle limit, input near the deadline touches before the min
       page.on("response", (r) => {
         if (r.url().includes("station/touch") && r.ok()) touches.push(r.url());
       });
-      await page.getByRole("heading").first().click();
-      await expect.poll(() => touches.length).toBe(1);
+      // A click before the dashboard hydrates finds no input listener yet: retry until one touch
+      // lands. Later clicks are throttled (the deadline is ~60 s away), so it stays at one.
+      await expect(async () => {
+        await page.getByRole("heading").first().click();
+        expect(touches).toHaveLength(1);
+      }).toPass();
       // 40 s later the deadline is 20 s away: a once-a-minute throttle would skip this input and
       // let the turn lapse while the worker is busy.
       await page.clock.fastForward("00:40");
