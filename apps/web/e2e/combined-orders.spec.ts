@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { inZone } from "./support/zones";
 
 // Combined orders, first slice (SPEC-combined-orders, #262): an Admin combines two Pending orders
 // to the same address from the order page. Both are marked Combined with a "Ships with" banner,
@@ -309,4 +310,88 @@ test("an Admin splits one order out, then splits the rest, and the page turns re
   await expect(page.getByRole("button", { name: "Split all" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Split #/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add orders…" })).toHaveCount(0);
+});
+
+test("a Picker chooses which order a line action is for, until only one order's line is open", async ({
+  page,
+}) => {
+  const customerName = `E2E combine ${crypto.randomUUID()}`;
+  const street = `${Math.floor(Math.random() * 1_000_000)} Shelf Rd`;
+  const lead = await createOrder({
+    customerName,
+    street,
+    quantity: 2,
+    ownProduct: true,
+    orderedAt: new Date(Date.now() - 60 * 60_000),
+  });
+  const member = await createOrder({ customerName, street, quantity: 1 });
+  // Both ordered the same product, so the pick screen shows one line with a part per order.
+  const { productId, name } = await db.orderItem.findFirstOrThrow({ where: { orderId: lead.id } });
+  await db.orderItem.updateMany({ where: { orderId: member.id }, data: { productId, name } });
+  const admin = await db.user.findFirstOrThrow({ select: { id: true } });
+  const group = await db.orderGroup.create({
+    data: { leadOrderId: lead.id, createdById: admin.id },
+  });
+  await db.order.updateMany({
+    where: { id: { in: [lead.id, member.id] } },
+    data: { groupId: group.id, version: { increment: 1 } },
+  });
+
+  await signInAs(page, ["PICKER"]);
+  await page.goto("/queue/pending");
+  await page.getByRole("searchbox", { name: "Search orders" }).fill(customerName);
+  await page
+    .getByRole("row")
+    .filter({ hasText: `#${lead.number}` })
+    .getByRole("button", { name: "Begin Picking" })
+    .click(slowRender);
+  await expect(page).toHaveURL(inZone(`/pick/${lead.id}`), slowRender);
+  const card = page.getByTestId("pick-card");
+  await expect(card).toHaveCount(1, slowRender);
+  const banners = page.getByTestId("oos-banner");
+  const more = card.getByRole("button", { name: `More for ${name}` });
+  const choose = page.getByRole("dialog", { name: `Which order? ${name}` });
+  const memberLine = `${name} (#${member.number})`;
+  const leadLine = `${name} (#${lead.number})`;
+
+  // Both orders' lines are open: the sheet asks which one is short.
+  await more.click();
+  await page.getByRole("menuitem", { name: "Out of Stock" }).click();
+  await expect(choose.getByTestId("choose-order").getByRole("button")).toHaveText([
+    `#${lead.number}: 0 of 2 picked`,
+    `#${member.number}: 0 of 1 picked`,
+  ]);
+  await choose.getByRole("button", { name: `#${member.number}: 0 of 1 picked` }).click();
+  const memberShort = page.getByRole("dialog", { name: `${memberLine} is out of stock` });
+  await memberShort.getByRole("textbox", { name: "How many did you find?" }).fill("0");
+  await memberShort.getByRole("textbox", { name: "Note" }).fill("None on the shelf");
+  await memberShort.getByRole("button", { name: "Mark Out of Stock" }).click();
+  await expect(memberShort).toBeHidden();
+  // The banner names the member's line: a void acts on one order's line.
+  await expect(banners).toHaveCount(1);
+  await expect(banners).toContainText(`${memberLine} is out of stock.`);
+  await expect(banners.getByRole("button", { name: `Void ${memberLine}` })).toBeVisible();
+
+  // An out-of-stock line is still open, so substituting it asks again.
+  await more.click();
+  await page.getByRole("menuitem", { name: "Substituted" }).click();
+  await choose.getByRole("button", { name: `#${member.number}: 0 of 1 picked` }).click();
+  const swap = page.getByRole("dialog", { name: `Substitute ${memberLine}` });
+  await swap.getByRole("textbox", { name: "What went in instead" }).fill("A similar jar");
+  await swap.getByRole("button", { name: "Mark Substituted" }).click();
+  await expect(swap).toBeHidden();
+  await expect(banners).toHaveCount(0);
+
+  // Only the lead's line is left: Out of Stock goes straight to it, with no sheet.
+  await more.click();
+  await page.getByRole("menuitem", { name: "Out of Stock" }).click();
+  const leadShort = page.getByRole("dialog", { name: `${leadLine} is out of stock` });
+  await expect(leadShort).toBeVisible();
+  await expect(choose).toHaveCount(0);
+  await leadShort.getByRole("textbox", { name: "How many did you find?" }).fill("1");
+  await leadShort.getByRole("textbox", { name: "Note" }).fill("Only one left");
+  await leadShort.getByRole("button", { name: "Mark Out of Stock" }).click();
+  await expect(leadShort).toBeHidden();
+  await expect(banners).toHaveCount(1);
+  await expect(banners).toContainText(`${leadLine} is out of stock.`);
 });
