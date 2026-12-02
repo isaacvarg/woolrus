@@ -68,15 +68,16 @@ describe("allowedActions", () => {
     }
   });
 
-  it("gives an Admin cancel, force, move to zone, and release of someone else's claim", () => {
+  it("gives an Admin cancel, force, move to zone, combine, and release of someone else's claim", () => {
     expect(actions(["ADMIN"], "PACKING", "other")).toEqual(
-      sorted("takeOver", "release", "hold", "cancel", "forceStatus", "moveZone"),
+      sorted("takeOver", "release", "hold", "cancel", "forceStatus", "moveZone", "combine"),
     );
+    // Held orders can't be combined (SPEC-combined-orders "Combining").
     expect(actions(["ADMIN"], "ON_HOLD")).toEqual(
       sorted("resume", "cancel", "forceStatus", "moveZone"),
     );
     expect(actions(["ADMIN"], "READY")).toEqual(
-      sorted("hold", "cancel", "forceStatus", "moveZone"),
+      sorted("hold", "cancel", "forceStatus", "moveZone", "combine"),
     );
   });
 

@@ -25,7 +25,12 @@ export type ActionSubject = {
   externalChange?: boolean;
   /** The order's zone's flow; absent reads as Standard's. */
   flow?: ZoneFlow;
+  /** It is in a live combined order (SPEC-combined-orders). */
+  combined?: boolean;
 };
+
+/** Statuses an order can be combined in: active and not held. */
+const combinable: readonly WorkflowStatus[] = ["PENDING", "PICKING", "PACKING", "QA", "READY"];
 
 /** The stage completions, which need the actor's live claim; where each goes depends on the flow. */
 const completions: readonly StageCompletion[] = [
@@ -60,7 +65,10 @@ export function allowedActions(actor: Actor, order: ActionSubject): OrderAction[
 
   if (allowed("hold", "ON_HOLD")) actions.push("hold");
   if (heldFromStatus && allowed("resume", heldFromStatus)) actions.push("resume");
-  if (allowed("cancel", "CANCELLED")) actions.push("cancel");
+  // Cancelling a combined order's member splits it out first, which only an Admin may do.
+  if (allowed("cancel", "CANCELLED") && (!order.combined || can(actor, "order.combine"))) {
+    actions.push("cancel");
+  }
   // Force can reach any other status; the dialog picks which.
   if (can(actor, "order.forceStatus")) actions.push("forceStatus");
   // Completed and cancelled orders stay in their zone (SPEC-zones "Moving an order").
@@ -70,5 +78,9 @@ export function allowedActions(actor: Actor, order: ActionSubject): OrderAction[
   if (order.externalChange && can(actor, "order.resolveExternalChange")) {
     actions.push("resolveExternalChange");
   }
+  // Combine (or add orders to its combined order) at any active stage; the server refuses after a
+  // label. A member can be split out (SPEC-combined-orders "UI").
+  if (can(actor, "order.combine") && combinable.includes(status)) actions.push("combine");
+  if (can(actor, "order.combine") && order.combined) actions.push("split");
   return actions;
 }

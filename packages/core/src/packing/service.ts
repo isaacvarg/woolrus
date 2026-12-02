@@ -27,8 +27,8 @@ import { toNumber } from "../units";
 import { claimExpiryMinutes, holdsClaim, isClaimLive, touchClaim } from "../workflow/claims";
 import { isFreight, orderFlow } from "../workflow/flow";
 import { liveLabelStatuses } from "../workflow/gates";
-import { type LockedOrder, lockOrder } from "../workflow/lock";
-import { notifyOrderChanged } from "../workflow/notify";
+import { type LockedOrder, lockUnit } from "../workflow/lock";
+import { notifyOrdersChanged } from "../workflow/notify";
 import { loadCheckSettings } from "./check-inputs";
 import {
   isPhysical,
@@ -36,6 +36,7 @@ import {
   type PackOptions,
   packageInclude,
   packResult,
+  productKey,
 } from "./queries";
 
 // Package operations (SPEC-packing "Package rules"). Only the claim holder writes an order's
@@ -43,21 +44,33 @@ import {
 // they don't bump Order.version: a burst of optimistic taps would otherwise make the packer's own
 // completePack fail as stale.
 
-/** Locks the order and checks it is in Packing under the actor's live claim. Run inside a transaction. */
+/**
+ * The order whose packages are written, locked: the order alone, or the lead of its combined order,
+ * which owns the group's packages (SPEC-combined-orders "Packing"). `orderIds` are the orders whose
+ * items may go into them, the lead first, then by order date.
+ */
+export type PackingOrder = LockedOrder & { orderIds: string[] };
+
+/**
+ * Locks the order (with every member of its combined order) and checks it is in Packing under the
+ * actor's live claim. Answers the order that owns the packages. Run inside a transaction.
+ */
 export async function lockForPacking(
   tx: DbTx,
   actor: Actor,
   orderId: string,
   now: Date,
-): Promise<LockedOrder> {
+): Promise<PackingOrder> {
   // Settings before the order lock: the lock order workflow uses everywhere.
   const expiry = await claimExpiryMinutes(tx);
-  const order = await lockOrder(tx, orderId);
+  const { order, members, group } = await lockUnit(tx, orderId);
   if (order.status !== "PACKING") throw new AppError("CONFLICT", "errors.packing.notPacking");
   if (!isClaimLive(order, expiry, now) || !holdsClaim(actor, order.claimedById)) {
     throw new AppError("CONFLICT", "errors.workflow.claimRequired");
   }
-  return order;
+  // Members move and are claimed together, so the lead's row says what the asked-for one does.
+  const lead = (group && members.find((m) => m.id === group.leadOrderId)) || order;
+  return { ...lead, orderIds: members.map((m) => m.id) };
 }
 
 /** What an audit event records about a package: its order, box, weight and units per line. */
@@ -164,7 +177,7 @@ export async function invalidate(tx: DbTx, packageId: string, contentsChanged: b
 async function finish(
   tx: DbTx,
   actor: Actor,
-  order: LockedOrder,
+  order: PackingOrder,
   op: ActionVerb<"package">,
   {
     packageId,
@@ -194,7 +207,10 @@ async function finish(
     at: now,
   });
   await touchClaim(tx, actor, order.id, { now });
-  await notifyOrderChanged(tx, { id: order.id, status: order.status });
+  await notifyOrdersChanged(
+    tx,
+    order.orderIds.map((id) => ({ id, status: order.status })),
+  );
   return packResult(tx, order.id);
 }
 
@@ -245,8 +261,9 @@ async function addAfterLast(
       if (replay.orderId !== orderId) throw new AppError("CONFLICT", "errors.conflict");
       return packResult(tx, orderId);
     }
+    // A member's id adds to its combined order's packages, which the lead owns.
     const order = await lockForPacking(tx, actor, orderId, now);
-    await assertKindAllowed(tx, orderId, kind);
+    await assertKindAllowed(tx, order.id, kind);
     const data = await columns(tx);
     const created = await withIdempotency(
       tx,
@@ -255,15 +272,19 @@ async function addAfterLast(
       actor,
       async () => {
         // Discarded packages keep their numbers, so the next one is numbered after them too.
-        const { _max } = await tx.package.aggregate({ where: { orderId }, _max: { number: true } });
-        const live = await tx.package.count({ where: { orderId, discardedAt: null } });
+        const owner = order.id;
+        const { _max } = await tx.package.aggregate({
+          where: { orderId: owner },
+          _max: { number: true },
+        });
+        const live = await tx.package.count({ where: { orderId: owner, discardedAt: null } });
         if (live >= MAX_PACKAGES_PER_ORDER) {
           throw new AppError("CONFLICT", "errors.packing.tooManyPackages", undefined, {
             params: { max: MAX_PACKAGES_PER_ORDER },
           });
         }
         const pkg = await tx.package.create({
-          data: { orderId, number: (_max.number ?? 0) + 1, ...data },
+          data: { orderId: owner, number: (_max.number ?? 0) + 1, ...data },
         });
         return { id: pkg.id, orderId };
       },
@@ -407,19 +428,52 @@ export async function deletePackage(
   });
 }
 
-/** Units of each of the order's lines that no package holds yet. */
-async function unassignedByLine(tx: DbTx, orderId: string) {
-  const rows = await tx.orderItem.findMany({ where: { orderId }, include: lineInclude });
+/**
+ * Units of each line no package holds yet, over the order alone or every member of its combined
+ * order, in fill order: the lead's lines first, then each member's by order date.
+ */
+async function unassignedByLine(tx: DbTx, orderIds: readonly string[]) {
+  const rows = await tx.orderItem.findMany({
+    where: { orderId: { in: [...orderIds] } },
+    include: lineInclude,
+  });
   const packed = await tx.packageItem.groupBy({
     by: ["orderItemId"],
-    where: { package: { orderId } },
+    where: { package: { orderId: { in: [...orderIds] } } },
     _sum: { quantity: true },
   });
   const inBoxes = new Map(packed.map((g) => [g.orderItemId, g._sum.quantity ?? 0]));
-  return rows.map((row) => ({
-    row,
-    unassigned: Math.max(activeQuantity(row) - (inBoxes.get(row.id) ?? 0), 0),
-  }));
+  const rank = new Map(orderIds.map((id, i) => [id, i]));
+  return rows
+    .map((row) => ({
+      row,
+      unassigned: Math.max(activeQuantity(row) - (inBoxes.get(row.id) ?? 0), 0),
+    }))
+    .toSorted((a, b) => (rank.get(a.row.orderId) ?? 0) - (rank.get(b.row.orderId) ?? 0));
+}
+
+type Unassigned = Awaited<ReturnType<typeof unassignedByLine>>[number];
+
+/**
+ * Where units asked for on `target` go: the line itself first, then, in a combined order, the same
+ * product's lines on the other members in fill order (one aggregated card, SPEC-combined-orders
+ * "Packing"). An order alone never spills onto its other lines. Refused whole when they don't add
+ * up to `quantity`.
+ */
+function fill(lines: Unassigned[], target: Unassigned, quantity: number, grouped: boolean) {
+  const key = productKey(target.row);
+  const siblings = grouped
+    ? lines.filter((l) => l !== target && productKey(l.row) === key && isWorkLine(l.row))
+    : [];
+  const out: { orderItemId: string; quantity: number }[] = [];
+  let left = quantity;
+  for (const l of [target, ...siblings]) {
+    const take = Math.min(left, l.unassigned);
+    if (take > 0) out.push({ orderItemId: l.row.id, quantity: take });
+    left -= take;
+  }
+  if (left > 0) throw new AppError("CONFLICT", "errors.packing.nothingToPack");
+  return out;
 }
 
 async function addUnits(
@@ -449,13 +503,14 @@ export async function packUnits(
   assertCan(actor, "order.pack");
   return db.$transaction(async (tx) => {
     const { order, pkg } = await lockPackage(tx, actor, packageId, now);
-    const line = (await unassignedByLine(tx, order.id)).find((l) => l.row.id === orderItemId);
+    const lines = await unassignedByLine(tx, order.orderIds);
+    const line = lines.find((l) => l.row.id === orderItemId);
     if (!line || !isPhysical(line.row) || !isWorkLine(line.row)) {
       throw new AppError("CONFLICT", "errors.packing.lineNotPackable");
     }
-    if (quantity > line.unassigned) throw new AppError("CONFLICT", "errors.packing.nothingToPack");
-
-    await addUnits(tx, actor, packageId, orderItemId, quantity, now);
+    for (const part of fill(lines, line, quantity, order.orderIds.length > 1)) {
+      await addUnits(tx, actor, packageId, part.orderItemId, part.quantity, now);
+    }
     await invalidate(tx, packageId, true);
     return finish(tx, actor, order, "packUnits", { packageId, before: pkg }, now);
   });
@@ -473,7 +528,7 @@ export async function unpackUnits(
     const { order, pkg } = await lockPackage(tx, actor, packageId, now);
     // Not only work lines: a line voided down to nothing may still have units to take out.
     const line = await tx.orderItem.findFirst({
-      where: { id: orderItemId, orderId: order.id },
+      where: { id: orderItemId, orderId: { in: order.orderIds } },
       include: lineInclude,
     });
     if (!line || !isPhysical(line))
@@ -513,7 +568,7 @@ export async function packRemaining(
   assertCan(actor, "order.pack");
   return db.$transaction(async (tx) => {
     const { order, pkg } = await lockPackage(tx, actor, packageId, now);
-    const todo = (await unassignedByLine(tx, order.id)).filter(
+    const todo = (await unassignedByLine(tx, order.orderIds)).filter(
       (l) => isPhysical(l.row) && isWorkLine(l.row) && l.unassigned > 0,
     );
     if (todo.length === 0) throw new AppError("CONFLICT", "errors.packing.nothingToPack");
@@ -565,8 +620,25 @@ export async function setWeight(
 }
 
 /**
- * A scanned code packs one unit of the first line in pick order that matches it and still has
- * unassigned units. Refusals (unknown code, another product, everything boxed) throw before any
+ * Lines in pick order, except that the same product's lines across a combined order's members go
+ * lead first, then by order date, so a scan fills them in that order.
+ */
+function byFillOrder(rows: LineRow[], orderIds: readonly string[]): LineRow[] {
+  if (orderIds.length < 2) return rows;
+  const rank = new Map(orderIds.map((id, i) => [id, i]));
+  const first = new Map<string, number>();
+  rows.forEach((row, i) => {
+    if (!first.has(productKey(row))) first.set(productKey(row), i);
+  });
+  const at = (row: LineRow) => first.get(productKey(row)) ?? 0;
+  return rows.toSorted(
+    (a, b) => at(a) - at(b) || (rank.get(a.orderId) ?? 0) - (rank.get(b.orderId) ?? 0),
+  );
+}
+
+/**
+ * A scanned code packs one unit of the first line in fill order (`byFillOrder`) that matches it
+ * and still has unassigned units. Refusals (unknown code, another product, everything boxed) throw before any
  * write, so they change and audit nothing. Idempotent on `scanId`: a duplicate that waited for the
  * lock packs nothing and changes nothing.
  */
@@ -591,9 +663,12 @@ export async function scanIntoPackage(
     const { order, pkg } = await lockPackage(tx, actor, packageId, now);
     let packed = false;
     await withIdempotency(tx, scanId, "packing.scan", actor, async () => {
-      const lines = await unassignedByLine(tx, order.id);
+      const lines = await unassignedByLine(tx, order.orderIds);
       const unassigned = new Map(lines.map((l) => [l.row.id, l.unassigned]));
-      const matching = matchingLines(lines.map((l) => l.row).filter(isPhysical), wanted);
+      const matching = byFillOrder(
+        matchingLines(lines.map((l) => l.row).filter(isPhysical), wanted),
+        order.orderIds,
+      );
       if (matching.length === 0) {
         const refusal = await notOnOrder(tx, wanted, can(actor, "product.manage"));
         throw misses.notOnOrder(refusal, { orderId: order.id, packageId });

@@ -8,12 +8,14 @@ import type {
 import type { DbTx, Prisma } from "@woolrus/db";
 import { readBoxGroups } from "../boxes/groups";
 import { type BoxWithUse, toBoxDto, toBoxDtoWithUse, withUse } from "../boxes/service";
+import { unitOrders } from "../combine/queries";
 import { notFound } from "../errors";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lineAndPackageNoteCounts } from "../notes/targets";
 import { type Actor, assertCan } from "../permissions";
 import { activeQuantity, isWorkLine, type LineRow, lineInclude } from "../picking/service";
 import { pickOrder } from "../picking/sort";
+import { lineKey } from "../picking/unit-lines";
 import { toNumber } from "../units";
 import { toOrderDetails } from "../workflow/detail";
 import { evaluateGate, loadGateSnapshot } from "../workflow/gates";
@@ -36,9 +38,19 @@ export type PackageRow = Prisma.PackageGetPayload<{ include: typeof packageInclu
 
 export const isPhysical = (row: LineRow) => row.product?.physical ?? true;
 
+/**
+ * Lines of a combined order that pack as one card: picking's aggregated line (`lineKey`: product,
+ * variation, line meta) with the same substitution, across members (SPEC-combined-orders
+ * "Packing"): what went into the tote differs once one was swapped.
+ */
+export const productKey = (
+  row: Pick<LineRow, "id" | "productId" | "variationId" | "attributes" | "substitutionNote">,
+) => `${lineKey(row)}:${row.substitutionNote ?? ""}`;
+
 function toPackPackage(
   pkg: PackageRow,
   names: Map<string, string>,
+  chips: Map<string, string>,
   lotLines: Set<string>,
   noteCount: number,
   units: SuggestUnit[],
@@ -76,6 +88,7 @@ function toPackPackage(
       orderItemId: it.orderItemId,
       name: names.get(it.orderItemId) ?? "",
       quantity: it.quantity,
+      orderNumber: chips.get(it.orderItemId) ?? null,
       needsLot: lotLines.has(it.orderItemId),
       lots: toLotDtos(it.lots),
     })),
@@ -88,30 +101,72 @@ function toPackPackage(
   };
 }
 
-/** The pack screen's data for one order: lines, packages, the active boxes and the gate's unmet list. */
+/**
+ * Merges a combined order's lines of one product into one card (SPEC-combined-orders "Packing"):
+ * counts summed, `id` the member line the next unit goes to, and each member line as an order chip.
+ * `group` holds the lines in fill order, the lead's first.
+ */
+function mergeLines(group: PackLine[], numbers: Map<string, string>): PackLine {
+  const [first] = group as [PackLine, ...PackLine[]];
+  const next = group.find((l) => l.unassigned > 0) ?? first;
+  const sum = (f: (l: PackLine) => number) => group.reduce((s, l) => s + f(l), 0);
+  const packedIn = new Map<string, PackLine["packedIn"][number]>();
+  for (const w of group.flatMap((l) => l.packedIn)) {
+    const seen = packedIn.get(w.packageId);
+    packedIn.set(w.packageId, seen ? { ...seen, quantity: seen.quantity + w.quantity } : w);
+  }
+  return {
+    ...next,
+    quantity: sum((l) => l.quantity),
+    unassigned: sum((l) => l.unassigned),
+    tooMany: sum((l) => l.tooMany),
+    packedIn: [...packedIn.values()].toSorted((a, b) => a.number - b.number),
+    noteCount: sum((l) => l.noteCount),
+    orders: group.map((l) => ({
+      orderItemId: l.id,
+      orderNumber: numbers.get(l.id) ?? "",
+      quantity: l.quantity,
+      unassigned: l.unassigned,
+    })),
+  };
+}
+
+/**
+ * The pack screen's data for one order, or for the combined order it is in: every member's lines,
+ * the lead's packages, the active boxes and the gate's unmet list.
+ */
 async function readPack(
   tx: DbTx,
   orderId: string,
   { boxCounts }: { boxCounts: boolean },
 ): Promise<PackResult & { boxes: BoxDto[] }> {
-  const [rows, packages, notes, gate, boxRows, checkSettings, placardSettings] = await Promise.all([
-    tx.orderItem.findMany({ where: { orderId }, include: lineInclude }),
-    tx.package.findMany({
-      where: { orderId, discardedAt: null },
-      include: packageInclude,
-      orderBy: { number: "asc" },
-    }),
-    lineAndPackageNoteCounts(tx, orderId),
-    loadGateSnapshot(tx, orderId),
-    // Whether a box is in use is only shown on the screen's box list, not in a write's answer.
-    tx.box.findMany({
-      where: { archivedAt: null },
-      orderBy: { name: "asc" },
-      ...(boxCounts ? { include: withUse } : {}),
-    }),
-    loadCheckSettings(tx),
-    tx.settings.findFirst({ select: { freightRequirePlacards: true } }),
-  ]);
+  const unit = await unitOrders(tx, orderId);
+  const grouped = unit.groupId !== null;
+  const [rows, packages, notes, gate, boxRows, checkSettings, placardSettings, members] =
+    await Promise.all([
+      tx.orderItem.findMany({ where: { orderId: { in: unit.orderIds } }, include: lineInclude }),
+      tx.package.findMany({
+        where: { orderId: unit.leadId, discardedAt: null },
+        include: packageInclude,
+        orderBy: { number: "asc" },
+      }),
+      lineAndPackageNoteCounts(tx, unit.orderIds),
+      loadGateSnapshot(tx, orderId),
+      // Whether a box is in use is only shown on the screen's box list, not in a write's answer.
+      tx.box.findMany({
+        where: { archivedAt: null },
+        orderBy: { name: "asc" },
+        ...(boxCounts ? { include: withUse } : {}),
+      }),
+      loadCheckSettings(tx),
+      tx.settings.findFirst({ select: { freightRequirePlacards: true } }),
+      grouped
+        ? tx.order.findMany({
+            where: { id: { in: unit.orderIds } },
+            select: { id: true, number: true },
+          })
+        : [],
+    ]);
   const requirePlacards = placardSettings?.freightRequirePlacards ?? false;
   const boxes = boxRows.map((box) =>
     "_count" in box ? toBoxDtoWithUse(box as BoxWithUse) : toBoxDto(box),
@@ -138,7 +193,7 @@ async function readPack(
       binLocation: row.variation?.binLocation ?? row.product?.binLocation ?? null,
     })),
   );
-  const lines: PackLine[] = sorted.map(({ id }) => {
+  const perLine: PackLine[] = sorted.map(({ id }) => {
     const row = rowById.get(id) as LineRow;
     const active = activeQuantity(row);
     const where = packedIn.get(id) ?? [];
@@ -155,8 +210,31 @@ async function readPack(
       tooMany: Math.max(packed - active, 0),
       packedIn: where,
       noteCount: notes.items.get(id) ?? 0,
+      orders: [],
     };
   });
+
+  // In a combined order every line carries its order's number, and one product is one card.
+  const numberOf = new Map(members.map((m) => [m.id, m.number]));
+  const chips = new Map(
+    grouped ? rows.map((row) => [row.id, numberOf.get(row.orderId) ?? ""]) : [],
+  );
+  let lines = perLine;
+  if (grouped) {
+    const rank = new Map(unit.orderIds.map((id, i) => [id, i]));
+    const rankOf = (l: PackLine) => rank.get((rowById.get(l.id) as LineRow).orderId) ?? 0;
+    const byKey = new Map<string, PackLine[]>();
+    for (const line of perLine) {
+      const k = productKey(rowById.get(line.id) as LineRow);
+      byKey.set(k, [...(byKey.get(k) ?? []), line]);
+    }
+    lines = [...byKey.values()].map((group) =>
+      mergeLines(
+        group.toSorted((a, b) => rankOf(a) - rankOf(b)),
+        chips,
+      ),
+    );
+  }
 
   const names = new Map(rows.map((row) => [row.id, row.name]));
   // The gate already read the lot rules live; the screen says the same thing it does.
@@ -174,6 +252,7 @@ async function readPack(
       toPackPackage(
         pkg,
         names,
+        chips,
         lotLines,
         notes.packages.get(pkg.id) ?? 0,
         pkg.items.flatMap((it) => {

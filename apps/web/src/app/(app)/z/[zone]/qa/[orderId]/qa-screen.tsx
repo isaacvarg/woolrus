@@ -7,6 +7,7 @@ import { ArrowUpRight, Check, Flag, Package, Weight } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
+import { OrderChip } from "@/components/combined/order-chip";
 import { ReportIssueFlow } from "@/components/exceptions/report-issue-flow";
 import { CustomsNotice } from "@/components/shipping/customs-notice";
 import { Dialog } from "@/components/ui/dialog";
@@ -772,6 +773,11 @@ function RowButton({
           <span className="block font-semibold">{row.name}</span>
           {row.sku && (
             <span className="block text-sm opacity-70">{t("qa.sku", { sku: row.sku })}</span>
+          )}
+          {row.orderNumber && (
+            <span className="mt-1 block">
+              <OrderChip number={row.orderNumber} />
+            </span>
           )}
           {row.attributes.length > 0 && (
             <span className="mt-1 block space-y-0.5 text-sm" data-testid="qa-row-notes">

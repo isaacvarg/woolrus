@@ -3,6 +3,7 @@ import type { Db } from "@woolrus/db";
 import { PDFDocument } from "pdf-lib";
 import type { ObjectStorage } from "../adapters/storage/storage";
 import { recordAudit } from "../audit";
+import { packageOwner, packageOwners } from "../combine/queries";
 import { AppError, notFound } from "../errors";
 import { withIdempotency } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
@@ -42,7 +43,9 @@ export async function createLabelPrint(
 
       let ordered: { id: string; orderId: string }[];
       if (input.orderIds) {
-        const orderIds = [...new Set(input.orderIds)];
+        // A combined order's labels are on its lead (SPEC-combined-orders): any member prints them.
+        const owners = await packageOwners(tx, input.orderIds);
+        const orderIds = [...new Set(input.orderIds.map((id) => owners.get(id) ?? id))];
         const labels = await tx.shippingLabel.findMany({
           where: { ...where, package: { ...where.package, orderId: { in: orderIds } } },
           select,
@@ -144,7 +147,11 @@ export async function orderPrintableLabels(
     where: {
       status: "ACTIVE",
       storageKey: { not: null },
-      package: { orderId, discardedAt: null, order: { status: { in: [...PRINTABLE_ORDER] } } },
+      package: {
+        orderId: await packageOwner(db, orderId),
+        discardedAt: null,
+        order: { status: { in: [...PRINTABLE_ORDER] } },
+      },
     },
     select: {
       id: true,

@@ -177,10 +177,13 @@ export async function ordersCsv(
   options: ExportOptions,
 ): Promise<CsvExport> {
   assertCan(actor, "report.read");
-  const { search, statuses, sort, dir, timeZone } = parseExportInput(OrdersExportInput, input);
+  const { search, statuses, combined, sort, dir, timeZone } = parseExportInput(
+    OrdersExportInput,
+    input,
+  );
   const kit = exportKit("orders", timeZone, options);
   const ids = await db.$queryRaw<{ id: string }[]>`
-    SELECT o.id FROM orders o ${orderListWhere({ search, statuses })}
+    SELECT o.id FROM orders o ${orderListWhere({ search, statuses, combined })}
     ORDER BY ${orderListOrderBy(sort, dir)}, o.id ASC
     LIMIT ${kit.max + 1}`;
 

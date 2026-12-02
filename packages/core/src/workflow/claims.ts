@@ -2,11 +2,12 @@ import { CLAIM_MANY_MAX } from "@woolrus/contracts";
 import type { Db, DbTx, Order, WorkflowStatus } from "@woolrus/db";
 import type { ErrorCode } from "@woolrus/i18n";
 import { recordAudit } from "../audit";
-import { AppError, type AppErrorKind, forbidden, type OrderFailure } from "../errors";
+import { unitOrders } from "../combine/queries";
+import { AppError, type AppErrorKind, forbidden, notFound, type OrderFailure } from "../errors";
 import { type Actor, assertCan, can, type Permission } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { assertWorksInAll, hasZoneAccess } from "../zones/access";
-import { type LockedOrder, lockOrder, lockOrders } from "./lock";
+import { type LockedOrder, type LockedUnit, lockOrders, lockUnit } from "./lock";
 import { notifyOrderChanged } from "./notify";
 import { holderName } from "./people";
 
@@ -111,6 +112,28 @@ export async function writeClaim(
   return updated;
 }
 
+/**
+ * Writes a claim on every order of a locked unit (SPEC-combined-orders: a combined order is claimed
+ * as one, so every claim check holds wherever one is read). Returns the order asked for.
+ */
+export async function claimUnit(
+  tx: DbTx,
+  actor: Actor,
+  unit: LockedUnit,
+  options: { action: "order.claim" | "order.takeOver"; live: boolean; now: Date },
+): Promise<Order> {
+  let claimed: Order | undefined;
+  for (const member of unit.members) {
+    const updated = await writeClaim(tx, actor, member, options);
+    if (member.id === unit.order.id) claimed = updated;
+  }
+  return claimed ?? missing();
+}
+
+function missing(): never {
+  throw notFound();
+}
+
 async function claimOne(
   db: Db,
   actor: Actor,
@@ -120,12 +143,12 @@ async function claimOne(
   assertMayClaim(actor);
   return db.$transaction(async (tx) => {
     const expiry = await claimExpiryMinutes(tx);
-    const order = await lockOrder(tx, orderId);
-    const live = isClaimLive(order, expiry, now);
-    const refusal = await refusalFor(tx, actor, order, expectedVersion, { live, takeOver });
+    const unit = await lockUnit(tx, orderId);
+    const live = isClaimLive(unit.order, expiry, now);
+    const refusal = await refusalFor(tx, actor, unit.order, expectedVersion, { live, takeOver });
     if (refusal)
       throw new AppError(refusal.kind, refusal.messageKey, undefined, { params: refusal.params });
-    return writeClaim(tx, actor, order, {
+    return claimUnit(tx, actor, unit, {
       action: takeOver ? "order.takeOver" : "order.claim",
       live,
       now,
@@ -169,7 +192,22 @@ export async function claimMany(
 
   return db.$transaction(async (tx) => {
     const expiry = await claimExpiryMinutes(tx);
-    const locked = new Map((await lockOrders(tx, ids)).map((o) => [o.id, o]));
+    // A combined order is claimed whole: its members are locked with the rest, in one id order.
+    const units = new Map<string, string[]>();
+    for (const id of ids) units.set(id, (await unitOrders(tx, id)).orderIds);
+    const allIds = [...new Set([...units.values()].flat())];
+    const locked = new Map((await lockOrders(tx, allIds)).map((o) => [o.id, o]));
+    // A group that changed between the read and the lock: the screen is stale.
+    for (const [id, memberIds] of units) {
+      const groupId = locked.get(id)?.groupId ?? null;
+      if (memberIds.some((m) => (locked.get(m)?.groupId ?? null) !== groupId)) {
+        throw new AppError("CONFLICT", "errors.workflow.stale");
+      }
+      const now = await unitOrders(tx, id);
+      if (now.orderIds.length !== memberIds.length) {
+        throw new AppError("CONFLICT", "errors.workflow.stale");
+      }
+    }
 
     // A zone the actor doesn't work in refuses the lot as FORBIDDEN, not as a per-order conflict.
     await assertWorksInAll(
@@ -195,15 +233,17 @@ export async function claimMany(
     }
 
     const claimed: Order[] = [];
+    const written = new Set<string>();
     for (const { id } of orders) {
       const order = locked.get(id) as LockedOrder;
-      claimed.push(
-        await writeClaim(tx, actor, order, {
-          action: "order.claim",
-          live: isClaimLive(order, expiry, now),
-          now,
-        }),
-      );
+      const live = isClaimLive(order, expiry, now);
+      for (const memberId of units.get(id) ?? [id]) {
+        if (written.has(memberId)) continue;
+        written.add(memberId);
+        const member = locked.get(memberId) as LockedOrder;
+        const updated = await writeClaim(tx, actor, member, { action: "order.claim", live, now });
+        if (memberId === id) claimed.push(updated);
+      }
     }
     return claimed;
   });
@@ -220,26 +260,31 @@ export async function release(
   assertCan(actor, "order.read");
   return db.$transaction(async (tx) => {
     const expiry = await claimExpiryMinutes(tx);
-    const order = await lockOrder(tx, orderId);
+    // A combined order is released whole, as it was claimed.
+    const { order, members } = await lockUnit(tx, orderId);
     if (!isClaimLive(order, expiry, now))
       return tx.order.findUniqueOrThrow({ where: { id: orderId } });
     if (!holdsClaim(actor, order.claimedById) && !actor.roles.includes("ADMIN")) throw forbidden();
 
-    const updated = await tx.order.update({
-      where: { id: orderId },
-      data: { claimedById: null, claimedAt: null, version: { increment: 1 } },
-    });
-    await recordAudit(tx, actor, {
-      entityType: "Order",
-      entityId: orderId,
-      orderId,
-      action: "order.release",
-      before: { claimedById: order.claimedById, version: order.version },
-      after: { claimedById: null, version: updated.version },
-      at: now,
-    });
-    await notifyOrderChanged(tx, { id: orderId, status: order.status });
-    return updated;
+    let released: Order | undefined;
+    for (const member of members) {
+      const updated = await tx.order.update({
+        where: { id: member.id },
+        data: { claimedById: null, claimedAt: null, version: { increment: 1 } },
+      });
+      if (member.id === orderId) released = updated;
+      await recordAudit(tx, actor, {
+        entityType: "Order",
+        entityId: member.id,
+        orderId: member.id,
+        action: "order.release",
+        before: { claimedById: member.claimedById, version: member.version },
+        after: { claimedById: null, version: updated.version },
+        at: now,
+      });
+      await notifyOrderChanged(tx, { id: member.id, status: member.status });
+    }
+    return released ?? missing();
   });
 }
 
@@ -255,8 +300,10 @@ export async function touchClaim(
 ): Promise<boolean> {
   if (actor.userId === null) return false;
   const cutoff = new Date(now.getTime() - (await claimExpiryMinutes(tx)) * 60_000);
+  // Every member of a combined order, as they were claimed together.
+  const { orderIds } = await unitOrders(tx, orderId);
   const { count } = await tx.order.updateMany({
-    where: { id: orderId, claimedById: actor.userId, claimedAt: { gt: cutoff } },
+    where: { id: { in: orderIds }, claimedById: actor.userId, claimedAt: { gt: cutoff } },
     data: { claimedAt: now },
   });
   return count > 0;

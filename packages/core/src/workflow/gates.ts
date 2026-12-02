@@ -5,12 +5,14 @@ import type {
   LabelStatus,
   PackageKind,
   PickStatus,
+  Prisma,
   QaBoxConfirm,
   ShippingMode,
   StageOrder,
   WorkflowStatus,
 } from "@woolrus/db";
 import type { ErrorCode } from "@woolrus/i18n";
+import { unitOrders } from "../combine/queries";
 import { notFound, type UnmetCondition } from "../errors";
 import { placardsUnmet } from "../freight/gates";
 import { type LotRuleSettings, lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
@@ -365,67 +367,85 @@ async function gateSettings(tx: DbTx): Promise<GateSettings> {
   return row ?? defaultGateSettings;
 }
 
-/** Reads what the gates need, inside the transition's transaction. */
-export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateSnapshot> {
-  const order = await tx.order.findUnique({
-    where: { id: orderId },
+const snapshotItemSelect = {
+  id: true,
+  name: true,
+  quantity: true,
+  pickStatus: true,
+  pickedQuantity: true,
+  qaVerifiedQuantity: true,
+  product: { select: lotRuleProductSelect },
+  voids: { where: { undoneAt: null }, select: { quantity: true } },
+} satisfies Prisma.OrderItemSelect;
+
+const snapshotPackageSelect = {
+  id: true,
+  number: true,
+  kind: true,
+  boxId: true,
+  lengthIn: true,
+  widthIn: true,
+  heightIn: true,
+  weightOz: true,
+  weightOverrideReason: true,
+  boxConfirmedAt: true,
+  box: { select: { maxWeightOz: true } },
+  checkTrips: { select: { acknowledgedAt: true } },
+  items: {
+    orderBy: { packedAt: "asc" },
     select: {
-      status: true,
-      zone: { select: { shippingMode: true, stageOrder: true } },
-      items: {
-        orderBy: { createdAt: "asc" },
-        select: {
-          id: true,
-          name: true,
-          quantity: true,
-          pickStatus: true,
-          pickedQuantity: true,
-          qaVerifiedQuantity: true,
-          product: { select: lotRuleProductSelect },
-          voids: { where: { undoneAt: null }, select: { quantity: true } },
-        },
-      },
-      packages: {
-        where: { discardedAt: null },
-        orderBy: { number: "asc" },
-        select: {
-          id: true,
-          number: true,
-          kind: true,
-          boxId: true,
-          lengthIn: true,
-          widthIn: true,
-          heightIn: true,
-          weightOz: true,
-          weightOverrideReason: true,
-          boxConfirmedAt: true,
-          box: { select: { maxWeightOz: true } },
-          checkTrips: { select: { acknowledgedAt: true } },
-          items: {
-            orderBy: { packedAt: "asc" },
-            select: {
-              orderItemId: true,
-              quantity: true,
-              qaVerifiedAt: true,
-              lots: {
-                orderBy: { position: "asc" },
-                select: { quantity: true, status: true, lotNumber: true, lumexiaLotId: true },
-              },
-            },
-          },
-          rates: { where: { selected: true }, select: { id: true } },
-          labels: { where: { status: { in: [...liveLabelStatuses] } }, select: { status: true } },
-        },
+      orderItemId: true,
+      quantity: true,
+      qaVerifiedAt: true,
+      lots: {
+        orderBy: { position: "asc" },
+        select: { quantity: true, status: true, lotNumber: true, lumexiaLotId: true },
       },
     },
+  },
+  rates: { where: { selected: true }, select: { id: true } },
+  labels: { where: { status: { in: [...liveLabelStatuses] } }, select: { status: true } },
+} satisfies Prisma.PackageSelect;
+
+/**
+ * Reads what the gates need, inside the transition's transaction. For an order in a combined order
+ * it is the group's snapshot (SPEC-combined-orders "Group-aware workflow"): every member's lines,
+ * the lead's packages and every member's open critical issues, so the gates judge the group.
+ */
+export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateSnapshot> {
+  const target = await tx.order.findUnique({
+    where: { id: orderId },
+    select: { status: true, zone: { select: { shippingMode: true, stageOrder: true } } },
   });
-  if (!order) throw notFound();
+  if (!target) throw notFound();
+  const unit = await unitOrders(tx, orderId);
+  const rank = new Map(unit.orderIds.map((id, i) => [id, i]));
+  const [items, packages] = await Promise.all([
+    tx.orderItem.findMany({
+      where: { orderId: { in: unit.orderIds } },
+      orderBy: { createdAt: "asc" },
+      select: { ...snapshotItemSelect, orderId: true },
+    }),
+    tx.package.findMany({
+      where: { orderId: unit.leadId, discardedAt: null },
+      orderBy: { number: "asc" },
+      select: snapshotPackageSelect,
+    }),
+  ]);
+  const order = {
+    ...target,
+    // Member by member, lead first, as the floor lists them.
+    items: items.toSorted((a, b) => (rank.get(a.orderId) ?? 0) - (rank.get(b.orderId) ?? 0)),
+    packages,
+  };
   const shippingMode = order.zone.shippingMode;
   const asksPlacards = order.status === "PACKING" && shippingMode === "FREIGHT";
   const readsBooking = order.status === "READY" && shippingMode === "FREIGHT";
   const [openCriticalIssues, settings, checkSettings, trips, freightUnmet, booking] =
     await Promise.all([
-      tx.qualityIssue.count({ where: { orderId, status: "OPEN", severity: "CRITICAL" } }),
+      tx.qualityIssue.count({
+        where: { orderId: { in: unit.orderIds }, status: "OPEN", severity: "CRITICAL" },
+      }),
       gateSettings(tx),
       loadCheckSettings(tx),
       // Only Packing asks the packed gate, so other stages skip the extra reads.

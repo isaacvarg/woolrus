@@ -1,3 +1,4 @@
+import combine from "./combine.json" with { type: "json" };
 import freight from "./freight.json" with { type: "json" };
 import notes from "./notes.json" with { type: "json" };
 import packing from "./packing.json" with { type: "json" };
@@ -16,6 +17,7 @@ import store from "./store.json" with { type: "json" };
 type Part = { en: Record<string, string>; es: Record<string, string> };
 const parts: Part[] = [
   status,
+  combine,
   picking,
   packing,
   qa,

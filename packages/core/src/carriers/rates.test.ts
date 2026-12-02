@@ -12,6 +12,7 @@ import type {
   ShippingProvider,
 } from "../adapters/shipping/provider";
 import type { AdapterFactories } from "../adapters/shipping/registry";
+import { addressKey } from "../combine/address-key";
 import { queues } from "../jobs";
 import { completePack } from "../packing/complete";
 import { setWeight } from "../packing/service";
@@ -496,6 +497,8 @@ describe("fetchRates ship-to (SC 6)", () => {
       shipToOriginal: shipTo,
       shipToStatus: "UNCHECKED",
       shipToMessages: [],
+      // SPEC-combined-orders: the address key follows the ship-to once it is set.
+      addressKey: addressKey(shipTo),
     });
   });
 
@@ -1416,8 +1419,11 @@ describe("address validation (SC 7)", () => {
       const qa = await createActor(db, ["QA"]);
       const { packages, payload, provider } = await corrected();
 
+      // The corrected and original addresses share a key (case, ZIP+4), so start from a stale one.
+      await db.order.update({ where: { id: payload.orderId }, data: { addressKey: "stale" } });
       const shipping = await keepOriginalAddress(db, qa, { orderId: payload.orderId });
 
+      expect((await order(payload.orderId)).addressKey).toBe(addressKey(original));
       expect(shipping.shipTo).toMatchObject({
         status: "UNCHECKED",
         address: original,
@@ -1487,8 +1493,12 @@ describe("address validation (SC 7)", () => {
       await fetchRates(db, [provider], payload);
       expect(await order(payload.orderId)).toMatchObject({ shipToStatus: "UNCHECKED" });
 
+      await db.order.update({ where: { id: payload.orderId }, data: { addressKey: "stale" } });
       const shipping = await recheckAddress(db, qa, { orderId: payload.orderId });
 
+      // No ship-to until the fetch resolves it: the key falls back to the Woo address.
+      const row = await order(payload.orderId);
+      expect(row.addressKey).toBe(addressKey(row.shippingAddress));
       expect(shipping.packages[0]).toMatchObject({ ratesStatus: "FETCHING", rates: [] });
       // The original stays on show until the fetch resolves it again.
       expect(shipping.shipTo.original).toEqual(original);

@@ -180,6 +180,27 @@ describe("packUnits / unpackUnits", () => {
     expect((await rows(pkg))[0]?.quantity).toBe(1);
   });
 
+  it("never spills onto another line of the same product on an order alone", async () => {
+    const base = await createOrder(db, { lines: [{ name: "Tee" }] });
+    const tee = base.items[0] as NonNullable<(typeof base.items)[0]>;
+    const { packer, order, items } = await packing([
+      { quantity: 2, sameAs: tee },
+      { quantity: 2, sameAs: tee },
+    ]);
+    const box = await makeBox();
+    const { packages } = await addPackage(db, packer, {
+      orderId: order.id,
+      box: { boxId: box.id },
+      idempotencyKey: key(),
+    });
+    const pkg = id(packages[0]);
+
+    await expect(
+      packUnits(db, packer, { packageId: pkg, orderItemId: id(items[0]), quantity: 3 }),
+    ).rejects.toMatchObject({ messageKey: "errors.packing.nothingToPack" });
+    expect(await rows(pkg)).toHaveLength(0);
+  });
+
   it("takes units out and deletes the row at 0", async () => {
     const { packer, order, items } = await packing([{ quantity: 3 }]);
     const box = await makeBox();

@@ -613,7 +613,10 @@
       "takeOver": "Take over",
       "applyExternalChange": "Apply changes",
       "dismissExternalChange": "Dismiss",
-      "moveZone": "Move to zone"
+      "moveZone": "Move to zone",
+      "combine": "Combine with…",
+      "split": "Split from group",
+      "addOrders": "Add orders…"
     },
     "moved": "Order {number} is now in {status}.",
     "claimed": "You claimed order {number}.",
@@ -1070,6 +1073,14 @@
       "picked": "Picked so far",
       "hint": "Of the {quantity} needed. 0 puts it back to not picked.",
       "submit": "Save"
+    },
+    "orderChip": "#{number} ×{quantity}",
+    "orderChips": "Orders on this line",
+    "partName": "{name} (#{number})",
+    "chooseOrder": {
+      "title": "Which order? {name}",
+      "hint": "This line is on more than one order. Choose the one this is for.",
+      "option": "#{number}: {picked} of {quantity} picked"
     }
   },
   "pickBatch": {
@@ -1125,6 +1136,92 @@
     "pageOf": "Page {page} of {pages}",
     "total": "{count, plural, one {# order} other {# orders}}",
     "zone": "Zone"
+  },
+  "combined": {
+    "badge": "Combined",
+    "badgeTitle": "Combined with {numbers}",
+    "orderChip": "#{number} ×{count}",
+    "orderChipLabel": "{count} for order #{number}",
+    "shipsWith": "Ships with {numbers}.",
+    "viewCombined": "View combined order",
+    "column": "Combined",
+    "filter": "Combined orders",
+    "filterAll": "All",
+    "filterCombined": "Combined",
+    "filterNotCombined": "Not combined",
+    "dialogTitle": "Combine with other orders",
+    "dialogHint": "Pick open orders going to the same address. They are picked, packed and shipped together on one label, and stay separate orders in WooCommerce. An order further along goes back to the group's earliest stage; what was picked and packed stays.",
+    "find": "Find orders",
+    "findPlaceholder": "Order number or customer",
+    "noMatches": "No other open orders match.",
+    "selected": "{count, plural, one {# order selected} other {# orders selected}}",
+    "defaultReason": "Same address",
+    "submit": "Combine",
+    "done": "Combined orders {numbers}.",
+    "pageTitle": "Combined order {numbers}",
+    "lead": "Lead",
+    "leadHint": "The earliest order leads: its boxes and label serve every order in the group.",
+    "members": "Orders",
+    "number": "Order",
+    "items": "Items",
+    "itemsOf": "Items of #{number}",
+    "sharedPackages": "Shared boxes and labels",
+    "sharedPackagesHint": "The lead order #{number} owns these boxes and labels. They hold every order's items.",
+    "noSharedPackages": "No boxes packed yet.",
+    "packageTitle": "Box {number}",
+    "line": "Item",
+    "quantity": "Qty",
+    "order": "Order",
+    "noLabel": "No label",
+    "tracking": "Tracking {number}",
+    "memberShipping": "This order ships in the boxes of #{number}, the lead of its combined order. They are shown here read-only.",
+    "openLead": "Open #{number}",
+    "labelStatus": {
+      "PURCHASING": "Buying",
+      "ACTIVE": "Active",
+      "PURCHASE_FAILED": "Purchase failed",
+      "VOID_REQUESTED": "Void requested",
+      "VOIDED": "Voided",
+      "VOID_REJECTED": "Void rejected",
+      "WRITTEN_OFF": "Written off"
+    },
+    "createdBy": "Combined by {name} {time}",
+    "dissolved": "This combined order was split {time}. It is shown as it was.",
+    "addTitle": "Add orders to this combined order",
+    "addDone": "Added {numbers} to the combined order.",
+    "addSubmit": "Add",
+    "split": "Split",
+    "splitAll": "Split all",
+    "splitTitle": "Split #{number} from the combined order",
+    "splitHint": "Its units come out of the shared boxes, which are flagged for re-weighing. It carries on alone from where its picking stands. A group in QA or Ready goes back to Packing.",
+    "splitAllTitle": "Split every order out",
+    "splitAllHint": "The combined order dissolves and each order carries on alone from where its picking stands. The boxes stay with the lead, holding only its units.",
+    "splitDone": "Split #{number} from the combined order.",
+    "splitAllDone": "Split the combined order.",
+    "actions": "Combined order actions",
+    "holdTitle": "Put the combined order on hold",
+    "moved": "{numbers}: {status}",
+    "noIssues": "None",
+    "entryOrder": "#{number}",
+    "suggestions": {
+      "link": "Combine suggestions",
+      "count": "{count, plural, one {# suggestion} other {# suggestions}}",
+      "title": "Combine suggestions",
+      "intro": "Open orders going to the same address in the same zone. Combine them to pick, pack and ship them together on one label.",
+      "empty": "No orders to combine right now.",
+      "combineTitle": "Combine {numbers}",
+      "addTitle": "Add {numbers} to combined order #{lead}",
+      "add": "Add",
+      "dismiss": "Dismiss",
+      "dismissed": "Suggestion dismissed. It comes back if another order to this address arrives.",
+      "ordered": "Ordered",
+      "shippingMethod": "Shipping method",
+      "warnings": {
+        "shippingMethod": "These orders chose different shipping methods.",
+        "customerEmail": "These orders came from different customer emails.",
+        "pastPending": "An order is past Pending. Combining sends it back to the group's earliest stage."
+      }
+    }
   },
   "voids": {
     "allVoided": {
@@ -1471,7 +1568,8 @@
   "sync": {
     "reason": {
       "imported": "Imported from WooCommerce",
-      "cancelledInStore": "Cancelled in the store"
+      "cancelledInStore": "Cancelled in the store",
+      "changedInStore": "Changed in the store"
     },
     "indicator": {
       "synced": "Synced {time}",
@@ -1854,6 +1952,15 @@
       "placardNotPrinted": "This pallet's placard isn't printed yet. Ask Admin or QA to print it.",
       "noteAlreadySent": "The customer note was already sent.",
       "noNoteDraft": "This carrier has no note template, so there's no customer note to send."
+    },
+    "combine": {
+      "notCombinable": "Order #{number} can't be combined. Only open orders that aren't on hold or in another combined order can be.",
+      "addressMismatch": "These orders don't go to the same address. Fix the ship-to first.",
+      "zoneMismatch": "These orders are in different zones. Move one to the other's zone first.",
+      "freightZone": "Orders in a freight zone can't be combined.",
+      "labelBought": "Order #{number} has a shipping label. Void it with a repack first.",
+      "tooMany": "A combined order holds at most 10 orders.",
+      "splitFirst": "Order #{number} is in a combined order. Split it from the group before cancelling it."
     }
   },
   "emails": {

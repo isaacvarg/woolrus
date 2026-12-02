@@ -59,6 +59,8 @@ export const QaRow = z.object({
   needsLot: z.boolean(),
   /** The row's lots, the default first; a `WRONG_ITEM` one blocks the label. */
   lots: z.array(LotDto),
+  /** In a combined order, the number of the order the line is on (its chip); null for an order alone. */
+  orderNumber: z.string().nullable(),
 });
 export type QaRow = z.infer<typeof QaRow>;
 

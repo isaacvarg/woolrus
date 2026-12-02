@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   PickLine,
+  PickLinePart,
   PickLineResult,
   PickStatus,
   PickView,
@@ -25,7 +26,7 @@ import { playScanSound, useScanner } from "@/lib/scanner";
 import { randomUUID } from "@/lib/uuid";
 import { useZonePath, useZones } from "@/lib/zones";
 import { type Unmet, UnmetList, unmetOf } from "../../../../orders/[id]/order-actions";
-import { LineMenu } from "./line-dialogs";
+import { LineMenu, partLine } from "./line-dialogs";
 
 // The pick screen (SPEC-picking "UI", FR-PICK-01/02). Taps apply at once and the server confirms
 // them (NFR-PERF-02); writes run one at a time per order so they land in the order they were made.
@@ -123,6 +124,20 @@ export function PickScreen({ orderId, ...viewer }: { orderId: string } & Viewer)
     );
   }
   return <PickLayout view={view.data} {...viewer} />;
+}
+
+/**
+ * The lines out of stock, for their banners: on a combined order, each member's line on its own,
+ * named with its order, since a void acts on one order's line.
+ */
+function outOfStockLines(view: PickView, t: ReturnType<typeof useTranslations>): PickLine[] {
+  return view.lines.flatMap((line) => {
+    const parts = line.parts ?? [];
+    if (parts.length <= 1) return line.pickStatus === "OUT_OF_STOCK" ? [line] : [];
+    return parts
+      .filter((p) => p.pickStatus === "OUT_OF_STOCK")
+      .map((p) => partLine(line, p, t("pick.partName", { name: line.name, number: p.number })));
+  });
 }
 
 /** Where the picker goes once the order is picked (SPEC-picking decision 6). */
@@ -226,15 +241,14 @@ function PickLayout({
   // An unknown code can go on any line still to pick; usually there's one.
   const linkable = view.lines.filter((l) => l.pickStatus === "PENDING");
 
-  const [voidingId, setVoidingId] = useState<string | null>(null);
-  const voiding = view.lines.find((l) => l.id === voidingId);
+  const [voiding, setVoiding] = useState<PickLine | null>(null);
   const voidLine = useMutation({
     scope: { id: writeScope },
     mutationFn: (input: { orderItemId: string; quantity: number; reason: string }) =>
       client.voids.void({ orderId: order.id, ...input }),
     onSuccess: ({ line }, input) => {
       setUnmet(null);
-      const name = view.lines.find((l) => l.id === input.orderItemId)?.name ?? "";
+      const name = voiding?.id === input.orderItemId ? voiding.name : "";
       queryClient.setQueryData<PickView>(viewKey, (v) => (v ? applyVoided(v, line) : v));
       toast.success(t("voids.done", { count: input.quantity, name }));
     },
@@ -242,8 +256,7 @@ function PickLayout({
     onSettled: () => queryClient.invalidateQueries({ queryKey: viewKey }),
   });
   const [reportingId, setReportingId] = useState<string | null>(null);
-  const outOfStock =
-    canPick && canVoid ? view.lines.filter((l) => l.pickStatus === "OUT_OF_STOCK") : [];
+  const outOfStock = canPick && canVoid ? outOfStockLines(view, t) : [];
 
   const inZone = useZonePath();
   // Where QA comes before packing, a picked order goes to QA, not straight on to packing.
@@ -289,7 +302,7 @@ function PickLayout({
       {outOfStock.map((line) => (
         <div key={line.id} role="status" className="alert alert-warning" data-testid="oos-banner">
           <span className="grow">{t("pick.outOfStockBanner", { name: line.name })}</span>
-          <Button className="btn-sm" onPress={() => setVoidingId(line.id)}>
+          <Button className="btn-sm" onPress={() => setVoiding(line)}>
             {t("pick.voidLine", { name: line.name })}
           </Button>
         </div>
@@ -299,7 +312,7 @@ function PickLayout({
           key={voiding.id}
           line={{ id: voiding.id, name: voiding.name, activeQuantity: voiding.quantity }}
           isOpen
-          onOpenChange={(open) => !open && setVoidingId(null)}
+          onOpenChange={(open) => !open && setVoiding(null)}
           isPending={voidLine.isPending}
           onConfirm={(input) => voidLine.mutateAsync({ orderItemId: voiding.id, ...input })}
         />
@@ -343,7 +356,7 @@ function PickLayout({
                   line={line}
                   disabled={!canPick}
                   scope={writeScope}
-                  onVoid={canVoid ? () => setVoidingId(line.id) : undefined}
+                  onVoid={canVoid ? setVoiding : undefined}
                   onReport={canReport ? () => setReportingId(line.id) : undefined}
                   onResult={(result) => {
                     setUnmet(null);
@@ -528,6 +541,24 @@ function useFlash(at: number | null) {
   return on;
 }
 
+/** Which order each unit of a combined order's line is for (SPEC-combined-orders "Picking"). */
+export function OrderChips({ parts }: { parts: PickLinePart[] }) {
+  const t = useTranslations();
+  return (
+    <ul className="flex flex-wrap gap-1" aria-label={t("pick.orderChips")}>
+      {parts.map((part) => (
+        <li
+          key={part.itemId}
+          className={`badge ${isDone(part.pickStatus) ? "badge-success" : "badge-neutral"}`}
+          data-testid="order-chip"
+        >
+          {t("pick.orderChip", { number: part.number, quantity: part.quantity })}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const statusIcon: Record<PickStatus, string> = {
   PENDING: "○",
   PICKED: "✓",
@@ -601,6 +632,7 @@ function PickCard({
           {line.binLocation && (
             <div className="badge badge-outline">{t("pick.bin", { bin: line.binLocation })}</div>
           )}
+          {line.parts && <OrderChips parts={line.parts} />}
           {line.substitutionNote && <div className="text-sm">{line.substitutionNote}</div>}
         </div>
         <div className="shrink-0 text-end">

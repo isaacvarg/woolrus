@@ -36,7 +36,9 @@ export type Candidates = { orders: GroupOrder[]; truncated: boolean };
 /**
  * Pending orders `createBatch` would take for the actor: no live claim by anyone else. In queue
  * order, the first `SUGGESTION_CANDIDATES` of them (`truncated` when there were more); those with
- * nothing to pick are then dropped, since there's nothing to walk for.
+ * nothing to pick are then dropped, since there's nothing to walk for. A combined order is one
+ * candidate (SPEC-combined-orders "Queues and lists"): its lead's id, number and version, its
+ * earliest order date and every member's lines, at its first member's place in the queue.
  */
 export async function listSuggestionCandidates(
   tx: DbTx,
@@ -46,6 +48,15 @@ export async function listSuggestionCandidates(
   now: Date,
 ): Promise<Candidates> {
   const cutoff = new Date(now.getTime() - expiryMinutes * 60_000);
+  const select = {
+    id: true,
+    number: true,
+    version: true,
+    orderedAt: true,
+    groupId: true,
+    group: { select: { leadOrderId: true } },
+    items: { include: candidateLineInclude, orderBy: { id: "asc" } },
+  } as const;
   const orders = await tx.order.findMany({
     where: {
       status: "PENDING",
@@ -60,19 +71,39 @@ export async function listSuggestionCandidates(
     orderBy: [...queueOrderBy],
     // One more than the cap tells whether the cap was hit.
     take: SUGGESTION_CANDIDATES + 1,
-    select: {
-      id: true,
-      number: true,
-      version: true,
-      orderedAt: true,
-      items: { include: candidateLineInclude, orderBy: { id: "asc" } },
-    },
+    select,
   });
   const truncated = orders.length > SUGGESTION_CANDIDATES;
+  const kept = orders.slice(0, SUGGESTION_CANDIDATES);
+  // Members past the cut still ride with their combined order.
+  const groupIds = [...new Set(kept.flatMap((o) => (o.groupId ? [o.groupId] : [])))];
+  const rest =
+    groupIds.length === 0
+      ? []
+      : await tx.order.findMany({
+          where: { groupId: { in: groupIds }, id: { notIn: kept.map((o) => o.id) } },
+          select,
+        });
+
+  const units = new Map<string, (typeof kept)[number][]>();
+  for (const order of [...kept, ...rest]) {
+    const key = order.groupId ?? order.id;
+    units.set(key, [...(units.get(key) ?? []), order]);
+  }
   return {
     truncated,
-    orders: orders
-      .slice(0, SUGGESTION_CANDIDATES)
+    orders: [...units.values()]
+      .map((members) => {
+        const first = members[0] as (typeof members)[number];
+        const lead = members.find((m) => m.id === first.group?.leadOrderId) ?? first;
+        return {
+          id: lead.id,
+          number: lead.number,
+          version: lead.version,
+          orderedAt: members.reduce((a, m) => (m.orderedAt < a ? m.orderedAt : a), first.orderedAt),
+          items: members.flatMap((m) => m.items),
+        };
+      })
       .map(({ items, ...order }) => ({
         ...order,
         lines: items.filter(isWorkLine).map((row) => ({

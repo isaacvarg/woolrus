@@ -2,13 +2,15 @@ import type { ExternalChange } from "@woolrus/contracts";
 import { type Db, type DbTx, type Order, Prisma } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { forgetShipTo } from "../carriers/ship-to";
+import { addressKey } from "../combine/address-key";
 import { AppError, type UnmetCondition } from "../errors";
 import { type Actor, assertCan } from "../permissions";
-import { lockOrder } from "../workflow/lock";
+import { lockUnit } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { recomputePriorities } from "../workflow/priority-rules";
 import {
   addressChanged,
+  bumpGroup,
   type DismissedSummary,
   type ExternalChangeSummary,
   headerFields,
@@ -31,13 +33,14 @@ export async function applyExternalChange(
 ): Promise<Order> {
   assertCan(actor, "order.resolveExternalChange");
   return db.$transaction(async (tx) => {
-    const { order, summary } = await lockFlagged(tx, orderId, expectedVersion);
+    const { order, summary, group } = await lockFlagged(tx, orderId, expectedVersion);
     const { diff, incoming } = summary;
 
     const unmet = await unabsorbable(tx, order, diff.lines);
     if (unmet.length > 0) {
       throw new AppError("CONFLICT", "errors.sync.cannotApply", undefined, { unmet });
     }
+    if (group && addressChanged(diff)) await assertSameAddress(tx, group, orderId, incoming);
 
     const header = headerFields(incoming);
     const before = Object.fromEntries(
@@ -49,6 +52,7 @@ export async function applyExternalChange(
       data: { ...header, ...clearFlag, version: { increment: 1 } },
     });
     if (addressChanged(diff)) await forgetShipTo(tx, updated);
+    await bumpGroup(tx, group);
     await recordAudit(tx, actor, {
       entityType: "Order",
       entityId: orderId,
@@ -78,7 +82,7 @@ export async function dismissExternalChange(
     throw new AppError("BAD_REQUEST", "errors.validation", { reason: "errors.field.required" });
   }
   return db.$transaction(async (tx) => {
-    const { summary } = await lockFlagged(tx, orderId, expectedVersion);
+    const { summary, group } = await lockFlagged(tx, orderId, expectedVersion);
     // The flag goes; the dismissed store version stays, so only a newer change flags again.
     const dismissed: DismissedSummary = { dismissed: summary.incoming };
     const updated = await tx.order.update({
@@ -89,6 +93,7 @@ export async function dismissExternalChange(
         version: { increment: 1 },
       },
     });
+    await bumpGroup(tx, group);
     await recordAudit(tx, actor, {
       entityType: "Order",
       entityId: orderId,
@@ -118,14 +123,39 @@ const pastPacking: ReadonlySet<string> = new Set(["QA", "READY", "COMPLETED", "C
 const clearFlag = { externalChangeDetectedAt: null, externalChangeSummary: Prisma.DbNull };
 
 async function lockFlagged(tx: DbTx, orderId: string, expectedVersion: number) {
-  const locked = await lockOrder(tx, orderId);
+  // A combined order's member is locked with its group, which the review bumps.
+  const { order: locked, group } = await lockUnit(tx, orderId);
   if (locked.version !== expectedVersion) throw new AppError("CONFLICT", "errors.workflow.stale");
   const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
   const summary = order.externalChangeSummary as ExternalChangeSummary | null;
   if (!order.externalChangeDetectedAt || !summary) {
     throw new AppError("CONFLICT", "errors.sync.notFlagged");
   }
-  return { order, summary };
+  return { order, summary, group };
+}
+
+/**
+ * A combined order ships to one address: a member's new address must keep the group's key (the
+ * lead's, or for the lead its members'), or an Admin splits the order out first. Applying drops the
+ * ship-to, so the key comes from the store's address.
+ */
+async function assertSameAddress(
+  tx: DbTx,
+  group: { id: string; leadOrderId: string },
+  orderId: string,
+  incoming: { shippingAddress: unknown },
+): Promise<void> {
+  const key = addressKey(incoming.shippingAddress);
+  const others = await tx.order.findMany({
+    where: {
+      groupId: group.id,
+      id: orderId === group.leadOrderId ? { not: orderId } : group.leadOrderId,
+    },
+    select: { addressKey: true },
+  });
+  if (key === null || others.some((o) => o.addressKey !== key)) {
+    throw new AppError("CONFLICT", "errors.combine.addressMismatch");
+  }
 }
 
 /**

@@ -613,7 +613,10 @@
       "takeOver": "Tomar el pedido",
       "applyExternalChange": "Aplicar cambios",
       "dismissExternalChange": "Descartar",
-      "moveZone": "Mover a zona"
+      "moveZone": "Mover a zona",
+      "combine": "Combinar con…",
+      "split": "Separar del grupo",
+      "addOrders": "Añadir pedidos…"
     },
     "moved": "El pedido {number} está ahora en {status}.",
     "claimed": "Reclamaste el pedido {number}.",
@@ -1070,6 +1073,14 @@
       "picked": "Surtidos hasta ahora",
       "hint": "De los {quantity} necesarios. 0 lo deja sin surtir.",
       "submit": "Guardar"
+    },
+    "orderChip": "#{number} ×{quantity}",
+    "orderChips": "Pedidos de esta línea",
+    "partName": "{name} (#{number})",
+    "chooseOrder": {
+      "title": "¿Qué pedido? {name}",
+      "hint": "Esta línea está en más de un pedido. Elige el pedido al que corresponde.",
+      "option": "#{number}: {picked} de {quantity} surtidos"
     }
   },
   "pickBatch": {
@@ -1125,6 +1136,92 @@
     "pageOf": "Página {page} de {pages}",
     "total": "{count, plural, one {# pedido} other {# pedidos}}",
     "zone": "Zona"
+  },
+  "combined": {
+    "badge": "Combinado",
+    "badgeTitle": "Combinado con {numbers}",
+    "orderChip": "#{number} ×{count}",
+    "orderChipLabel": "{count} del pedido #{number}",
+    "shipsWith": "Se envía con {numbers}.",
+    "viewCombined": "Ver pedido combinado",
+    "column": "Combinado",
+    "filter": "Pedidos combinados",
+    "filterAll": "Todos",
+    "filterCombined": "Combinados",
+    "filterNotCombined": "No combinados",
+    "dialogTitle": "Combinar con otros pedidos",
+    "dialogHint": "Elige pedidos abiertos que van a la misma dirección. Se surten, empacan y envían juntos con una sola etiqueta, y siguen siendo pedidos separados en WooCommerce. Un pedido más avanzado vuelve a la etapa más temprana del grupo; lo surtido y empacado se conserva.",
+    "find": "Buscar pedidos",
+    "findPlaceholder": "Número de pedido o cliente",
+    "noMatches": "No hay otros pedidos abiertos que coincidan.",
+    "selected": "{count, plural, one {# pedido elegido} other {# pedidos elegidos}}",
+    "defaultReason": "Misma dirección",
+    "submit": "Combinar",
+    "done": "Se combinaron los pedidos {numbers}.",
+    "pageTitle": "Pedido combinado {numbers}",
+    "lead": "Principal",
+    "leadHint": "El pedido más antiguo es el principal: sus cajas y su etiqueta sirven a todos los pedidos del grupo.",
+    "members": "Pedidos",
+    "number": "Pedido",
+    "items": "Artículos",
+    "itemsOf": "Artículos de #{number}",
+    "sharedPackages": "Cajas y etiquetas compartidas",
+    "sharedPackagesHint": "El pedido principal #{number} es dueño de estas cajas y etiquetas. Contienen los artículos de todos los pedidos.",
+    "noSharedPackages": "Aún no se ha empacado ninguna caja.",
+    "packageTitle": "Caja {number}",
+    "line": "Artículo",
+    "quantity": "Cant.",
+    "order": "Pedido",
+    "noLabel": "Sin etiqueta",
+    "tracking": "Seguimiento {number}",
+    "memberShipping": "Este pedido se envía en las cajas de #{number}, el pedido principal de su pedido combinado. Se muestran aquí en solo lectura.",
+    "openLead": "Abrir #{number}",
+    "labelStatus": {
+      "PURCHASING": "Comprando",
+      "ACTIVE": "Activa",
+      "PURCHASE_FAILED": "Compra fallida",
+      "VOID_REQUESTED": "Anulación solicitada",
+      "VOIDED": "Anulada",
+      "VOID_REJECTED": "Anulación rechazada",
+      "WRITTEN_OFF": "Dada de baja"
+    },
+    "createdBy": "Combinado por {name} {time}",
+    "dissolved": "Este pedido combinado se separó {time}. Se muestra como estaba.",
+    "addTitle": "Añadir pedidos a este pedido combinado",
+    "addDone": "Añadido al pedido combinado: {numbers}.",
+    "addSubmit": "Añadir",
+    "split": "Separar",
+    "splitAll": "Separar todos",
+    "splitTitle": "Separar #{number} del pedido combinado",
+    "splitHint": "Sus unidades salen de las cajas compartidas, que quedan marcadas para volver a pesarse. Sigue solo desde donde va su surtido. Un grupo en Control de calidad o Listo para enviar vuelve a Empaque.",
+    "splitAllTitle": "Separar todos los pedidos",
+    "splitAllHint": "El pedido combinado se disuelve y cada pedido sigue solo desde donde va su surtido. Las cajas se quedan con el pedido principal, solo con sus unidades.",
+    "splitDone": "Se separó #{number} del pedido combinado.",
+    "splitAllDone": "Se separó el pedido combinado.",
+    "actions": "Acciones del pedido combinado",
+    "holdTitle": "Poner el pedido combinado en espera",
+    "moved": "{numbers}: {status}",
+    "noIssues": "Ninguna",
+    "entryOrder": "#{number}",
+    "suggestions": {
+      "link": "Sugerencias para combinar",
+      "count": "{count, plural, one {# sugerencia} other {# sugerencias}}",
+      "title": "Sugerencias para combinar",
+      "intro": "Pedidos abiertos que van a la misma dirección en la misma zona. Combínalos para recogerlos, empacarlos y enviarlos juntos con una sola etiqueta.",
+      "empty": "Ahora no hay pedidos para combinar.",
+      "combineTitle": "Combinar {numbers}",
+      "addTitle": "Añadir {numbers} al pedido combinado #{lead}",
+      "add": "Añadir",
+      "dismiss": "Descartar",
+      "dismissed": "Sugerencia descartada. Vuelve si llega otro pedido a esta dirección.",
+      "ordered": "Pedido el",
+      "shippingMethod": "Método de envío",
+      "warnings": {
+        "shippingMethod": "Estos pedidos eligieron métodos de envío distintos.",
+        "customerEmail": "Estos pedidos vienen de correos de cliente distintos.",
+        "pastPending": "Un pedido ya pasó de Pendiente. Al combinarlo vuelve a la etapa más temprana del grupo."
+      }
+    }
   },
   "voids": {
     "allVoided": {
@@ -1471,7 +1568,8 @@
   "sync": {
     "reason": {
       "imported": "Importado desde WooCommerce",
-      "cancelledInStore": "Cancelado en la tienda"
+      "cancelledInStore": "Cancelado en la tienda",
+      "changedInStore": "Modificado en la tienda"
     },
     "indicator": {
       "synced": "Sincronizado {time}",
@@ -1854,6 +1952,15 @@
       "placardNotPrinted": "El rótulo de esta tarima aún no está impreso. Pide a Admin o QA que lo impriman.",
       "noteAlreadySent": "La nota para el cliente ya se envió.",
       "noNoteDraft": "Este transportista no tiene plantilla de nota, así que no hay nota para el cliente que enviar."
+    },
+    "combine": {
+      "notCombinable": "El pedido #{number} no se puede combinar. Solo se pueden combinar pedidos abiertos que no estén en espera ni en otro pedido combinado.",
+      "addressMismatch": "Estos pedidos no van a la misma dirección. Corrige primero la dirección de envío.",
+      "zoneMismatch": "Estos pedidos están en zonas distintas. Mueve uno a la zona del otro primero.",
+      "freightZone": "Los pedidos de una zona de flete no se pueden combinar.",
+      "labelBought": "El pedido #{number} tiene una etiqueta de envío. Anúlala primero con un reempaque.",
+      "tooMany": "Un pedido combinado tiene como máximo 10 pedidos.",
+      "splitFirst": "El pedido #{number} está en un pedido combinado. Sepáralo del grupo antes de cancelarlo."
     }
   },
   "emails": {

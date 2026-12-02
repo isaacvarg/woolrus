@@ -1,3 +1,4 @@
+import { orderAddressKey } from "@woolrus/core";
 import { createDb, type WorkflowStatus } from "@woolrus/db";
 
 const db = createDb();
@@ -99,6 +100,11 @@ export async function createOrder({
       customerName,
       shippingAddress: { ...address, address1: street },
       billingAddress: address,
+      // As import sets it (SPEC-combined-orders).
+      addressKey: orderAddressKey({
+        shipTo: null,
+        shippingAddress: { ...address, address1: street },
+      }),
       totalCents: 1000,
       orderedAt,
       wooModifiedAt: now,

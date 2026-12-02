@@ -1,6 +1,7 @@
 import type { OrderShipping, ShipToActionInput } from "@woolrus/contracts";
 import { type Db, type DbTx, Prisma, type WorkflowStatus } from "@woolrus/db";
 import { recordAudit } from "../audit";
+import { refreshAddressKey } from "../combine/address-key";
 import { AppError } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { notifyOrderChanged } from "../workflow/notify";
@@ -43,6 +44,7 @@ export async function keepOriginalAddress(
         shipToResidential: null,
       },
     });
+    await refreshAddressKey(tx, orderId);
     const generation = await refetch(tx, orderId, "ADDRESS_CHANGE", { dropRates: true });
     await recordAudit(tx, actor, {
       entityType: "Order",
@@ -70,6 +72,7 @@ export async function recheckAddress(
     // The original stays on show until the fetch resolves it again.
     const { shipToOriginal: _, ...recheck } = cleared;
     await tx.order.update({ where: { id: orderId }, data: recheck });
+    await refreshAddressKey(tx, orderId);
     const generation = await refetch(tx, orderId, "ADDRESS_CHANGE", { dropRates: true });
     await recordAudit(tx, actor, {
       entityType: "Order",
@@ -84,7 +87,8 @@ export async function recheckAddress(
 }
 
 /**
- * The store changed the order's addresses: what was resolved and checked no longer holds. An order
+ * The store changed the order's addresses: what was resolved and checked no longer holds, and the
+ * address key is the new Woo address's (SPEC-combined-orders). An order
  * in QA fetches its rates again; elsewhere the next fetch resolves it. The caller holds the order
  * lock and notifies.
  */
@@ -93,5 +97,6 @@ export async function forgetShipTo(
   order: { id: string; status: WorkflowStatus },
 ): Promise<void> {
   await tx.order.update({ where: { id: order.id }, data: cleared });
+  await refreshAddressKey(tx, order.id);
   if (order.status === "QA") await refetch(tx, order.id, "ADDRESS_CHANGE", { dropRates: true });
 }

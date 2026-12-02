@@ -1,0 +1,43 @@
+// Combined orders (SPEC-combined-orders): orders to the same address picked, packed and shipped
+// together. Each member stays its own order; the lead (earliest ordered) owns the shared packages
+// and labels.
+
+/// A combined order. Never deleted: a dissolved group (fewer than two members left) keeps its row so
+/// the history can link to it. Hand-written in the migration: no order points at a dissolved group.
+model OrderGroup {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  leadOrderId String    @map("lead_order_id") @db.Uuid
+  createdById String    @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  dissolvedAt DateTime? @map("dissolved_at") @db.Timestamptz(3)
+  /// Optimistic lock for group actions (combine, split, transitions).
+  version     Int       @default(1)
+  /// Every order that was split out (or left as the group dissolved), so a dissolved group's page
+  /// still lists its orders. Appended by the split; never trimmed.
+  formerMemberIds String[] @default([]) @map("former_member_ids") @db.Uuid
+
+  lead     Order   @relation("OrderGroupLead", fields: [leadOrderId], references: [id], onDelete: Restrict)
+  createdBy User    @relation("OrderGroupCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  members   Order[] @relation("OrderGroupMembers")
+
+  @@index([leadOrderId])
+  @@map("order_groups")
+}
+
+/// An Admin dismissed a combine suggestion (SPEC-combined-orders "Address key and suggestions"). Stored
+/// per pair of orders, the lower id first (a hand-written CHECK), so a set stays hidden until an order
+/// that no pair covers joins it.
+model CombineDismissal {
+  orderAId      String   @map("order_a_id") @db.Uuid
+  orderBId      String   @map("order_b_id") @db.Uuid
+  dismissedById String   @map("dismissed_by_id") @db.Uuid
+  dismissedAt   DateTime @default(now()) @map("dismissed_at") @db.Timestamptz(3)
+
+  orderA      Order @relation("CombineDismissalA", fields: [orderAId], references: [id], onDelete: Cascade)
+  orderB      Order @relation("CombineDismissalB", fields: [orderBId], references: [id], onDelete: Cascade)
+  dismissedBy User  @relation("CombineDismissedBy", fields: [dismissedById], references: [id], onDelete: Restrict)
+
+  @@id([orderAId, orderBId])
+  @@index([orderBId])
+  @@map("combine_dismissals")
+}

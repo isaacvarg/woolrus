@@ -135,6 +135,8 @@ describe("purgePii (SPEC-operations 'PII anonymization')", () => {
         customerNote: null,
         externalChangeSummary: null,
         shipToMessages: [],
+        // It holds the name and street (SPEC-combined-orders).
+        addressKey: null,
       });
       const reduced = { state: "TX", postcode: "78701", country: "US" };
       expect(o.shippingAddress).toEqual(reduced);

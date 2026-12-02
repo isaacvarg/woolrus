@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
+import { SplitDialog } from "@/components/combined/split-dialog";
 import { AllVoidedBanner } from "@/components/exceptions/all-voided-banner";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Button, Radio, RadioGroup, TextField } from "@/components/ui/fields";
@@ -19,6 +20,7 @@ import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { useReasonText } from "@/lib/reasons";
+import { CombineDialog } from "./combine-dialog";
 import { MoveZoneDialog } from "./move-zone-dialog";
 
 export type Unmet = { messageKey: string; params: Record<string, string | number> };
@@ -293,6 +295,14 @@ export function OrderActions({ order, userId }: { order: OrderView; userId: stri
                 close,
               )
             }
+          />
+        )}
+        {can("combine") && <CombineDialog order={order} />}
+        {can("split") && order.combined && (
+          <SplitDialog
+            groupId={order.combined.groupId}
+            member={{ id: order.id, number: order.number }}
+            label={t("order.actions.split")}
           />
         )}
       </div>
