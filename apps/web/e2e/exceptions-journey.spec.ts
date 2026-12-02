@@ -115,6 +115,9 @@ test("out of stock, void, pack, report, resolve and delete: the exceptions journ
   await resolveVoid.getByText("Refunded", { exact: true }).click();
   await resolveVoid.getByRole("textbox", { name: "Note" }).fill("Refunded in Woo");
   await resolveVoid.getByRole("button", { name: "Mark resolved" }).click();
+  // The dialog closes only once the server has resolved them. The card alone proves nothing: the
+  // debounced search can land while the dialog is open, and the list blanks while it reloads.
+  await expect(resolveVoid).toBeHidden();
   await expect(voidCard).toHaveCount(0);
   expect(await db.itemVoid.count({ where: { orderId: order.id, resolvedAt: null } })).toBe(0);
 
