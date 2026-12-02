@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder, type OrderSpec } from "../../test/factories";
+import { refreshAddressKey } from "./address-key";
 import { combineOrders } from "./combine";
 import { dismissCombine, suggestCombines } from "./suggest";
 
@@ -115,6 +116,40 @@ describe("suggestCombines", () => {
       ["1240", true],
       ["1251", false],
     ]);
+  });
+
+  it("still matches a lead whose ship-to the carrier corrected", async () => {
+    const actor = await admin();
+    const lead = await order({ number: "1234" });
+    const other = await order({ number: "1240" });
+    const group = await combineOrders(db, actor, {
+      orders: [lead, other].map((o) => ({ id: o.id, expectedVersion: o.version })),
+      reason: "Same address",
+    });
+    // The rate fetch stores the checked address, corrected, next to the one it resolved.
+    await db.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: lead.id },
+        data: {
+          shipTo: { ...address, city: "AUSTIN CITY", postalCode: "78701-0042" },
+          shipToOriginal: address,
+          shipToStatus: "CORRECTED",
+        },
+      });
+      await refreshAddressKey(tx, lead.id);
+    });
+    const late = await order({ number: "1251" });
+
+    const [suggestion] = await suggestCombines(db, actor);
+    expect(suggestion?.group?.id).toBe(group.id);
+    expect(suggestion?.orders.map((o) => o.number)).toEqual(["1234", "1240", "1251"]);
+    await expect(
+      combineOrders(db, actor, {
+        orders: [{ id: late.id, expectedVersion: late.version }],
+        group: { id: group.id, expectedVersion: group.version },
+        reason: "Same address",
+      }),
+    ).resolves.toMatchObject({ members: expect.any(Array) });
   });
 
   it("offers the oldest orders up to the 10-order maximum, keeping a Pending one", async () => {

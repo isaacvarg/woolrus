@@ -71,9 +71,18 @@ describe("addressKey", () => {
 });
 
 describe("orderAddressKey", () => {
-  it("reads the ship-to when set, otherwise the Woo shipping address", () => {
-    const shipTo = { ...base, address1: "500 Congress Ave" };
-    expect(orderAddressKey({ shipTo, shippingAddress: base })).toBe(addressKey(shipTo));
-    expect(orderAddressKey({ shipTo: null, shippingAddress: base })).toBe(addressKey(base));
+  it("reads the ship-to as resolved before the carrier's check, otherwise the Woo address", () => {
+    const resolved = { ...base, address1: "500 Congress Ave" };
+    expect(orderAddressKey({ shipToOriginal: resolved, shippingAddress: base })).toBe(
+      addressKey(resolved),
+    );
+    expect(orderAddressKey({ shipToOriginal: null, shippingAddress: base })).toBe(addressKey(base));
+  });
+
+  it("ignores the carrier's correction of the ship-to", () => {
+    const corrected = { ...base, address1: "123 MAIN ST", postalCode: "78701-2345", city: "AUS" };
+    expect(
+      orderAddressKey({ shipTo: corrected, shipToOriginal: base, shippingAddress: base }),
+    ).toBe(addressKey(base));
   });
 });

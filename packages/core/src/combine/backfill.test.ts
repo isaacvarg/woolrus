@@ -5,8 +5,9 @@ import { resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { orderAddressKey } from "./address-key";
 
-// SPEC-combined-orders "Schema additions": the migration backfills `orders.address_key` for open
-// orders with a SQL copy of `addressKey`. The test replays that section over orders with tricky
+// SPEC-combined-orders "Schema additions": the migrations backfill `orders.address_key` for open
+// orders with a SQL copy of `addressKey`. The test replays the latest one (which recomputes every
+// open order's key, from the ship-to as resolved before the carrier's check) over orders with tricky
 // addresses, inside a transaction it rolls back, and checks SQL and core agree on every one.
 
 const db: Db = testDb();
@@ -15,7 +16,7 @@ beforeEach(() => resetDb(db));
 
 const migration = readFileSync(
   new URL(
-    "../../../db/prisma/migrations/20261201100000_combined_orders/migration.sql",
+    "../../../db/prisma/migrations/20261202100000_combined_orders_key_ignores_carrier/migration.sql",
     import.meta.url,
   ),
   "utf8",
@@ -78,9 +79,11 @@ describe("combined-orders address key backfill", () => {
     for (const shippingAddress of addresses) {
       open.push((await createOrder(db, { shippingAddress })).order);
     }
-    const shipTo = { ...addresses[0], address1: "500 Congress Ave", postalCode: "78701-0001" };
+    // Resolved from billing (shipping had no street), then corrected by the carrier.
+    const shipToOriginal = { ...addresses[0], address1: "500 Congress Ave" };
+    const shipTo = { ...shipToOriginal, city: "Austin City", postalCode: "78701-0001" };
     const withShipTo = (await createOrder(db, { shippingAddress: addresses[1] })).order;
-    await db.order.update({ where: { id: withShipTo.id }, data: { shipTo } });
+    await db.order.update({ where: { id: withShipTo.id }, data: { shipTo, shipToOriginal } });
     const closed = [
       (await createOrder(db, { status: "COMPLETED" })).order,
       (await createOrder(db, { status: "CANCELLED" })).order,
@@ -107,10 +110,15 @@ describe("combined-orders address key backfill", () => {
 
     for (const [i, order] of open.entries()) {
       expect(keys.get(order.id), JSON.stringify(addresses[i])).toBe(
-        orderAddressKey({ shipTo: null, shippingAddress: addresses[i] }),
+        orderAddressKey({ shippingAddress: addresses[i] }),
       );
     }
-    expect(keys.get(withShipTo.id)).toBe(orderAddressKey({ shipTo, shippingAddress: null }));
+    expect(keys.get(withShipTo.id)).toBe(
+      orderAddressKey({ shipToOriginal, shippingAddress: null }),
+    );
+    expect(keys.get(withShipTo.id)).not.toBe(
+      orderAddressKey({ shipToOriginal: shipTo, shippingAddress: null }),
+    );
     for (const order of closed) expect(keys.get(order.id)).toBeNull();
     // The samples aren't trivially equal: some share a key, others don't.
     expect(new Set(open.map((o) => keys.get(o.id))).size).toBeGreaterThan(4);

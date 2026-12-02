@@ -66,14 +66,21 @@ export function addressKey(address: unknown): string | null {
   return keyFields.map((field) => parts[field]).join("|");
 }
 
-/** An order's key: from the ship-to once it is set (it serves rates and labels), else from Woo. */
+/**
+ * An order's key: from the ship-to as resolved from the Woo addresses before the carrier checked it
+ * (`shipToOriginal`), else from the Woo shipping address. Never from the checked `shipTo`: a
+ * carrier's correction (ZIP+4, casing, a city's spelling) would otherwise part a lead from members
+ * whose ship-to wasn't checked yet, so suggestions and adding to the group would stop matching.
+ * `shipTo` is accepted only so callers can pass an order row as it is.
+ */
 export function orderAddressKey(order: {
-  shipTo: unknown;
+  shipToOriginal?: unknown;
+  shipTo?: unknown;
   shippingAddress: unknown;
 }): string | null {
-  const shipTo = order.shipTo;
-  const useShipTo = typeof shipTo === "object" && shipTo !== null && !Array.isArray(shipTo);
-  return addressKey(useShipTo ? shipTo : order.shippingAddress);
+  const resolved = order.shipToOriginal;
+  const useResolved = typeof resolved === "object" && resolved !== null && !Array.isArray(resolved);
+  return addressKey(useResolved ? resolved : order.shippingAddress);
 }
 
 /**
@@ -83,7 +90,7 @@ export function orderAddressKey(order: {
 export async function refreshAddressKey(tx: DbTx, orderId: string): Promise<void> {
   const order = await tx.order.findUniqueOrThrow({
     where: { id: orderId },
-    select: { shipTo: true, shippingAddress: true },
+    select: { shipToOriginal: true, shippingAddress: true },
   });
   await tx.order.update({ where: { id: orderId }, data: { addressKey: orderAddressKey(order) } });
 }

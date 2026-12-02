@@ -82,9 +82,10 @@ floor sees one unit of work.
 
 `addressKey(address)` is a pure function. It joins name, company, address 1, address 2, city, state, postcode and
 country after trimming, lower-casing, removing punctuation and collapsing whitespace. US postcodes are cut to 5
-digits and `Apt`/`Apartment`/`#` and `Suite`/`Ste` are made the same. It reads `shipTo` when set, otherwise the Woo
-shipping address. It is stored on `Order.addressKey`, set at import and recomputed when the ship-to or Woo address
-changes.
+digits and `Apt`/`Apartment`/`#` and `Suite`/`Ste` are made the same. It reads the ship-to as resolved from Woo
+(`shipToOriginal`) when set, otherwise the Woo shipping address; corrections by the carrier's address check
+don't change the key. It is stored on `Order.addressKey`, set at import and recomputed when the ship-to or Woo
+address changes.
 
 **Suggestions** (`suggestCombines(db, actor)`, `order.combine`) are sets of 2+ open orders with the same
 `addressKey`, in the same non-freight zone, that are not on hold and have no live label. Each set has either:
