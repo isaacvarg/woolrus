@@ -71,6 +71,9 @@ export function CombineDialog({
   const rows = (candidates.data?.rows ?? []).filter((row) => row.id !== order?.id);
   // Ticked orders stay listed while the search changes.
   const shown = [...picked.filter((p) => !rows.some((r) => r.id === p.id)), ...rows];
+  // Sent with the freshest version listed, so a retry after a refused, stale combine isn't refused
+  // again for the versions ticked before the refetch.
+  const latest = picked.map((p) => rows.find((r) => r.id === p.id) ?? p);
 
   const combine = useMutation({
     mutationFn: () => {
@@ -81,13 +84,13 @@ export function CombineDialog({
       if (groupId) {
         if (!group) throw new Error("combined order not loaded");
         return client.combine.combine({
-          orders: picked.map(versioned),
+          orders: latest.map(versioned),
           group: { id: groupId, expectedVersion: group.version },
           reason: reason.trim(),
         });
       }
       return client.combine.combine({
-        orders: [...(order ? [order] : []), ...picked].map(versioned),
+        orders: [...(order ? [order] : []), ...latest].map(versioned),
         reason: reason.trim(),
       });
     },
@@ -110,6 +113,8 @@ export function CombineDialog({
       ]),
   });
 
+  // A combined order that won't load leaves nothing to add to: say why rather than just disable.
+  const shownError = error ?? (current.isError ? errorMessage(current.error) : null);
   const label = groupId ? t("order.actions.addOrders") : t("order.actions.combine");
   return (
     <DialogTrigger
@@ -180,9 +185,9 @@ export function CombineDialog({
               value={reason}
               onChange={setReason}
             />
-            {error && (
+            {shownError && (
               <p role="alert" className="alert alert-error">
-                {error}
+                {shownError}
               </p>
             )}
             <div className="modal-action">
