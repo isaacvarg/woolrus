@@ -8,7 +8,13 @@ import { orpc } from "@/lib/orpc";
 /** All Orders' link to Combine suggestions, with how many there are (Admin only). */
 export function CombineSuggestionsLink() {
   const t = useTranslations();
-  const suggestions = useQuery(orpc.combine.suggestions.queryOptions());
+  // The whole suggestions query, just for a count: a minute old is fine, and a combine or split
+  // invalidates it anyway.
+  const suggestions = useQuery({
+    ...orpc.combine.suggestions.queryOptions(),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
   const count = suggestions.data?.length ?? 0;
   return (
     <Link
