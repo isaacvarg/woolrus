@@ -13,6 +13,7 @@ import { operations } from "./operations";
 import { orders } from "./orders";
 import { packChecks } from "./pack-checks";
 import { packing } from "./packing";
+import { pickGroups } from "./pick-groups";
 import { pickBatches, picking } from "./picking";
 import { priorityRules } from "./priority-rules";
 import { qa } from "./qa";
@@ -43,6 +44,7 @@ export * from "./order-activity";
 export * from "./orders";
 export * from "./pack-checks";
 export * from "./packing";
+export * from "./pick-groups";
 export * from "./picking";
 export * from "./priority-rules";
 export * from "./qa";
@@ -77,6 +79,7 @@ export const contract = {
   packChecks,
   qa,
   pickBatches,
+  pickGroups,
   priorityRules,
   zoneRules,
   sync,

@@ -37,6 +37,7 @@ export default async function QueuePage({
         canPrint={!!actor && can(actor, "label.print")}
         canShip={!!actor && can(actor, "order.ship")}
         canRepack={!!actor && can(actor, "order.repack")}
+        canManageGroups={!!actor && can(actor, "settings.manage")}
       />
     </section>
   );

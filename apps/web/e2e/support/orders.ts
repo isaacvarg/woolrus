@@ -42,6 +42,7 @@ export async function createOrder({
   orderedAt = new Date(),
   rushOrderLine = false,
   sku = "E2E-SKU",
+  lineName = "E2E item",
   attributes = [],
   ownProduct = false,
   productSize,
@@ -60,6 +61,8 @@ export async function createOrder({
   rushOrderLine?: boolean;
   /** The first line's SKU, e.g. one a test's priority rule matches. */
   sku?: string;
+  /** The first line's name, e.g. one a pick group's "name contains" filter matches. */
+  lineName?: string;
   /** The first line's size and checkout options, as sync stores them. */
   attributes?: { name: string; option: string }[];
   /** Gives the first line a product of its own (deleted with the order), e.g. to link a barcode to. */
@@ -116,7 +119,7 @@ export async function createOrder({
             wooLineItemId: wooOrderId,
             productId: product?.id ?? null,
             sku,
-            name: "E2E item",
+            name: lineName,
             quantity,
             unitPriceCents: 500,
             attributes,

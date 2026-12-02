@@ -44,7 +44,7 @@ const unitWeight = (line: SuggestionLine) => line.variationWeightOz ?? line.prod
  * Weight in hundredths of an ounce (weights are stored to two decimals, so sums stay exact), and how
  * many lines had no weight (counted as 0).
  */
-function weighOrder(order: SuggestionOrder) {
+export function weighOrder(order: SuggestionOrder) {
   let hundredths = 0;
   let missing = 0;
   for (const line of order.lines) {

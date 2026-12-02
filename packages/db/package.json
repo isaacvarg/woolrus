@@ -11,7 +11,8 @@
     "./demo-reporting": "./prisma/seed-reporting.ts",
     "./seed-freight": "./prisma/seed-freight.ts",
     "./demo-zones": "./prisma/seed-zones.ts",
-    "./demo-freight": "./prisma/seed-freight-demo.ts"
+    "./demo-freight": "./prisma/seed-freight-demo.ts",
+    "./demo-pick-groups": "./prisma/seed-pick-groups.ts"
   },
   "scripts": {
     "generate": "prisma generate",

@@ -19,6 +19,8 @@ import { orpc } from "@/lib/orpc";
 import { zonePath } from "@/lib/queues";
 import { useReasonText } from "@/lib/reasons";
 import { ageParts } from "./age";
+import { PendingViewSwitch, usePendingView } from "./pending-view";
+import { groupKey, PickGroups, usePickGroups } from "./pick-groups";
 import { type BatchOrder, PickTogether } from "./pick-together";
 import { SuggestedBatches } from "./suggested-batches";
 
@@ -54,6 +56,7 @@ export function QueueTable({
   canPrint = false,
   canShip = false,
   canRepack = false,
+  canManageGroups = false,
 }: {
   stage: QueueStage;
   /** The zone whose queue this is (SPEC-zones "Queues and UI"). */
@@ -69,6 +72,8 @@ export function QueueTable({
   canPrint?: boolean;
   canShip?: boolean;
   canRepack?: boolean;
+  /** Admins get a "Set up pick groups" link when there are none. */
+  canManageGroups?: boolean;
 }) {
   const t = useTranslations();
   const reasonText = useReasonText();
@@ -96,10 +101,32 @@ export function QueueTable({
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),
   );
-  const rows = queue.data?.pages.flatMap((page) => page.rows) ?? [];
+  const loadedRows = queue.data?.pages.flatMap((page) => page.rows) ?? [];
   const now = Date.now();
   const onHold = stage === "ON_HOLD";
   const showBeginPicking = stage === "PENDING" && canBeginPicking;
+
+  // Suggested batches or pick groups (A2), per device; both hidden while the queue is searched.
+  const [view, setView] = usePendingView();
+  const showCards = showBeginPicking && search === "";
+  const groups = usePickGroups(zoneId, showCards && view === "groups");
+  // A group card's body filters the table to its orders, client-side. Switching views, searching,
+  // **Select these**, or the group emptying (or going) on a refetch clears it: an empty card can't
+  // be tapped, so a filter left on it would strand the picker on "No orders".
+  const [groupFilter, setGroupFilter] = useState<string | null>(null);
+  useEffect(() => {
+    if (search !== "") setGroupFilter(null);
+  }, [search]);
+  const filterCard =
+    showCards && view === "groups"
+      ? groups.data?.groups.find((card) => groupKey(card) === groupFilter && card.orders.length > 0)
+      : undefined;
+  const staleFilter = groupFilter !== null && !filterCard && (view !== "groups" || !!groups.data);
+  useEffect(() => {
+    if (staleFilter) setGroupFilter(null);
+  }, [staleFilter]);
+  const filterIds = filterCard ? new Set(filterCard.orders.map((o) => o.id)) : null;
+  const rows = filterIds ? loadedRows.filter((row) => filterIds.has(row.id)) : loadedRows;
   const showStartPacking = stage === "PACKING" && canPack;
   const showStartQa = stage === "QA" && canQa;
   const showPrint = stage === "READY" && canPrint;
@@ -117,10 +144,11 @@ export function QueueTable({
   // suggestion's orders at the versions the card was built from, so entries are `BatchOrder`s.
   const [selected, setSelected] = useState<Map<string, BatchOrder>>(() => new Map());
   const printLabels = useLabelPrint({ onPrinted: () => setSelected(new Map()) });
-  // **Select these** can tick orders past the loaded pages (suggestions read 200 orders, a page is
-  // 50): load pages until every ticked order has a row, so the picker can see and untick it.
+  // **Select these** and a group's filter can reach orders past the loaded pages (the cards read
+  // 500 orders, a page is 50): load pages until every one has a row, so the picker can see it.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = queue;
-  const unloaded = [...selected.keys()].some((id) => !rows.some((row) => row.id === id));
+  const loadedIds = new Set(loadedRows.map((row) => row.id));
+  const unloaded = [...selected.keys(), ...(filterIds ?? [])].some((id) => !loadedIds.has(id));
   useEffect(() => {
     if (unloaded && hasNextPage && !isFetchingNextPage) fetchNextPage();
   }, [unloaded, hasNextPage, isFetchingNextPage, fetchNextPage]);
@@ -195,7 +223,17 @@ export function QueueTable({
         <Input className="input input-lg w-full" placeholder={t("queue.searchPlaceholder")} />
       </SearchField>
 
-      {showBeginPicking && (
+      {showCards && (
+        <PendingViewSwitch
+          view={view}
+          onChange={(next) => {
+            setGroupFilter(null);
+            setView(next);
+          }}
+        />
+      )}
+
+      {showBeginPicking && view === "suggestions" && (
         <SuggestedBatches
           zoneId={zoneId}
           hidden={search !== ""}
@@ -204,6 +242,25 @@ export function QueueTable({
           }
           beginningId={beginPicking.isPending ? (beginPicking.variables?.id ?? null) : null}
           onSelect={(orders) => setSelected(new Map(orders.map((order) => [order.id, order])))}
+        />
+      )}
+
+      {showCards && view === "groups" && (
+        <PickGroups
+          data={groups.data}
+          error={groups.error}
+          filterKey={filterCard ? groupFilter : null}
+          onFilter={setGroupFilter}
+          onBeginPicking={({ id, version }) =>
+            beginPicking.mutate({ id, expectedVersion: version })
+          }
+          beginningId={beginPicking.isPending ? (beginPicking.variables?.id ?? null) : null}
+          onSelect={(orders) => {
+            // Ticks the filter would hide couldn't be reviewed before Pick together.
+            setGroupFilter(null);
+            setSelected(new Map(orders.map((order) => [order.id, order])));
+          }}
+          canManageGroups={canManageGroups}
         />
       )}
 
@@ -232,6 +289,22 @@ export function QueueTable({
           orderNumbers={new Map([...selected].map(([id, row]) => [id, row.number]))}
           onRepacked={() => setSelected(new Map())}
         />
+      )}
+
+      {filterCard && (
+        <div role="status" className="flex flex-wrap items-center gap-2">
+          <span>
+            {t("queue.groups.showing", {
+              name:
+                filterCard.group?.name ??
+                groups.data?.catchAllName ??
+                t("pickGroups.catchAllDefault"),
+            })}
+          </span>
+          <Button className="btn-sm btn-ghost" onPress={() => setGroupFilter(null)}>
+            {t("queue.showAll")}
+          </Button>
+        </div>
       )}
 
       <div className="overflow-x-auto rounded-box bg-base-100 shadow-sm">
@@ -292,7 +365,10 @@ export function QueueTable({
             )}
             {queue.isSuccess && rows.length === 0 && (
               <tr>
-                <td colSpan={columns}>{t("queue.noOrders")}</td>
+                <td colSpan={columns}>
+                  {/* A group's orders past the loaded pages are still on their way. */}
+                  {filterIds && unloaded && hasNextPage ? t("common.loading") : t("queue.noOrders")}
+                </td>
               </tr>
             )}
             {rows.map((row) => {
@@ -505,7 +581,8 @@ export function QueueTable({
         </table>
       </div>
 
-      {queue.hasNextPage && (
+      {/* Filtered to a group, more pages load on their own and add nothing to see. */}
+      {queue.hasNextPage && !filterIds && (
         <Button
           className="btn-outline"
           isPending={queue.isFetchingNextPage}

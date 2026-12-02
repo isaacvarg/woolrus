@@ -417,6 +417,59 @@
     "enabledToast": "Rule “{name}” enabled.",
     "disabledToast": "Rule “{name}” disabled."
   },
+  "pickGroups": {
+    "title": "Pick groups",
+    "intro": "Pickers can switch the Pending queue to Groups and pick one group's orders together. An order is in a group when any of its lines matches any of the group's filters.",
+    "add": "Add group",
+    "edit": "Edit",
+    "editGroup": "Edit group “{name}”",
+    "delete": "Delete",
+    "deleteGroup": "Delete group “{name}”",
+    "deleteBody": "Its orders go to the next group that matches, or to the catch-all.",
+    "group": "Group",
+    "name": "Name",
+    "filters": "Filters",
+    "filtersHint": "1 to 10. Any one matching is enough.",
+    "filterType": "Filter {number} type",
+    "filterValue": "Filter {number} text",
+    "filterItemType": "Filter {number} item type",
+    "addFilter": "Add filter",
+    "removeFilter": "Remove filter {number}",
+    "types": {
+      "nameContains": "Name contains",
+      "skuContains": "SKU contains",
+      "itemType": "Item type"
+    },
+    "chip": {
+      "nameContains": "Name contains {value}",
+      "skuContains": "SKU contains {value}",
+      "itemType": "Item type: {name}"
+    },
+    "unnamedType": "Unknown type ({id})",
+    "removedType": "{name} (removed in Lumexia)",
+    "removedTypeUnnamed": "Removed in Lumexia ({id})",
+    "chooseType": "Choose an item type",
+    "noTypes": "Lumexia has no item types.",
+    "typesReadOnly": "Lumexia can't be reached, so item types can't be chosen right now.",
+    "actions": "Actions",
+    "moveUp": "Move “{name}” up",
+    "moveDown": "Move “{name}” down",
+    "empty": "No groups yet: every Pending order is in the catch-all.",
+    "created": "Group “{name}” added",
+    "updated": "Group “{name}” saved",
+    "deleted": "Group “{name}” deleted",
+    "catchAll": "Catch-all",
+    "catchAllHint": "Always last. It holds the Pending orders that match no group.",
+    "catchAllName": "Catch-all name",
+    "catchAllDefault": "Everything else",
+    "catchAllSaved": "Catch-all name saved",
+    "allowMultiple": "An order can be in several groups",
+    "allowMultipleHelp": "Off: an order goes to the first group that matches, top to bottom.",
+    "allowMultipleOn": "Orders now join every group they match",
+    "allowMultipleOff": "Orders now join only the first group they match",
+    "manage": "Pick groups",
+    "manageHint": "Group the Pending queue by kinds of product."
+  },
   "queue": {
     "labelState": {
       "purchasing": "Buying labels",
@@ -458,11 +511,12 @@
     "suggestions": {
       "title": "Suggested batches",
       "card": "Suggested batch {index}",
-      "summary": "{orders, plural, one {# order} other {# orders}} · {units, plural, one {# item} other {# items}} · {stops, plural, one {# stop} other {# stops}}",
-      "oldest": "Oldest #{number}, {age}",
-      "weightIncomplete": "weight incomplete",
+      "summary": "{orders, plural, one {# order} other {# orders}} · {units, plural, one {# item} other {# items}}",
+      "shares": "Shares: {products}",
+      "more": "+{count} more",
+      "orders": "{count, plural, one {# order} other {# orders}}",
+      "sharedIn": "{name} ×{units} in {orders, plural, one {# order} other {# orders}}",
       "overWeight": "Over cart weight",
-      "shared": "{name} ×{units} · {orders} orders",
       "pickThese": "Pick these",
       "selectThese": "Select these",
       "finishFirst": "Finish Batch {number} first"
@@ -486,7 +540,20 @@
       "printed": "Printed {times}×"
     },
     "packagesColumn": "Packages",
-    "printColumn": "Labels"
+    "printColumn": "Labels",
+    "view": {
+      "label": "Pending view",
+      "suggestions": "Suggested batches",
+      "groups": "Groups"
+    },
+    "groups": {
+      "title": "Pick groups",
+      "noOrders": "No orders",
+      "batchTakes": "Pick these takes {count} ({weight})",
+      "showing": "Showing {name} ·",
+      "setUp": "Set up pick groups",
+      "truncated": "Showing the oldest {count} Pending orders"
+    }
   },
   "order": {
     "title": "Order #{number}",
@@ -1566,6 +1633,10 @@
     "boxGroup": {
       "nameTaken": "A box group with this name already exists.",
       "notFound": "This box group no longer exists."
+    },
+    "pickGroup": {
+      "nameTaken": "A pick group with this name already exists.",
+      "notFound": "This pick group no longer exists."
     },
     "field": {
       "invalid": "This value isn't valid.",

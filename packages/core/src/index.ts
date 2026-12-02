@@ -93,6 +93,7 @@ export * from "./picking/batch-complete";
 export * from "./picking/batch-scan";
 export * from "./picking/batches";
 export * from "./picking/complete";
+export * from "./picking/groups";
 export * from "./picking/link-barcode";
 export * from "./picking/queries";
 export * from "./picking/scan";

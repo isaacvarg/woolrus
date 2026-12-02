@@ -55,6 +55,10 @@ model Settings {
   pickBatchSuggestionCount Int           @default(3) @map("pick_batch_suggestion_count")
   /// Cart weight limit for suggested batches in ounces, 16–8000; null is off (SPEC-picking A1).
   pickBatchMaxWeightOz     Int?          @default(3200) @map("pick_batch_max_weight_oz")
+  /// An order joins every pick group it matches, not only the first (SPEC-picking A2).
+  pickGroupsAllowMultiple  Boolean       @default(false) @map("pick_groups_allow_multiple")
+  /// The pick groups' catch-all name, 1–60 characters; null shows the translated default (SPEC-picking A2).
+  pickGroupCatchAllName    String?       @map("pick_group_catch_all_name")
   qaMustDifferFromPacker   Boolean       @default(false) @map("qa_must_differ_from_packer")
   weightDisplay            WeightDisplay @default(LB_OZ) @map("weight_display")
   /// Per-stage SLA thresholds in minutes, e.g. { "PENDING": 240, "PICKING": 60 } (FR-LIST-05).
