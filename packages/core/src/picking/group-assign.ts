@@ -32,7 +32,9 @@ export function lineMatches(line: GroupLine, filter: PickGroupFilter): boolean {
     case "nameContains":
       return containsIgnoringCase(line.name, filter.value);
     case "skuContains":
-      return line.sku !== null && containsIgnoringCase(line.sku.trim(), filter.value.trim());
+      // Spaces around the SKU can't matter: the filter text is trimmed (the contract parses stored
+      // filters too), so it never starts or ends with one.
+      return line.sku !== null && containsIgnoringCase(line.sku, filter.value);
     case "itemType":
       return (
         line.lumexiaItemTypeId !== null &&
