@@ -23,9 +23,17 @@ Run in this order and stop at the first failure:
 3. `pnpm --filter @woolrus/db migrate:check`
 4. `pnpm test` (add `-- --maxWorkers=3` when other sessions are testing on this machine)
 5. `pnpm build`
-6. `pnpm --filter @woolrus/web test:e2e` (desktop and tablet, every spec)
+6. **Reset the dev server.** `pnpm build` writes into `apps/web/.next`, the same folder `next dev` uses. A dev
+   server on that cache reloads the page in a loop, and most e2e specs then fail.
+   - Stop any dev server this checkout started.
+   - Check nothing else holds port 3000 (`ss -ltnp 'sport = :3000'`). Playwright reuses a server already on
+     that port, which may be another checkout's code. If one is there, ask before stopping it.
+   - Delete `apps/web/.next`. Playwright then starts a fresh `pnpm dev`.
+   - Don't start the worker. The e2e specs run its jobs themselves, as in CI, and a live worker would race
+     them.
+7. `pnpm --filter @woolrus/web test:e2e` (desktop and tablet, every spec)
 
-Long steps (4–6) run in the background; wait for the notification rather than polling.
+Long steps (4, 5 and 7) run in the background; wait for the notification rather than polling.
 
 ## 3. Fix what it finds
 
