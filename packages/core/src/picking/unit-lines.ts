@@ -2,6 +2,7 @@ import type { PickLine, PickLinePart, PickStatus } from "@woolrus/contracts";
 import type { DbTx, Prisma } from "@woolrus/db";
 import { unitOrders } from "../combine/queries";
 import { lineAndPackageNoteCounts } from "../notes/targets";
+import { isFloorLine } from "../workflow/floor-lines";
 import { displayName } from "../workflow/people";
 import { toAttributes } from "../workflow/queries";
 import { type LineRow, lineInclude } from "./lines";
@@ -50,7 +51,7 @@ export const lineKey = (row: Pick<LineRow, "id" | "productId" | "variationId" | 
 
 const activeOf = (row: LineRow) =>
   Math.max(row.quantity - row.voids.reduce((sum, v) => sum + v.quantity, 0), 0);
-const isWork = (row: LineRow) => (row.product?.physical ?? true) && activeOf(row) > 0;
+const isWork = (row: LineRow) => isFloorLine(row) && activeOf(row) > 0;
 const done = (status: PickStatus) => status === "PICKED" || status === "SUBSTITUTED";
 
 /** The work lines grouped into aggregated lines, each in fill order, the lines in pick order. */

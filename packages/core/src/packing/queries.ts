@@ -18,6 +18,7 @@ import { pickOrder } from "../picking/sort";
 import { lineKey } from "../picking/unit-lines";
 import { toNumber } from "../units";
 import { toOrderDetails } from "../workflow/detail";
+import { isFloorLine } from "../workflow/floor-lines";
 import { evaluateGate, loadGateSnapshot } from "../workflow/gates";
 import { toAttributes } from "../workflow/queries";
 import { loadCheckSettings, toCheckPackage, unitOf } from "./check-inputs";
@@ -39,7 +40,8 @@ export const packageInclude = {
 
 export type PackageRow = Prisma.PackageGetPayload<{ include: typeof packageInclude }>;
 
-export const isPhysical = (row: LineRow) => row.product?.physical ?? true;
+/** A line the floor packs (`isFloorLine`). */
+export const isPhysical = (row: LineRow) => isFloorLine(row);
 
 /**
  * Lines of a combined order that pack as one card: picking's aggregated line (`lineKey`: product,

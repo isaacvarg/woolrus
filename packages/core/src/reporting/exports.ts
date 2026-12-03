@@ -15,6 +15,7 @@ import { searchFilter } from "../exceptions/search";
 import { voidListFilter } from "../exceptions/voids-queries";
 import { type Actor, assertCan } from "../permissions";
 import type { CsvExport } from "../rate-lab/exports";
+import { floorLineSql } from "../workflow/floor-lines";
 import { liveLabelStatuses } from "../workflow/gates";
 import { orderListOrderBy, orderListWhere } from "../workflow/queries";
 
@@ -197,13 +198,13 @@ export async function ordersCsv(
           AND l.status::text = ANY(${[...liveLabelStatuses]})) AS tracking
     FROM orders o
     LEFT JOIN LATERAL (
-      -- Physical lines and their active units, as the queues count them.
+      -- Floor lines and their active units, as the queues count them.
       SELECT COUNT(*) AS items, SUM(GREATEST(i.quantity - COALESCE((
           SELECT SUM(v.quantity) FROM item_voids v
           WHERE v.order_item_id = i.id AND v.undone_at IS NULL
         ), 0), 0)) AS units
       FROM order_items i LEFT JOIN products p ON p.id = i.product_id
-      WHERE i.order_id = o.id AND COALESCE(p.physical, true)
+      WHERE i.order_id = o.id AND ${floorLineSql}
     ) lines ON TRUE
     WHERE o.id = ANY(${batch}::uuid[])`;
 

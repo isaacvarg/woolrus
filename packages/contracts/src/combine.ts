@@ -56,8 +56,10 @@ export const CombinedOrderLine = z.object({
   quantity: z.number().int(),
   /** Quantity minus voids that aren't undone. */
   activeQuantity: z.number().int(),
-  /** False for lines nobody handles on the floor (Rush Order). */
+  /** The line's product is physical (a missing product counts as physical). */
   physical: z.boolean(),
+  /** Worked on the floor (picked, packed, QA-verified); false for lines like Rush Order. */
+  floor: z.boolean(),
 });
 export type CombinedOrderLine = z.infer<typeof CombinedOrderLine>;
 

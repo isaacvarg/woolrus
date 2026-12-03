@@ -5,6 +5,7 @@ import { AppError, notFound } from "../errors";
 import { storedResult, withIdempotency } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
 import { claimExpiryMinutes, holdsClaim, isClaimLive, touchClaim } from "../workflow/claims";
+import { isFloorLine } from "../workflow/floor-lines";
 import { orderFlow } from "../workflow/flow";
 import { type LockedOrder, lockUnit } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
@@ -194,7 +195,7 @@ async function setLineVerified(
 }
 
 /**
- * The line as QA verifies it, read under the order lock: physical, with units left after voids.
+ * The line as QA verifies it, read under the order lock: a floor line with units left after voids.
  * A service line or one voided to nothing has nothing to verify.
  */
 export async function lineToVerify(tx: DbTx, orderItemId: string) {
@@ -206,8 +207,7 @@ export async function lineToVerify(tx: DbTx, orderItemId: string) {
     },
   });
   const voided = row.voids.reduce((sum, v) => sum + v.quantity, 0);
-  // A line whose product is gone counts as physical, as in the gates.
-  if (!(row.product?.physical ?? true) || row.quantity - voided <= 0) {
+  if (!isFloorLine(row) || row.quantity - voided <= 0) {
     throw new AppError("CONFLICT", "errors.qa.lineNotVerifiable");
   }
   return row;

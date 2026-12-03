@@ -94,7 +94,7 @@ function DrawerBody({ orderId, close }: { orderId: string; close: () => void }) 
                     {line.name} ×{line.quantity}
                   </div>
                   <div className="text-sm opacity-70">
-                    {line.physical && line.pickedBy && line.pickedAt
+                    {line.floor && line.pickedBy && line.pickedAt
                       ? t("order.pickedBy", {
                           name: line.pickedBy.name,
                           time: format.dateTime(line.pickedAt, {
@@ -102,7 +102,7 @@ function DrawerBody({ orderId, close }: { orderId: string; close: () => void }) 
                             timeStyle: "short",
                           }),
                         })
-                      : line.physical
+                      : line.floor
                         ? t("pack.drawerNoPicker")
                         : t("order.notPhysical")}
                   </div>
