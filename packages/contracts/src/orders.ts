@@ -80,6 +80,14 @@ export type DismissExternalChangeInput = z.infer<typeof DismissExternalChangeInp
 export const ForceStatusInput = OrderReasonInput.extend({ to: WorkflowStatus });
 export type ForceStatusInput = z.infer<typeof ForceStatusInput>;
 
+/** A store line's kit, set by an Admin: `kitId` null is **Ship as sold** (SPEC-kits "Per-order correction"). */
+export const SetLineKitInput = OrderReasonInput.extend({ lineId: Id, kitId: Id.nullable() });
+export type SetLineKitInput = z.infer<typeof SetLineKitInput>;
+
+/** Back to the kit rules: the line resolves as at import. */
+export const ResetLineKitInput = OrderVersionInput.extend({ lineId: Id });
+export type ResetLineKitInput = z.infer<typeof ResetLineKitInput>;
+
 /** The zone to move the order to (SPEC-zones "Moving an order"). */
 export const MoveZoneInput = OrderReasonInput.extend({ zoneId: Id });
 export type MoveZoneInput = z.infer<typeof MoveZoneInput>;
@@ -578,6 +586,8 @@ export const OrderView = OrderDetail.extend({
   /** Every quality issue on the order, open first, then newest. */
   issues: z.array(QualityIssueView),
   allowedActions: z.array(OrderAction),
+  /** Store lines the caller may change the kit of (SPEC-kits "Per-order correction"); [] without kit.manage. */
+  kitCorrectableLineIds: z.array(Id),
   wooPush: WooPushView,
   zone: OrderZone,
   combined: OrderCombined,
@@ -762,6 +772,26 @@ export const orders = {
       .input(DismissExternalChangeInput)
       .output(OrderDetail),
   },
+
+  setLineKit: base
+    .route({
+      method: "POST",
+      path: "/orders/{id}/lines/{lineId}/kit",
+      tags,
+      summary:
+        "Change a store line's kit, or ship it as sold, with a reason; before it's worked (admin)",
+    })
+    .input(SetLineKitInput)
+    .output(OrderDetail),
+  resetLineKit: base
+    .route({
+      method: "POST",
+      path: "/orders/{id}/lines/{lineId}/kit/reset",
+      tags,
+      summary: "Return a corrected store line to the kit rules; before it's worked (admin)",
+    })
+    .input(ResetLineKitInput)
+    .output(OrderDetail),
 
   claim: move("claim", "Claim an order"),
   release: base

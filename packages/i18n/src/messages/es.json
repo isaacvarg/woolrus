@@ -663,6 +663,20 @@
       "newKit": "Ahora un kit coincide con este producto, pero el trabajo en el pedido ya había empezado, así que la línea se queda como está.",
       "noKit": "Ya ningún kit coincide con este producto, pero el trabajo ya había empezado, así que la línea conserva sus componentes."
     },
+    "kitCorrection": {
+      "menu": "Opciones del paquete {name}",
+      "change": "Cambiar resolución…",
+      "reset": "Restablecer a automático",
+      "title": "Cambiar cómo se surte {name}",
+      "hint": "Elige el kit cuyos artículos surte el almacén, o envía el paquete como se vendió. La tienda conserva su línea tal como está.",
+      "resolveAs": "Surtir como",
+      "shipAsSold": "Enviar como se vendió",
+      "kitOption": "{name}: {components}",
+      "save": "Cambiar resolución",
+      "changed": "{name} cambió",
+      "resetDone": "{name} vuelve a seguir las reglas de kits",
+      "manualKit": "Kit fijado a mano"
+    },
     "notPhysical": "No se maneja en el almacén",
     "packages": "Paquetes",
     "package": "Paquete {number}",
@@ -2043,7 +2057,8 @@
       "itemNotFound": "Este producto o variación ya no existe.",
       "archived": "Este kit está archivado. Restáuralo primero.",
       "stale": "Alguien más cambió este kit. Cierra el editor y vuelve a abrirlo.",
-      "soldAsLine": "Es un paquete comprado como kit. Elige uno de sus artículos."
+      "soldAsLine": "Es un paquete comprado como kit. Elige uno de sus artículos.",
+      "lineStarted": "El trabajo en esta línea ya empezó, o el pedido ya no está pendiente y libre. Su kit ya no puede cambiar."
     }
   },
   "emails": {

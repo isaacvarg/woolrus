@@ -34,6 +34,7 @@ import { ActivityPanel } from "./activity-panel";
 import { CombinedBanner } from "./combined-banner";
 import { ExternalChangeBanner } from "./external-change-banner";
 import { FreightNote } from "./freight-note";
+import { KitLineMenu } from "./kit-correction";
 import { OrderActions } from "./order-actions";
 import { openIssueSummary, orderTabSearch, parseOrderTab } from "./order-tab";
 
@@ -432,6 +433,17 @@ function isVoidable(order: Order): boolean {
   );
 }
 
+/**
+ * An Admin may change a pack line's resolution, or reset a corrected one, until it's worked
+ * (SPEC-kits "UI"); the server lists the lines that aren't worked yet.
+ */
+function isKitCorrectable(order: Order, line: Order["lines"][number]): boolean {
+  return (
+    order.kitCorrectableLineIds.includes(line.id) &&
+    (isSoldAs(line) || line.resolution === "MANUAL")
+  );
+}
+
 function OrderLines({
   order,
   notes,
@@ -519,6 +531,23 @@ function OrderLines({
                       </div>
                     ))}
                   </dl>
+                )}
+                {isKitCorrectable(order, line) && (
+                  <div className="float-end">
+                    <KitLineMenu
+                      orderId={order.id}
+                      orderVersion={order.version}
+                      line={line}
+                      onChanged={refresh}
+                    />
+                  </div>
+                )}
+                {line.resolution === "MANUAL" && (
+                  <span className="badge badge-outline badge-sm me-1" data-testid="kit-manual">
+                    {t(
+                      line.kit ? "order.kitCorrection.manualKit" : "order.kitCorrection.shipAsSold",
+                    )}
+                  </span>
                 )}
                 {isSoldAs(line) ? (
                   <span className="badge badge-info badge-sm">{t("order.boughtAsPack")}</span>

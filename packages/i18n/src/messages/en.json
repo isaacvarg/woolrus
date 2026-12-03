@@ -663,6 +663,20 @@
       "newKit": "A kit now matches this product, but work on the order had already started, so the line stays as it is.",
       "noKit": "No kit matches this product any more, but work had already started, so the line keeps its components."
     },
+    "kitCorrection": {
+      "menu": "Pack options for {name}",
+      "change": "Change resolution…",
+      "reset": "Reset to automatic",
+      "title": "Change how {name} is fulfilled",
+      "hint": "Choose the kit whose items the floor picks, or ship the pack as sold. The store keeps its line as it is.",
+      "resolveAs": "Fulfil as",
+      "shipAsSold": "Ship as sold",
+      "kitOption": "{name}: {components}",
+      "save": "Change resolution",
+      "changed": "{name} changed",
+      "resetDone": "{name} follows the kit rules again",
+      "manualKit": "Kit set by hand"
+    },
     "notPhysical": "Not handled on the floor",
     "packages": "Packages",
     "package": "Package {number}",
@@ -2043,7 +2057,8 @@
       "itemNotFound": "This product or variation no longer exists.",
       "archived": "This kit is archived. Restore it first.",
       "stale": "Someone else changed this kit. Close the editor and open it again.",
-      "soldAsLine": "This is a pack bought as a kit. Choose one of its items instead."
+      "soldAsLine": "This is a pack bought as a kit. Choose one of its items instead.",
+      "lineStarted": "Work on this line has started, or the order is no longer pending and unclaimed. Its kit can no longer change."
     }
   },
   "emails": {
