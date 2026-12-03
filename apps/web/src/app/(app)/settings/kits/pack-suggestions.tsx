@@ -256,7 +256,7 @@ function CreateAllDialog({
                           })}
                           {s.component.sku && ` · ${s.component.sku}`}
                           {" · "}
-                          {t("kits.openOrders")}: {s.openOrders}
+                          {t("kitSuggestions.openOrders", { count: s.openOrders })}
                         </span>
                       </span>
                     </Checkbox>

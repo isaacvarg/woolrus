@@ -538,6 +538,7 @@
     "empty": "Todos los paquetes tienen kit.",
     "pack": "Paquete",
     "suggestion": "Kit sugerido",
+    "openOrders": "Pedidos abiertos: {count}",
     "noSuggestion": "Sin sugerencia. Elige tú el componente.",
     "weight": "{weight} oz",
     "create": "Crear kit",

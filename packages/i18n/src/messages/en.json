@@ -538,6 +538,7 @@
     "empty": "Every pack has a kit.",
     "pack": "Pack",
     "suggestion": "Suggested kit",
+    "openOrders": "Open orders: {count}",
     "noSuggestion": "No suggestion. Choose the component yourself.",
     "weight": "{weight} oz",
     "create": "Create kit",
@@ -548,7 +549,7 @@
     "untickAll": "Untick all",
     "tickAll": "Tick all",
     "confirm": "{count, plural, one {Create # kit} other {Create # kits}}",
-    "result": "{created, plural, one {# kit created} other {# kits created}}, {skipped} skipped",
+    "result": "{created, plural, one {# kit created} other {# kits created}}, {skipped, plural, one {# skipped} other {# skipped}}",
     "skippedLine": "{name}: {reason}",
     "close": "Close"
   },

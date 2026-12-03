@@ -114,6 +114,8 @@ test("an admin creates the 4-pack kit, renames, archives and restores it", async
   await expect(kitRow(page, tag)).toHaveCount(0);
   await page.getByText("Show archived kits").click();
   await expect(kitRow(page, tag)).toContainText("Archived");
+  // The list doesn't blank out while the archived kits load: the switch keeps its focus.
+  await expect(page.getByRole("switch", { name: "Show archived kits" })).toBeFocused();
   await page.getByRole("button", { name: `Restore kit “${tag} 4-pack”` }).click();
   await expect(toasts(page).getByText(`Kit “${tag} 4-pack” restored`)).toBeVisible();
   await expect(kitRow(page, tag)).not.toContainText("Archived");

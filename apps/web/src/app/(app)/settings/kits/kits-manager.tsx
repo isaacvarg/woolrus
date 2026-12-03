@@ -1,9 +1,9 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Kit, KitItem, KitSaveImpact } from "@woolrus/contracts";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Form } from "react-aria-components";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Button, NumberField, Switch, TextField } from "@/components/ui/fields";
@@ -17,6 +17,9 @@ export type FormState = { name: string; source: KitItem | null; components: Comp
 
 const emptyForm: FormState = { name: "", source: null, components: [] };
 const MAX_COMPONENTS = 20;
+const SEARCH_DEBOUNCE_MS = 250;
+/** `SearchKitItemsInput`'s limit. */
+const SEARCH_MAX = 80;
 
 const sameItem = (a: KitItem, b: KitItem) =>
   a.productId === b.productId && a.variationId === b.variationId;
@@ -41,7 +44,13 @@ export function KitsManager() {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const [showArchived, setShowArchived] = useState(false);
-  const kits = useQuery(orpc.kits.list.queryOptions({ input: { includeArchived: showArchived } }));
+  // The previous list stays up while the toggled one loads, so the switch keeps its place and focus.
+  const kits = useQuery(
+    orpc.kits.list.queryOptions({
+      input: { includeArchived: showArchived },
+      placeholderData: keepPreviousData,
+    }),
+  );
 
   if (kits.isPending) return <p>{t("common.loading")}</p>;
   if (kits.error) {
@@ -142,14 +151,31 @@ function ItemSearch({
   onPick: (item: KitItem) => void;
 }) {
   const t = useTranslations();
+  const errorMessage = useErrorMessage();
+  const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(typed.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [typed]);
   const items = useQuery({
     ...orpc.kits.items.queryOptions({ input: { search } }),
-    enabled: search.trim() !== "",
+    enabled: search !== "",
   });
   return (
     <div className="space-y-1">
-      <TextField label={label} type="search" value={search} onChange={setSearch} />
+      <TextField
+        label={label}
+        type="search"
+        maxLength={SEARCH_MAX}
+        value={typed}
+        onChange={setTyped}
+      />
+      {items.error && (
+        <p role="alert" className="text-sm text-error">
+          {errorMessage(items.error)}
+        </p>
+      )}
       {items.data?.length === 0 && (
         <p className="text-sm text-base-content/70">{t("kits.noItems")}</p>
       )}
@@ -163,6 +189,7 @@ function ItemSearch({
               aria-label={actionLabel(item.name)}
               onPress={() => {
                 onPick(item);
+                setTyped("");
                 setSearch("");
               }}
             >
