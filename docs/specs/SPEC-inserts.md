@@ -2,7 +2,7 @@
 
 **Milestone:** M8 · **Depends on:** `kits` (Woolrus-only kits, component lines, resolvability), `zones` (zone
 conditions, freight), `picking` (pick groups as a condition), `order-activity` (history entries) · **Used by:** — ·
-**State:** spec approved · **Issue:** [#298](https://github.com/isaacvarg/woolrus/issues/298)
+**State:** planned · **Issue:** [#298](https://github.com/isaacvarg/woolrus/issues/298)
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `inserts`. It builds on [`SPEC-kits.md`](SPEC-kits.md).
