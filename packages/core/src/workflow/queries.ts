@@ -30,7 +30,7 @@ import { assertZoneAccess } from "../zones/access";
 import { allowedActions } from "./actions";
 import { toOrderDetails } from "./detail";
 import { liveLabelStatuses } from "./gates";
-import { displayName, nameFields } from "./people";
+import { displayName, refFields, userRef } from "./people";
 
 // Read models for the floor (SPEC-workflow "Reads"). Queues are keyset-paged on the
 // (status, priority desc, ordered_at) index, QA and Ready on (zone, status, status_changed_at), and
@@ -484,7 +484,7 @@ export async function getOrder(
         include: {
           product: { select: lotRuleProductSelect },
           voids: { where: { undoneAt: null }, select: { quantity: true } },
-          pickedBy: { select: nameFields },
+          pickedBy: { select: refFields },
         },
       },
       packages: {
@@ -547,7 +547,7 @@ export async function getOrder(
       pickStatus: i.pickStatus,
       pickedQuantity: i.pickedQuantity,
       substitutionNote: i.substitutionNote,
-      pickedBy: i.pickedBy ? { name: displayName(i.pickedBy) } : null,
+      pickedBy: i.pickedBy ? userRef(i.pickedBy) : null,
       pickedAt: i.pickedAt,
       attributes: toAttributes(i.attributes),
       noteCount: notes.items.get(i.id) ?? 0,

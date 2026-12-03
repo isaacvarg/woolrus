@@ -31,12 +31,31 @@ export type Preferences = z.infer<typeof Preferences>;
 export const UpdatePreferencesInput = Preferences.partial();
 export type UpdatePreferencesInput = z.infer<typeof UpdatePreferencesInput>;
 
+/** Profile pictures (#315): checked by content on the server, then cropped square and re-encoded. */
+export const AVATAR_MAX_BYTES = 10 * 1024 * 1024;
+export const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+
+/**
+ * A person as other views show them: their id (the initials avatar's colour comes from it), name,
+ * and picture URL, or null for the initials avatar. The URL changes whenever the picture does.
+ */
+export const UserRef = z.object({ id: Id, name: z.string(), avatarUrl: z.string().nullable() });
+export type UserRef = z.infer<typeof UserRef>;
+
+export const SetAvatarInput = z.object({ file: z.file() });
+export type SetAvatarInput = z.infer<typeof SetAvatarInput>;
+
+export const AvatarResult = z.object({ avatarUrl: z.string().nullable() });
+export type AvatarResult = z.infer<typeof AvatarResult>;
+
 export const Me = z.object({
   id: Id,
   name: z.string(),
   /** Null for a station-only user, who has no real address (SPEC-identity amendment 1). */
   email: z.string().nullable(),
   image: z.string().nullable(),
+  /** The uploaded profile picture, or null for initials. `image` (an OAuth photo) is never shown. */
+  avatarUrl: z.string().nullable(),
   roles: z.array(Role),
   permissions: z.array(z.string()),
   locale: Locale,
@@ -65,4 +84,23 @@ export const me = {
     })
     .input(UpdatePreferencesInput)
     .output(Preferences),
+
+  setAvatar: base
+    .route({
+      method: "PUT",
+      path: "/me/avatar",
+      tags: ["Me"],
+      summary: "Upload or replace the signed-in user's profile picture (JPEG, PNG or WebP)",
+    })
+    .input(SetAvatarInput)
+    .output(AvatarResult),
+
+  removeAvatar: base
+    .route({
+      method: "DELETE",
+      path: "/me/avatar",
+      tags: ["Me"],
+      summary: "Remove the signed-in user's profile picture",
+    })
+    .output(AvatarResult),
 };

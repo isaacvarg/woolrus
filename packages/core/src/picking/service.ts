@@ -18,7 +18,7 @@ import { toOrderDetails } from "../workflow/detail";
 import { evaluateGate, loadGateSnapshot } from "../workflow/gates";
 import { type LockedOrder, lockUnit } from "../workflow/lock";
 import { notifyOrderChanged, notifyUnitChanged } from "../workflow/notify";
-import { displayName } from "../workflow/people";
+import { userRef } from "../workflow/people";
 import { toAttributes } from "../workflow/queries";
 import { type LineRow, lineInclude } from "./lines";
 import { pickOrder } from "./sort";
@@ -53,7 +53,7 @@ export function toPickLine(row: LineRow, noteCount: number): PickLine {
     pickedQuantity: row.pickedQuantity,
     pickStatus: row.pickStatus,
     substitutionNote: row.substitutionNote,
-    pickedBy: row.pickedBy ? { name: displayName(row.pickedBy) } : null,
+    pickedBy: row.pickedBy ? userRef(row.pickedBy) : null,
     pickedAt: row.pickedAt,
     noteCount,
   };

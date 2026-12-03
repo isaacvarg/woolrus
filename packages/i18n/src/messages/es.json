@@ -68,7 +68,13 @@
     "logOut": "Cerrar sesión",
     "lock": "Bloquear",
     "switchUser": "Cambiar de usuario",
-    "station": "Estación: {name}"
+    "station": "Estación: {name}",
+    "profilePicture": "Foto de perfil",
+    "uploadPicture": "Subir foto",
+    "replacePicture": "Cambiar foto",
+    "removePicture": "Quitar foto",
+    "pictureSaved": "Foto de perfil guardada",
+    "pictureRemoved": "Foto de perfil quitada"
   },
   "boxes": {
     "title": "Cajas",
@@ -1996,6 +2002,11 @@
       "labelBought": "El pedido #{number} tiene una etiqueta de envío. Anúlala primero con un reempaque.",
       "tooMany": "Un pedido combinado tiene como máximo 10 pedidos.",
       "splitFirst": "El pedido #{number} está en un pedido combinado. Sepáralo del grupo antes de cancelarlo."
+    },
+    "avatar": {
+      "fileTooLarge": "Esa imagen es demasiado grande. Las fotos de perfil pueden tener hasta 10 MB.",
+      "fileType": "Las fotos de perfil deben ser JPEG, PNG o WebP.",
+      "imageTooLarge": "Esa imagen tiene demasiados píxeles (más de 40 megapíxeles). Usa una más pequeña."
     }
   },
   "emails": {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { base, Id, QueryBoolean } from "./base";
 import { LotDto } from "./lumexia";
+import { UserRef } from "./me";
 import { orderActivityRoute } from "./order-activity";
 import { PackApprovalInput } from "./pack-checks";
 import { PackageMeasures } from "./package-measures";
@@ -357,7 +358,7 @@ export const OrderLine = z.object({
   pickedQuantity: z.number().int(),
   substitutionNote: z.string().nullable(),
   /** Who picked the line and when (FR-WF-04); null until it's picked. */
-  pickedBy: z.object({ name: z.string() }).nullable(),
+  pickedBy: UserRef.nullable(),
   pickedAt: z.date().nullable(),
   /** What the floor needs to pick the right thing: size, pack, and options chosen at checkout. */
   attributes: z.array(LineAttribute),

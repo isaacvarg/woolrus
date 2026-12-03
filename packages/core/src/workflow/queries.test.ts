@@ -509,9 +509,22 @@ describe("getOrder", () => {
     const view = await getOrder(db, picker, { id: order.id });
 
     expect(view.lines.map((l) => [l.name, l.pickedBy, l.pickedAt])).toEqual([
-      ["Wool", { name: "Test User" }, pickedAt],
+      ["Wool", { id: picker.userId, name: "Test User", avatarUrl: null }, pickedAt],
       ["Clay", null, null],
     ]);
+
+    // With a profile picture, the view carries its URL (#315).
+    const fileId = "0193c0de-0000-7000-8000-000000000001";
+    await db.user.update({
+      where: { id: picker.userId },
+      data: { avatarKey: `avatars/${picker.userId}/${fileId}.webp` },
+    });
+    const withPicture = await getOrder(db, picker, { id: order.id });
+    expect(withPicture.lines[0]?.pickedBy).toEqual({
+      id: picker.userId,
+      name: "Test User",
+      avatarUrl: `/api/users/${picker.userId}/avatar/${fileId}`,
+    });
   });
 
   it("lists every void on the order, newest first, with its undone state", async () => {

@@ -68,7 +68,13 @@
     "logOut": "Log out",
     "lock": "Lock",
     "switchUser": "Switch user",
-    "station": "Station: {name}"
+    "station": "Station: {name}",
+    "profilePicture": "Profile picture",
+    "uploadPicture": "Upload picture",
+    "replacePicture": "Replace picture",
+    "removePicture": "Remove picture",
+    "pictureSaved": "Profile picture saved",
+    "pictureRemoved": "Profile picture removed"
   },
   "boxes": {
     "title": "Boxes",
@@ -1996,6 +2002,11 @@
       "labelBought": "Order #{number} has a shipping label. Void it with a repack first.",
       "tooMany": "A combined order holds at most 10 orders.",
       "splitFirst": "Order #{number} is in a combined order. Split it from the group before cancelling it."
+    },
+    "avatar": {
+      "fileTooLarge": "That picture is too big. Profile pictures can be up to 10 MB.",
+      "fileType": "Profile pictures must be JPEG, PNG or WebP.",
+      "imageTooLarge": "That picture has too many pixels (over 40 megapixels). Use a smaller one."
     }
   },
   "emails": {

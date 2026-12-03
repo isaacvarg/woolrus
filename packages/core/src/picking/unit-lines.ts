@@ -2,7 +2,7 @@ import type { PickLine, PickLinePart, PickStatus } from "@woolrus/contracts";
 import type { DbTx, Prisma } from "@woolrus/db";
 import { unitOrders } from "../combine/queries";
 import { lineAndPackageNoteCounts } from "../notes/targets";
-import { displayName } from "../workflow/people";
+import { userRef } from "../workflow/people";
 import { toAttributes } from "../workflow/queries";
 import { type LineRow, lineInclude } from "./lines";
 import { pickOrder } from "./sort";
@@ -105,7 +105,7 @@ export function toUnitPickLine(parts: readonly UnitRow[], notes: Map<string, num
     pickedQuantity: parts.reduce((sum, p) => sum + p.pickedQuantity, 0),
     pickStatus: aggregateStatus(parts),
     substitutionNote: swaps.length > 0 ? swaps.join("; ") : null,
-    pickedBy: last?.pickedBy ? { name: displayName(last.pickedBy) } : null,
+    pickedBy: last?.pickedBy ? userRef(last.pickedBy) : null,
     pickedAt: last?.pickedAt ?? null,
     noteCount: parts.reduce((sum, p) => sum + (notes.get(p.id) ?? 0), 0),
     parts: parts.map(
