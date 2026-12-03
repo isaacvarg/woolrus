@@ -1,0 +1,10 @@
+{
+  "en": {
+    "orderItem_insertAdd": "{kind, select, product {Added {quantity} × {name}, by the rule {rule}} other {Added {quantity} × {name} ({components}), by the rule {rule}}}",
+    "order_insertDecision": "Inserts considered: {rule} {outcome, select, NOT_MATCHED {didn't match the order} CHANCE {wasn't picked this time} CAP {had reached its cap} OUT_OF_STOCK {was out of stock} EXCLUSIVE {doesn't combine with another insert} REMOVED {was removed} other {wasn't added}}"
+  },
+  "es": {
+    "orderItem_insertAdd": "{kind, select, product {Agregó {quantity} × {name}, por la regla {rule}} other {Agregó {quantity} × {name} ({components}), por la regla {rule}}}",
+    "order_insertDecision": "Inserciones consideradas: {rule} {outcome, select, NOT_MATCHED {no coincidió con el pedido} CHANCE {no salió esta vez} CAP {había alcanzado su límite} OUT_OF_STOCK {estaba agotado} EXCLUSIVE {no se combina con otra inserción} REMOVED {se quitó} other {no se agregó}}"
+  }
+}

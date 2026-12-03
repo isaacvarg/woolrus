@@ -3,6 +3,7 @@ import { base, Id } from "./base";
 import { ActivityEntry, ActivityParts } from "./order-activity";
 import {
   ExpectedVersion,
+  InsertLineFields,
   KitLineFields,
   OrderAction,
   Reason,
@@ -68,6 +69,7 @@ export const CombinedOrderLine = z.object({
   /** Worked on the floor (picked, packed, QA-verified); false for lines like Rush Order. */
   floor: z.boolean(),
   ...KitLineFields,
+  ...InsertLineFields,
 });
 export type CombinedOrderLine = z.infer<typeof CombinedOrderLine>;
 

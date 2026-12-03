@@ -7,6 +7,7 @@ import { systemActor } from "../permissions";
 import { integrationEnvFallback } from "../settings/env";
 import { notifyOrderChanged } from "../workflow/notify";
 import { recomputePriorities } from "../workflow/priority-rules";
+import { evaluateInserts } from "../inserts/evaluate";
 import { placeNewOrder, ruleLineSelect, toRuleLine } from "../zones/assign";
 import { defaultZone } from "../zones/service";
 import { reconcileKnownOrder } from "./apply";
@@ -313,6 +314,8 @@ async function createOrder(
     placement.zoneSource === "RULE"
       ? await tx.order.update({ where: { id: created.id }, data: placement })
       : created;
+  // SPEC-inserts "Evaluation": every rule in its window decides once, reading the order as placed.
+  await evaluateInserts(tx, order.id, { now });
 
   // Import has no prior status, so it writes the first stage event itself rather than `transition`.
   await tx.orderStageEvent.create({

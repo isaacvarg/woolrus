@@ -69,6 +69,8 @@ export * from "./identity/station-session";
 export * from "./identity/station-setup";
 export * from "./identity/stations";
 export * from "./identity/users";
+export * from "./inserts/evaluate";
+export * from "./inserts/lines";
 export * from "./inserts/service";
 export * from "./install-jobs";
 export * from "./jobs";

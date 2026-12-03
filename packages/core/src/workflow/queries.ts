@@ -20,6 +20,7 @@ import { AppError, notFound } from "../errors";
 import { issueInclude, toIssueView } from "../exceptions/issues";
 import { toVoidView, voidInclude } from "../exceptions/voids";
 import { kitCorrectableLineIds } from "../kits/correct";
+import { insertLineFields, insertLineInclude } from "../inserts/lines";
 import { activeKitMatcher, kitLineFields, kitLineInclude } from "../kits/lines";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
@@ -488,6 +489,7 @@ export async function getOrder(
           voids: { where: { undoneAt: null }, select: { quantity: true } },
           pickedBy: { select: nameFields },
           ...kitLineInclude,
+          ...insertLineInclude,
         },
       },
       packages: {
@@ -558,6 +560,7 @@ export async function getOrder(
       attributes: toAttributes(i.attributes),
       noteCount: notes.items.get(i.id) ?? 0,
       ...kitLineFields(i, kitNow),
+      ...insertLineFields(i),
     })),
     packages: order.packages.map((p) => ({
       id: p.id,
