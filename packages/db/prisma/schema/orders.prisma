@@ -178,32 +178,36 @@ model OrderItem {
   attributes     Json    @default("[]")
   metaData       Json    @default("[]") @map("meta_data")
 
-  pickStatus         PickStatus     @default(PENDING) @map("pick_status")
-  pickedQuantity     Int            @default(0) @map("picked_quantity")
-  pickedById         String?        @map("picked_by_id") @db.Uuid
-  pickedAt           DateTime?      @map("picked_at") @db.Timestamptz(3)
-  substitutionNote   String?        @map("substitution_note")
+  pickStatus              PickStatus     @default(PENDING) @map("pick_status")
+  pickedQuantity          Int            @default(0) @map("picked_quantity")
+  pickedById              String?        @map("picked_by_id") @db.Uuid
+  pickedAt                DateTime?      @map("picked_at") @db.Timestamptz(3)
+  substitutionNote        String?        @map("substitution_note")
   /// Units QA has confirmed before packing (pick → QA → pack zones), 0…pickedQuantity (hand-written
   /// CHECK); `qaVerifiedAt` is set when it reaches `pickedQuantity` (SPEC-zones "QA before packing").
-  qaVerifiedQuantity Int            @default(0) @map("qa_verified_quantity")
-  qaVerifiedAt       DateTime?      @map("qa_verified_at") @db.Timestamptz(3)
-  qaVerifiedById     String?        @map("qa_verified_by_id") @db.Uuid
+  qaVerifiedQuantity      Int            @default(0) @map("qa_verified_quantity")
+  qaVerifiedAt            DateTime?      @map("qa_verified_at") @db.Timestamptz(3)
+  qaVerifiedById          String?        @map("qa_verified_by_id") @db.Uuid
   /// Kits (SPEC-kits "Model"). A component line points at its sold-as line; a sold-as line has
   /// `kitId` and `kitVersion`, the kit and version that built its components. Hand-written CHECKs:
   /// a component line has no `wooLineItemId` and no `kitId`, and a line without `wooLineItemId` is a
   /// component line.
-  soldAsId           String?        @map("sold_as_id") @db.Uuid
-  kitId              String?        @map("kit_id") @db.Uuid
-  kitVersion         Int?           @map("kit_version")
+  soldAsId                String?        @map("sold_as_id") @db.Uuid
+  kitId                   String?        @map("kit_id") @db.Uuid
+  kitVersion              Int?           @map("kit_version")
   /// Set on a line that matched a kit's source or was corrected; `MANUAL` with no kit is Ship as sold.
-  kitResolution      KitResolution? @map("kit_resolution")
+  kitResolution           KitResolution? @map("kit_resolution")
   /// Inserts (SPEC-inserts "Model"): an inserted line was added by a rule or by a person. It has no
   /// `wooLineItemId` and no `soldAsId` (hand-written CHECKs, which also let it skip the kits rule that
   /// a line without a store line id is a component line).
-  insertRuleId       String?        @map("insert_rule_id") @db.Uuid
-  insertedById       String?        @map("inserted_by_id") @db.Uuid
-  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  insertRuleId            String?        @map("insert_rule_id") @db.Uuid
+  insertedById            String?        @map("inserted_by_id") @db.Uuid
+  /// A hand-added insert's customs value per unit and reason (SPEC-inserts "Changing or removing an
+  /// inserted line"). Null on rule-added lines, which use their rule's `customsValueCents`.
+  insertCustomsValueCents Int?           @map("insert_customs_value_cents")
+  insertReason            String?        @map("insert_reason")
+  createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   order          Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product        Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
@@ -317,7 +321,7 @@ model PriorityRule {
 /// A named set of filters the Pending queue groups orders by (SPEC-picking A2 "Pick groups"). Global, not
 /// per zone. Hand-written SQL: unique `lower(name)`, and 1–10 filters.
 model PickGroup {
-  id        String   @id @default(uuid(7)) @db.Uuid
+  id        String         @id @default(uuid(7)) @db.Uuid
   name      String
   position  Int
   /// 1–10 filters (contracts' `PickGroupFilter`); any one matching is enough.

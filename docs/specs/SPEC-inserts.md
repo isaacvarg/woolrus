@@ -203,6 +203,8 @@ audited as `insertRule.create`, `update`, `reorder`, `archive`, `restore`, which
 - `order_items`: `insert_rule_id` (FK, restrict) and `inserted_by_id` (FK to users, set null). The kits CHECK
   `order_items_store_line_or_component` widens to allow inserted lines, and a new CHECK keeps an inserted line
   off the store (`woo_line_item_id IS NULL`).
+- `order_items`: `insert_customs_value_cents` and `insert_reason`, set only on a hand-added insert (hand-written
+  CHECKs: only on inserted lines; value 0–10 000). A rule-added line leaves them null and uses its rule's value.
 
 ### Files expected to change
 
