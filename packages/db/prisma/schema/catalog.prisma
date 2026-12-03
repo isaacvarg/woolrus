@@ -43,6 +43,7 @@ model Product {
   labParcelItems RateLabParcelItem[]
   kitSources     Kit[]               @relation("KitSource")
   kitComponents  KitComponent[]      @relation("KitComponent")
+  insertRules    InsertRule[]        @relation("InsertRuleProduct")
 
   @@index([sku])
   @@index([barcode])
@@ -75,6 +76,7 @@ model ProductVariation {
   orderItems    OrderItem[]
   kitSources    Kit[]          @relation("KitSource")
   kitComponents KitComponent[] @relation("KitComponent")
+  insertRules   InsertRule[]   @relation("InsertRuleVariation")
 
   @@index([productId])
   @@index([sku])
@@ -105,6 +107,7 @@ model Kit {
   sourceVariation ProductVariation? @relation("KitSource", fields: [sourceVariationId], references: [id], onDelete: Restrict)
   components      KitComponent[]
   orderItems      OrderItem[]
+  insertRules     InsertRule[]
 
   @@map("kits")
 }

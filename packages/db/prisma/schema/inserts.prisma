@@ -1,0 +1,90 @@
+// Inserts (SPEC-inserts): things Woolrus adds to orders the customer didn't buy (a sample pack, a
+// flyer), by rule or by hand. They never reach WooCommerce.
+
+/// An insert rule (SPEC-inserts "Model"). Archived and restored, never deleted. Hand-written CHECKs:
+/// exactly one of `kitId` / `productId` (`variationId` only with `productId`); quantity 1–20; chance
+/// 1–100; caps ≥ 1; customs value 0–10 000; `startsAt ≤ endsAt`; active names unique ignoring case.
+model InsertRule {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  name              String
+  enabled           Boolean   @default(true)
+  /// Starts at 1 and goes up by one on every save: the editor's optimistic check (as for kits).
+  revision          Int       @default(1)
+  /// Evaluation order; also the tie-break for `exclusive`.
+  position          Int
+  // What
+  kitId             String?   @map("kit_id") @db.Uuid
+  productId         String?   @map("product_id") @db.Uuid
+  variationId       String?   @map("variation_id") @db.Uuid
+  quantity          Int       @default(1)
+  // When (inclusive days, entered in the browser's time zone, stored as instants)
+  startsAt          DateTime? @map("starts_at") @db.Timestamptz(3)
+  endsAt            DateTime? @map("ends_at") @db.Timestamptz(3)
+  // Which orders
+  /// 0–5 `InsertRuleCondition`s, all of which must hold.
+  conditions        Json      @default("[]")
+  chancePercent     Int       @default(100) @map("chance_percent")
+  firstOrderOnly    Boolean   @default(false) @map("first_order_only")
+  // How many
+  maxPer24h         Int?      @map("max_per_24h")
+  maxPer7d          Int?      @map("max_per_7d")
+  maxTotal          Int?      @map("max_total")
+  onlyInStock       Boolean   @default(false) @map("only_in_stock")
+  /// Don't combine with other inserts.
+  exclusive         Boolean   @default(false)
+  /// Declared on customs per unit (per component unit for a kit).
+  customsValueCents Int       @default(100) @map("customs_value_cents")
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  kit        Kit?              @relation(fields: [kitId], references: [id], onDelete: Restrict)
+  product    Product?          @relation("InsertRuleProduct", fields: [productId], references: [id], onDelete: Restrict)
+  variation  ProductVariation? @relation("InsertRuleVariation", fields: [variationId], references: [id], onDelete: Restrict)
+  decisions  InsertDecision[]
+  orderItems OrderItem[]
+
+  @@index([kitId])
+  @@index([productId])
+  @@index([variationId])
+  @@map("insert_rules")
+}
+
+/// What a rule decided for one order (SPEC-inserts "Evaluation"), once and never re-rolled.
+/// Hand-written CHECKs: `cap` only (and always) on `CAP`; `orderItemId` only on `ADDED`; a reason on
+/// `REMOVED` and nowhere else.
+model InsertDecision {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  orderId     String        @map("order_id") @db.Uuid
+  ruleId      String        @map("rule_id") @db.Uuid
+  outcome     InsertOutcome
+  /// Which cap was reached: `per24h`, `per7d` or `total`.
+  cap         String?
+  decidedAt   DateTime      @default(now()) @map("decided_at") @db.Timestamptz(3)
+  /// The inserted line, while it exists.
+  orderItemId String?       @unique @map("order_item_id") @db.Uuid
+  /// Who removed the insert, and why (`REMOVED`).
+  actorId     String?       @map("actor_id") @db.Uuid
+  reason      String?
+
+  order     Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rule      InsertRule @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  orderItem OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  actor     User?      @relation("InsertDecisionActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, ruleId])
+  @@index([ruleId, outcome, decidedAt])
+  @@map("insert_decisions")
+}
+
+enum InsertOutcome {
+  ADDED
+  NOT_MATCHED
+  CHANCE
+  CAP
+  OUT_OF_STOCK
+  EXCLUSIVE
+  REMOVED
+
+  @@map("insert_outcome")
+}
