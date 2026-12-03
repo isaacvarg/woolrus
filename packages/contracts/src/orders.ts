@@ -344,6 +344,14 @@ export type PickStatus = z.infer<typeof PickStatus>;
 export const LineAttribute = z.object({ name: z.string(), option: z.string() });
 export type LineAttribute = z.infer<typeof LineAttribute>;
 
+/** One person's work on a line at one stage: how many units, and when they last did it (#316). */
+export const LineWorker = z.object({
+  user: UserRef,
+  at: z.date(),
+  quantity: z.number().int(),
+});
+export type LineWorker = z.infer<typeof LineWorker>;
+
 export const OrderLine = z.object({
   id: Id,
   name: z.string(),
@@ -360,6 +368,13 @@ export const OrderLine = z.object({
   /** Who picked the line and when (FR-WF-04); null until it's picked. */
   pickedBy: UserRef.nullable(),
   pickedAt: z.date().nullable(),
+  /**
+   * Who packed the line, one entry per person, from the live packages holding it (a split line can
+   * have several), oldest first (#316).
+   */
+  packedBy: z.array(LineWorker),
+  /** Who QA verified the line, one entry per person, before or after packing, oldest first (#316). */
+  qaBy: z.array(LineWorker),
   /** What the floor needs to pick the right thing: size, pack, and options chosen at checkout. */
   attributes: z.array(LineAttribute),
   /** Notes on this line. */

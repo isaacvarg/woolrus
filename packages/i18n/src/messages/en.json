@@ -622,7 +622,13 @@
     "qtyVoided": "{count} voided",
     "qtySpoken": "{ordered} ordered, {voided} voided, {active} to ship",
     "lineActions": "Actions",
-    "pickStatusLabel": "Pick",
+    "workedBy": "Worked by",
+    "workedByLabel": "Who worked on {name}",
+    "workStage": {
+      "PICK": "Picked",
+      "PACK": "Packed",
+      "QA": "QA'd"
+    },
     "pickStatus": {
       "PENDING": "Not picked",
       "PICKED": "Picked",

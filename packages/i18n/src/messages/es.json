@@ -622,7 +622,13 @@
     "qtyVoided": "{count, plural, one {# anulada} other {# anuladas}}",
     "qtySpoken": "{ordered} pedidas, {voided} anuladas, {active} por enviar",
     "lineActions": "Acciones",
-    "pickStatusLabel": "Surtido",
+    "workedBy": "Trabajado por",
+    "workedByLabel": "Quién trabajó en {name}",
+    "workStage": {
+      "PICK": "Surtido",
+      "PACK": "Empacado",
+      "QA": "Revisado en QA"
+    },
     "pickStatus": {
       "PENDING": "Sin surtir",
       "PICKED": "Surtido",

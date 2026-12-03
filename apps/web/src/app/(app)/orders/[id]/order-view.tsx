@@ -33,6 +33,7 @@ import { CombinedBanner } from "./combined-banner";
 import { ExternalChangeBanner } from "./external-change-banner";
 import { FreightNote } from "./freight-note";
 import { LineQuantity } from "./line-quantity";
+import { LineWorkers } from "./line-workers";
 import { OrderBar } from "./order-actions";
 import { OrderPackageCard } from "./order-package-card";
 import { openIssueSummary, orderTabSearch, parseOrderTab } from "./order-tab";
@@ -367,7 +368,6 @@ function OrderLines({
   canVoid: boolean;
 }) {
   const t = useTranslations();
-  const format = useFormatter();
   const errorMessage = useErrorMessage();
   const queryClient = useQueryClient();
   const [voidingId, setVoidingId] = useState<string | null>(null);
@@ -417,7 +417,7 @@ function OrderLines({
             <th>{t("order.line")}</th>
             <th className="hidden md:table-cell">{t("order.sku")}</th>
             <th className="text-end">{t("order.qty")}</th>
-            <th>{t("order.pickStatusLabel")}</th>
+            <th>{t("order.workedBy")}</th>
             <th>{t("order.lineActions")}</th>
           </tr>
         </thead>
@@ -460,31 +460,7 @@ function OrderLines({
                 <LineQuantity ordered={line.quantity} active={line.activeQuantity} />
               </td>
               <td>
-                {/* Nobody picks a non-physical line, so its pick status means nothing. */}
-                {line.physical && (
-                  <>
-                    {t(`order.pickStatus.${line.pickStatus}`)}
-                    {line.pickStatus !== "PENDING" && (
-                      <span className="ms-2 text-sm tabular-nums opacity-70">
-                        {t("order.picked", {
-                          picked: line.pickedQuantity,
-                          expected: line.activeQuantity,
-                        })}
-                      </span>
-                    )}
-                    {line.pickedBy && line.pickedAt && (
-                      <div className="text-sm opacity-70">
-                        {t("order.pickedBy", {
-                          name: line.pickedBy.name,
-                          time: format.dateTime(line.pickedAt, {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          }),
-                        })}
-                      </div>
-                    )}
-                  </>
-                )}
+                <LineWorkers line={line} />
               </td>
               <td>
                 <div className="flex items-center gap-1">

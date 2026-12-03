@@ -527,6 +527,69 @@ describe("getOrder", () => {
     });
   });
 
+  it("shows who packed and QA'd each line, from its live packages and line checks (#316)", async () => {
+    const [m40, m30, m20, m10] = [40, 30, 20, 10].map(minutesAgo);
+    const packer = await createActor(db, ["PACKER"]);
+    const qa = await createActor(db, ["QA"]);
+    await db.user.update({ where: { id: qa.userId }, data: { name: "Quinn" } });
+    const { order, items } = await createOrder(db, {
+      status: "QA",
+      lines: [
+        { name: "Wool", quantity: 3, pickStatus: "PICKED" },
+        { name: "Clay", pickStatus: "PICKED" },
+        { name: "Yarn", pickStatus: "PICKED" },
+      ],
+      packages: [
+        { items: [{ line: 0, quantity: 2 }] },
+        { items: [{ line: 0, quantity: 1 }] },
+        { items: [{ line: 2, quantity: 1 }] },
+      ],
+    });
+    const [first, second, discarded] = await db.package.findMany({
+      where: { orderId: order.id },
+      orderBy: { number: "asc" },
+    });
+    // Box 1 by the packer, box 2 by the QA person; box 3 was discarded, so Yarn isn't packed.
+    await db.packageItem.updateMany({
+      where: { packageId: first?.id },
+      data: { packedById: packer.userId, packedAt: m30 },
+    });
+    await db.packageItem.updateMany({
+      where: { packageId: second?.id },
+      data: { packedById: qa.userId, packedAt: m20 },
+    });
+    await db.packageItem.updateMany({
+      where: { packageId: discarded?.id },
+      data: { packedById: packer.userId },
+    });
+    await db.package.update({ where: { id: discarded?.id }, data: { discardedAt: new Date() } });
+    // QA verified box 1 only; Clay was verified on the line, before packing.
+    await db.packageItem.updateMany({
+      where: { packageId: first?.id },
+      data: { qaVerifiedById: qa.userId, qaVerifiedAt: m10, qaVerifiedQuantity: 2 },
+    });
+    await db.orderItem.update({
+      where: { id: items[1]?.id },
+      data: { qaVerifiedById: qa.userId, qaVerifiedAt: m40, qaVerifiedQuantity: 1 },
+    });
+
+    const view = await getOrder(db, picker, { id: order.id });
+
+    const ref = (actor: UserActor, name: string) => ({ id: actor.userId, name, avatarUrl: null });
+    expect(view.lines.map((l) => [l.name, l.packedBy, l.qaBy])).toEqual([
+      [
+        "Wool",
+        [
+          { user: ref(packer, "Test User"), at: m30, quantity: 2 },
+          { user: ref(qa, "Quinn"), at: m20, quantity: 1 },
+        ],
+        [{ user: ref(qa, "Quinn"), at: m10, quantity: 2 }],
+      ],
+      ["Clay", [], [{ user: ref(qa, "Quinn"), at: m40, quantity: 1 }]],
+      ["Yarn", [], []],
+    ]);
+  });
+
   it("lists every void on the order, newest first, with its undone state", async () => {
     const { order, items } = await createOrder(db, {
       status: "PICKING",

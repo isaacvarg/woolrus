@@ -30,6 +30,7 @@ import { assertZoneAccess } from "../zones/access";
 import { allowedActions } from "./actions";
 import { toOrderDetails } from "./detail";
 import { liveLabelStatuses } from "./gates";
+import { lineWorkers } from "./line-workers";
 import { displayName, refFields, userRef } from "./people";
 
 // Read models for the floor (SPEC-workflow "Reads"). Queues are keyset-paged on the
@@ -495,6 +496,7 @@ export async function getOrder(
           product: { select: lotRuleProductSelect },
           voids: { where: { undoneAt: null }, select: { quantity: true } },
           pickedBy: { select: refFields },
+          qaVerifiedBy: { select: refFields },
         },
       },
       packages: {
@@ -502,7 +504,16 @@ export async function getOrder(
         include: {
           box: packageMeasuresSelect.box,
           items: {
-            select: { orderItemId: true, quantity: true, lots: { orderBy: lotOrder } },
+            select: {
+              orderItemId: true,
+              quantity: true,
+              lots: { orderBy: lotOrder },
+              packedAt: true,
+              packedBy: { select: refFields },
+              qaVerifiedAt: true,
+              qaVerifiedQuantity: true,
+              qaVerifiedBy: { select: refFields },
+            },
             orderBy: [{ packedAt: "asc" }, { id: "asc" }],
           },
           labels: {
@@ -539,6 +550,8 @@ export async function getOrder(
   const externalChange = externalChangeOf(order);
   const lineById = new Map(order.items.map((i) => [i.id, i]));
   const settings = await loadSettings(db);
+  // Who packed and QA'd each line comes from its live boxes (#316); a discarded box's work is undone.
+  const boxLines = order.packages.flatMap((p) => (p.discardedAt === null ? p.items : []));
   const lotLines = new Set(
     order.items.flatMap((i) => (i.product && needsLot(i.product, settings) ? [i.id] : [])),
   );
@@ -563,6 +576,22 @@ export async function getOrder(
       substitutionNote: i.substitutionNote,
       pickedBy: i.pickedBy ? userRef(i.pickedBy) : null,
       pickedAt: i.pickedAt,
+      packedBy: lineWorkers(
+        boxLines
+          .filter((b) => b.orderItemId === i.id)
+          .map((b) => ({ user: b.packedBy, at: b.packedAt, quantity: b.quantity })),
+      ),
+      // QA verifies the line itself before packing, or its box lines after (SPEC-zones).
+      qaBy: lineWorkers([
+        { user: i.qaVerifiedBy, at: i.qaVerifiedAt, quantity: i.qaVerifiedQuantity },
+        ...boxLines
+          .filter((b) => b.orderItemId === i.id)
+          .map((b) => ({
+            user: b.qaVerifiedBy,
+            at: b.qaVerifiedAt,
+            quantity: b.qaVerifiedQuantity,
+          })),
+      ]),
       attributes: toAttributes(i.attributes),
       noteCount: notes.items.get(i.id) ?? 0,
     })),
