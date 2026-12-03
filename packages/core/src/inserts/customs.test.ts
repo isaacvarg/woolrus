@@ -340,7 +340,7 @@ describe("never in Woo (SC 13)", () => {
       }
     }
     const after = await store.getOrder(woo.id);
-    expect(after?.line_items).toEqual(before?.line_items);
+    expect(after?.lineItems).toEqual(before?.lineItems);
     expect(after?.total).toBe(before?.total);
   });
 });
