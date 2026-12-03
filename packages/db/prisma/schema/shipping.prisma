@@ -286,6 +286,8 @@ model CarrierService {
   carrierId     String    @map("carrier_id") @db.Uuid
   code          String
   name          String
+  /// Ours, set in Settings → Shipping; shown in place of `name` (and the rate's provider name). A sync never touches it.
+  label         String?
   domestic      Boolean
   international Boolean
   enabled       Boolean   @default(false)

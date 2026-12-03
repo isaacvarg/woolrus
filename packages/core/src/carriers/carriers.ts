@@ -1,6 +1,7 @@
 import type {
   ProviderShippingConfig,
   SetCarrierLabelInput,
+  SetServiceLabelInput,
   SetShippingEnabledInput,
   ShippingCarrierConfig,
   ShippingServiceConfig,
@@ -122,6 +123,7 @@ function toServiceConfig(row: CarrierService, carrier: CarrierKey): ShippingServ
     id: row.id,
     code: row.code,
     name: row.name,
+    label: row.label,
     domestic: row.domestic,
     international: row.international,
     enabled: row.enabled,
@@ -212,6 +214,32 @@ export async function setCarrierLabel(
     return toCarrierConfig(
       await tx.shippingCarrier.findUniqueOrThrow({ where: { id }, include: { services: byName } }),
     );
+  });
+}
+
+/** Our name for a service; shown in place of the provider's. Audited `relabel`. */
+export async function setServiceLabel(
+  db: Db,
+  actor: Actor,
+  { id, label }: SetServiceLabelInput,
+): Promise<ShippingServiceConfig> {
+  assertCan(actor, "settings.manage");
+  return db.$transaction(async (tx) => {
+    const current = await tx.carrierService.findUnique({
+      where: { id },
+      include: { carrier: true },
+    });
+    if (!current) throw notFound();
+    if (current.label === label) return toServiceConfig(current, current.carrier);
+    const row = await tx.carrierService.update({ where: { id }, data: { label } });
+    await recordAudit(tx, actor, {
+      entityType: "CarrierService",
+      entityId: id,
+      action: "relabel",
+      before: { label: current.label },
+      after: { label },
+    });
+    return toServiceConfig(row, current.carrier);
   });
 }
 

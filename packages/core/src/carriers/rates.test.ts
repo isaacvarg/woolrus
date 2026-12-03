@@ -1140,6 +1140,24 @@ describe("getOrderShipping", () => {
     expect(await carrierNames()).toEqual(["Negotiated"]);
   });
 
+  it("names a rate's service by our label when it has one", async () => {
+    await catalog("BRIDGE_SOURCE", ["GND"]);
+    const { bridge } = fakes();
+    const { payload } = await inQa();
+    await fetchRates(db, [bridge], payload);
+    const qa = await createActor(db, ["QA"]);
+    const serviceNames = async () =>
+      (await getOrderShipping(db, qa, { orderId: payload.orderId })).packages[0]?.rates.map(
+        (r) => r.serviceName,
+      );
+    const [unlabelled] = (await serviceNames()) ?? [];
+
+    await db.carrierService.updateMany({ data: { label: "Ground (ours)" } });
+
+    expect(unlabelled).not.toBe("Ground (ours)");
+    expect(await serviceNames()).toEqual(["Ground (ours)"]);
+  });
+
   it("counts a rate as expired from the moment it expires", async () => {
     await catalog("BRIDGE_SOURCE", ["GND"]);
     const { bridge } = fakes();

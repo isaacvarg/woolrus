@@ -322,7 +322,7 @@ export async function listQueue(
       SELECT p.order_id, COUNT(*) AS active_labels,
         COUNT(*) FILTER (WHERE l.print_count > 0) AS printed_labels,
         MIN(l.print_count) AS min_print_count,
-        STRING_AGG(DISTINCT COALESCE(cs.name, l.service_code), ', ') AS summary
+        STRING_AGG(DISTINCT COALESCE(cs.label, cs.name, l.service_code), ', ') AS summary
       FROM shipping_labels l
       JOIN packages p ON p.id = l.package_id
       LEFT JOIN carrier_services cs ON cs.id = l.service_id

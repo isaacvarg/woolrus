@@ -204,6 +204,7 @@ import {
   setResponsible,
   setSecret,
   setServiceEnabled,
+  setServiceLabel,
   setStationIdleLock,
   setUserZones,
   setVerified,
@@ -944,6 +945,9 @@ export const router = implementer.router({
     ),
     setServiceEnabled: api.carriers.setServiceEnabled.handler(({ input, context }) =>
       setServiceEnabled(db, context.actor, input),
+    ),
+    setServiceLabel: api.carriers.setServiceLabel.handler(({ input, context }) =>
+      setServiceLabel(db, context.actor, input),
     ),
     orderShipping: api.carriers.orderShipping.handler(({ input, context }) =>
       getOrderShipping(db, context.actor, input),

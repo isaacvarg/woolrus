@@ -312,6 +312,7 @@
       "billedByProvider": "Billed to your {provider} balance",
       "label": "Label",
       "labelHint": "Shown on orders instead of the carrier's name, to tell its accounts apart. Leave empty to clear.",
+      "serviceLabelHint": "Shown on orders and in Rate Lab instead of the provider's service name. Leave empty to clear.",
       "addLabel": "Add label",
       "editLabel": "Edit label",
       "editLabelFor": "Edit label for {name}",

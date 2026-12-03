@@ -213,6 +213,7 @@ these are the facts this seam was shaped around:
 | `syncCarriers` | `settings.manage` | `listCarriers()` → upsert carriers by `(provider, externalId)` and services by `(carrierId, code)`. New ones arrive **disabled**. Ones the provider no longer lists get `missingSince` and stop being sent; they're never deleted (rates, labels and manifests point at them). Audited with counts. |
 | `setCarrierEnabled` / `setServiceEnabled` | `settings.manage` | Toggles. A service can be on while its carrier is off; only both on is used. Audited. |
 | `setCarrierLabel` | `settings.manage` | Our label for a carrier account (trimmed, ≤ 60, empty clears), so several accounts of one carrier can be told apart; orders show it in place of the carrier's name. A sync never touches it. Audited `relabel`. |
+| `setServiceLabel` | `settings.manage` | Our label for a service (trimmed, ≤ 60, empty clears; #285), so services are named the way the warehouse names them. Every screen and export that names a service (QA, the order's shipping panel, Ready, Rate Lab) shows it in place of the provider's name, past rates and quotes too; the stored `serviceName` stays the provider's, and cheapest-first ties still break on it. A sync never touches it. Audited `relabel`. |
 
 `Settings.shipstationApiKeyEnc` moves to the ShipStation provider account (migration copies the ciphertext; same
 key, same `v1:` format) and the column is dropped. `getIntegrationConfig` loses `shipstation`; the settings secret

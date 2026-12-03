@@ -213,9 +213,22 @@ export async function getLabRun(
       })
     ).map((c) => [c.id, c.label ?? c.name]),
   );
+  const allQuotes = [...fetches.flatMap((f) => f.quotes), ...lastQuotes, ...previousQuotes];
+  const serviceLabels = new Map(
+    (
+      await db.carrierService.findMany({
+        where: {
+          id: { in: [...new Set(allQuotes.map((q) => q.serviceId))] },
+          label: { not: null },
+        },
+        select: { id: true, label: true },
+      })
+    ).map((s) => [s.id, s.label]),
+  );
   const toQuote = ({ fetchId: _, ...q }: QuoteRow): LabQuote => ({
     ...q,
     carrierName: carriers.get(q.carrierId) ?? "",
+    serviceName: serviceLabels.get(q.serviceId) ?? q.serviceName,
   });
 
   const combinations: LabCombination[] = fetches
@@ -228,7 +241,8 @@ export async function getLabRun(
         address: fetch.labAddress,
         parcel: fetch.labParcel,
         lane: { country: fetch.destCountry, state: fetch.destState },
-        quotes: fetch.quotes.map(toQuote).sort(compareRates),
+        // Sorted on the provider's names, before labels, so ties break as they do everywhere else.
+        quotes: [...fetch.quotes].sort(compareRates).map(toQuote),
         errors: Errors.parse(fetch.providerErrors),
         comparedWith: before ? { runId: before.runId, createdAt: before.createdAt } : null,
       };
