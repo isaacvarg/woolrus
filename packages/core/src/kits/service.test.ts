@@ -100,7 +100,9 @@ describe("kits", () => {
     });
     expect(kit.source).toBeNull();
     expect(kit.components.map((c) => c.name)).toEqual(scents.map((v) => v.name));
-    expect(await getKit(db, admin, { id: kit.id })).toEqual(kit);
+    const { impact, ...saved } = kit;
+    expect(impact).toEqual({ willUpdate: 0, markedOutOfDate: 0 });
+    expect(await getKit(db, admin, { id: kit.id })).toEqual(saved);
   });
 
   it("returns the first result when a create is replayed", async () => {
@@ -292,7 +294,8 @@ describe("kits", () => {
     const archived = await archiveKit(db, admin, { id: kit.id });
     expect(archived.archived).toBe(true);
     expect(await listKits(db, admin, { includeArchived: false })).toEqual([]);
-    expect(await listKits(db, admin, { includeArchived: true })).toEqual([archived]);
+    const { impact: _impact, ...listed } = archived;
+    expect(await listKits(db, admin, { includeArchived: true })).toEqual([listed]);
 
     const { idempotencyKey: _, ...fields } = input;
     await expect(

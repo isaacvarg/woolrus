@@ -507,6 +507,7 @@
     "restored": "Kit “{name}” restaurado",
     "created": "Kit “{name}” agregado",
     "updated": "Kit “{name}” guardado",
+    "impact": "{willUpdate, plural, one {Se actualizará # pedido sin empezar} other {Se actualizarán # pedidos sin empezar}}; {markedOutOfDate, plural, one {# pedido en curso quedará desactualizado} other {# pedidos en curso quedarán desactualizados}}.",
     "showArchived": "Mostrar kits archivados",
     "archived": "Archivado",
     "kit": "Kit",

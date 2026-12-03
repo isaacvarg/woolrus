@@ -9,7 +9,7 @@ import { Button, Checkbox } from "@/components/ui/fields";
 import { useErrorMessage, useMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { randomUUID } from "@/lib/uuid";
-import { ItemLabel, KitDialog } from "./kits-manager";
+import { ItemLabel, KitDialog, useImpactMessage } from "./kits-manager";
 
 // Packs without a kit (SPEC-kits "Suggestions", "UI", ticket #305): store packs no kit covers yet,
 // each with its suggested component. An Admin creates one at a time in the kit editor, or reviews
@@ -148,6 +148,7 @@ function CreateAllDialog({
   const errorMessage = useErrorMessage();
   const message = useMessage();
   const queryClient = useQueryClient();
+  const withImpact = useImpactMessage();
   const [suggestions, setSuggestions] = useState(current);
   const all = (list = suggestions) => new Set(list.map(packKey));
   const [ticked, setTicked] = useState<Set<string>>(all);
@@ -198,10 +199,13 @@ function CreateAllDialog({
           result ? (
             <>
               <p role="status" className="font-medium">
-                {t("kitSuggestions.result", {
-                  created: result.created.length,
-                  skipped: result.skipped.length,
-                })}
+                {withImpact(
+                  t("kitSuggestions.result", {
+                    created: result.created.length,
+                    skipped: result.skipped.length,
+                  }),
+                  result.impact,
+                )}
               </p>
               {result.skipped.length > 0 && (
                 <ul className="list-disc ps-6">

@@ -3,6 +3,7 @@ import {
   type Kit as KitDto,
   type KitItem,
   type ListKitsInput,
+  type SavedKit,
   SearchKitItemsInput,
   UpdateKitInput,
 } from "@woolrus/contracts";
@@ -12,6 +13,7 @@ import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
 import { withIdempotency } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
+import { noImpact, saveImpact } from "./impact";
 import { enqueueReresolve } from "./jobs";
 
 // Kits (SPEC-kits "Model"): an Admin says what a pack is made of. The rules here are the ones
@@ -243,12 +245,15 @@ export async function getKit(db: Db, actor: Actor, { id }: { id: string }): Prom
   return loadKit(db, id);
 }
 
-export async function createKit(db: Db, actor: Actor, input: CreateKitInput): Promise<KitDto> {
+export async function createKit(db: Db, actor: Actor, input: CreateKitInput): Promise<SavedKit> {
   assertCan(actor, "kit.manage");
   const { idempotencyKey, ...fields } = CreateKitInput.parse(input);
   try {
     return await db.$transaction((tx) =>
-      withIdempotency(tx, idempotencyKey, "kits.create", actor, () => insertKit(tx, actor, fields)),
+      withIdempotency(tx, idempotencyKey, "kits.create", actor, async () => {
+        const kit = await insertKit(tx, actor, fields);
+        return { ...kit, impact: await saveImpact(tx, kit.id, new Date()) };
+      }),
     );
   } catch (error) {
     uniqueTaken(error);
@@ -300,7 +305,7 @@ const sameComponents = (a: KitFields["components"], b: KitRow["components"]) =>
  * record as having built their components; a rename or a new source doesn't. New components or a
  * new source re-resolve orders; a rename alone doesn't.
  */
-export async function updateKit(db: Db, actor: Actor, input: UpdateKitInput): Promise<KitDto> {
+export async function updateKit(db: Db, actor: Actor, input: UpdateKitInput): Promise<SavedKit> {
   assertCan(actor, "kit.manage");
   const { id, expectedRevision, ...fields } = UpdateKitInput.parse(input);
   try {
@@ -338,8 +343,9 @@ export async function updateKit(db: Db, actor: Actor, input: UpdateKitInput): Pr
         before,
         after,
       });
-      if (componentsChanged || sourceChanged) await enqueueReresolve(tx, id);
-      return after;
+      if (!componentsChanged && !sourceChanged) return { ...after, impact: noImpact };
+      await enqueueReresolve(tx, id);
+      return { ...after, impact: await saveImpact(tx, id, new Date()) };
     });
   } catch (error) {
     uniqueTaken(error);
@@ -347,11 +353,11 @@ export async function updateKit(db: Db, actor: Actor, input: UpdateKitInput): Pr
 }
 
 /** Never deleted: an archived kit stops resolving and frees its name and source. */
-export async function archiveKit(db: Db, actor: Actor, { id }: { id: string }): Promise<KitDto> {
+export async function archiveKit(db: Db, actor: Actor, { id }: { id: string }): Promise<SavedKit> {
   assertCan(actor, "kit.manage");
   return db.$transaction(async (tx) => {
     const existing = await lockKit(tx, id);
-    if (existing.archivedAt) return loadKit(tx, id);
+    if (existing.archivedAt) return { ...(await loadKit(tx, id)), impact: noImpact };
     await tx.kit.update({
       where: { id },
       data: { archivedAt: new Date(), revision: { increment: 1 } },
@@ -359,17 +365,17 @@ export async function archiveKit(db: Db, actor: Actor, { id }: { id: string }): 
     const kit = await loadKit(tx, id);
     await recordAudit(tx, actor, { entityType: "Kit", entityId: id, action: "archive" });
     await enqueueReresolve(tx, id);
-    return kit;
+    return { ...kit, impact: await saveImpact(tx, id, new Date()) };
   });
 }
 
 /** Refused while another active kit has taken the name or the source. */
-export async function restoreKit(db: Db, actor: Actor, { id }: { id: string }): Promise<KitDto> {
+export async function restoreKit(db: Db, actor: Actor, { id }: { id: string }): Promise<SavedKit> {
   assertCan(actor, "kit.manage");
   try {
     return await db.$transaction(async (tx) => {
       const existing = await lockKit(tx, id);
-      if (!existing.archivedAt) return loadKit(tx, id);
+      if (!existing.archivedAt) return { ...(await loadKit(tx, id)), impact: noImpact };
       const source = sourceOf(existing);
       await checkActiveUnique(tx, { name: existing.name, source }, id);
       await tx.kit.update({
@@ -379,7 +385,7 @@ export async function restoreKit(db: Db, actor: Actor, { id }: { id: string }): 
       const kit = await loadKit(tx, id);
       await recordAudit(tx, actor, { entityType: "Kit", entityId: id, action: "restore" });
       await enqueueReresolve(tx, id);
-      return kit;
+      return { ...kit, impact: await saveImpact(tx, id, new Date()) };
     });
   } catch (error) {
     uniqueTaken(error);

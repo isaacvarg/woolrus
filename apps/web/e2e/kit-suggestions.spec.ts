@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
+import { createOrder, deleteCreatedOrders } from "./support/orders";
 
 // Settings → Kits, Packs without a kit (SPEC-kits "Suggestions", "UI", ticket #305). The dev
 // catalog has real packs too, so each test works only on its own tagged products: the bulk dialog
@@ -11,6 +12,8 @@ const productIds: string[] = [];
 const tags: string[] = [];
 
 test.afterAll(async () => {
+  // Orders first: their lines point at the kit, and the kit at the products.
+  await deleteCreatedOrders();
   const kits = await db.kit.findMany({
     where: {
       OR: [
@@ -73,9 +76,17 @@ const kitRow = (page: Page, name: string) =>
     .getByRole("row", { name: new RegExp(`^${escapeRegExp(name)}`) });
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-test("an admin creates a kit from one suggestion", async ({ page }) => {
+test("an admin creates a kit from one suggestion, and is told which orders it updates", async ({
+  page,
+}) => {
   const tag = tagged();
-  await catalog(tag);
+  const { fourPack: packProduct } = await catalog(tag);
+  // An untouched order with the pack, which the new kit will update.
+  const order = await createOrder({ sku: packProduct.sku ?? "", lineName: packProduct.name });
+  await db.orderItem.updateMany({
+    where: { orderId: order.id },
+    data: { productId: packProduct.id },
+  });
   await signInAs(page, ["ADMIN"]);
   await page.goto("/settings/kits");
   await expect(page.getByRole("heading", { name: "Packs without a kit" })).toBeVisible(slowRender);
@@ -95,7 +106,9 @@ test("an admin creates a kit from one suggestion", async ({ page }) => {
   await expect(add.getByLabel(`Quantity of ${tag} Gel Base | Gallon`)).toHaveValue("4");
   await add.getByRole("button", { name: "Save" }).click();
 
-  await expect(toasts(page).getByText(`Kit “${fourPack}” added`)).toBeVisible();
+  await expect(toasts(page).getByText(`Kit “${fourPack}” added`)).toHaveText(
+    `Kit “${fourPack}” added. 1 untouched order will update; 0 in-progress orders will be marked out of date.`,
+  );
   await expect(kitRow(page, fourPack)).toContainText(`4 × ${tag} Gel Base | Gallon`);
   await expect(packRow(page, fourPack)).toHaveCount(0);
 });

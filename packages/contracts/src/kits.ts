@@ -42,6 +42,18 @@ export const Kit = z.object({
 });
 export type Kit = z.infer<typeof Kit>;
 
+/**
+ * What a save does to open orders (SPEC-kits "UI"): untouched orders `kits.reresolve` will update,
+ * and in-progress ones that keep their components and show as out of date. Lines an Admin set by
+ * hand count as neither.
+ */
+export const KitSaveImpact = z.object({ willUpdate: z.int(), markedOutOfDate: z.int() });
+export type KitSaveImpact = z.infer<typeof KitSaveImpact>;
+
+/** A saved kit, with its save's impact. */
+export const SavedKit = Kit.extend({ impact: KitSaveImpact });
+export type SavedKit = z.infer<typeof SavedKit>;
+
 /** Trimmed, 1–120 characters; unique among active kits ignoring case. */
 export const KitName = z.string().trim().min(1).max(120);
 
@@ -89,7 +101,7 @@ export const kits = {
   create: base
     .route({ method: "POST", path: "/kits", tags, summary: "Create a kit" })
     .input(CreateKitInput)
-    .output(Kit),
+    .output(SavedKit),
 
   update: base
     .route({
@@ -99,17 +111,17 @@ export const kits = {
       summary: "Rename a kit or change its source or components",
     })
     .input(UpdateKitInput)
-    .output(Kit),
+    .output(SavedKit),
 
   archive: base
     .route({ method: "POST", path: "/kits/{id}/archive", tags, summary: "Archive a kit" })
     .input(z.object({ id: Id }))
-    .output(Kit),
+    .output(SavedKit),
 
   restore: base
     .route({ method: "POST", path: "/kits/{id}/restore", tags, summary: "Restore an archived kit" })
     .input(z.object({ id: Id }))
-    .output(Kit),
+    .output(SavedKit),
 
   items: base
     .route({
@@ -158,6 +170,8 @@ export type CreateSuggestedKitsInput = z.input<typeof CreateSuggestedKitsInput>;
 
 export const CreateSuggestedKitsResult = z.object({
   created: z.array(Kit),
+  /** The created kits' impacts, added up. */
+  impact: KitSaveImpact,
   /** Entries the server refused, each with its error key (e.g. `errors.kits.sourceTaken`). */
   skipped: z.array(
     z.object({ entry: SuggestedKitEntry, name: z.string().nullable(), reason: z.string() }),

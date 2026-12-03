@@ -11,6 +11,7 @@ import { AppError } from "../errors";
 import { withIdempotency } from "../idempotency";
 import { isSample } from "../lumexia/needs-lot";
 import { type Actor, assertCan } from "../permissions";
+import { addImpact, noImpact, saveImpact } from "./impact";
 import { insertKit, uniqueRefusal } from "./service";
 
 // Suggestions (SPEC-kits "Suggestions"): store packs ("4 Pack") with no active kit are listed with a
@@ -209,7 +210,9 @@ export async function createSuggestedKits(
     (tx) =>
       withIdempotency(tx, idempotencyKey, "kits.createSuggested", actor, async () => {
         const names = await sourceNames(tx, entries);
+        const now = new Date();
         const created: KitDto[] = [];
+        let impact = noImpact;
         const skipped: CreateSuggestedKitsResult["skipped"] = [];
         for (const entry of entries) {
           const source = { productId: entry.sourceProductId, variationId: entry.sourceVariationId };
@@ -237,6 +240,7 @@ export async function createSuggestedKits(
               },
               { bulk: true },
             );
+            impact = addImpact(impact, await saveImpact(tx, kit.id, now));
             await tx.$executeRaw`RELEASE SAVEPOINT suggested_kit`;
             created.push(kit);
           } catch (error) {
@@ -246,7 +250,7 @@ export async function createSuggestedKits(
             skipped.push({ entry, name, reason: refusal.messageKey });
           }
         }
-        return { created, skipped };
+        return { created, skipped, impact };
       }),
     { timeout: 60_000 },
   );

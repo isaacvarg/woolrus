@@ -24,6 +24,21 @@ export async function enqueueReresolve(tx: DbTx, kitId: string): Promise<void> {
   await enqueue(tx, queues.kitsReresolve, { kitId });
 }
 
+/** The store lines a change to `kitId` may reach: the ones it built, and the ones on its source. */
+export function reresolveLineMatch(
+  kitId: string,
+  kit: { sourceProductId: string | null; sourceVariationId: string | null },
+) {
+  return {
+    wooLineItemId: { not: null },
+    OR: [
+      { kitId },
+      ...(kit.sourceVariationId ? [{ variationId: kit.sourceVariationId }] : []),
+      ...(kit.sourceProductId ? [{ productId: kit.sourceProductId }] : []),
+    ],
+  } satisfies Prisma.OrderItemWhereInput;
+}
+
 export type ReresolveResult = { orders: number; updated: number; failed: number };
 
 /**
@@ -45,14 +60,7 @@ export async function runReresolveJob(
   const result: ReresolveResult = { orders: 0, updated: 0, failed: 0 };
   if (!kit) return result;
 
-  const lineMatch = {
-    wooLineItemId: { not: null },
-    OR: [
-      { kitId },
-      ...(kit.sourceVariationId ? [{ variationId: kit.sourceVariationId }] : []),
-      ...(kit.sourceProductId ? [{ productId: kit.sourceProductId }] : []),
-    ],
-  } satisfies Prisma.OrderItemWhereInput;
+  const lineMatch = reresolveLineMatch(kitId, kit);
 
   let firstError: unknown;
   let after: string | undefined;

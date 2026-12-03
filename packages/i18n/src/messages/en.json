@@ -507,6 +507,7 @@
     "restored": "Kit “{name}” restored",
     "created": "Kit “{name}” added",
     "updated": "Kit “{name}” saved",
+    "impact": "{willUpdate, plural, one {# untouched order will update} other {# untouched orders will update}}; {markedOutOfDate, plural, one {# in-progress order will be marked out of date} other {# in-progress orders will be marked out of date}}.",
     "showArchived": "Show archived kits",
     "archived": "Archived",
     "kit": "Kit",

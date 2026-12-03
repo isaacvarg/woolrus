@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Kit, KitItem } from "@woolrus/contracts";
+import type { Kit, KitItem, KitSaveImpact } from "@woolrus/contracts";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
@@ -25,6 +25,15 @@ const itemKey = (item: KitItem) => `${item.productId}:${item.variationId ?? ""}`
 function useInvalidate() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: orpc.kits.key() });
+}
+
+/** A save's toast, followed by what it does to open orders when it does anything. */
+export function useImpactMessage() {
+  const t = useTranslations();
+  return (saved: string, impact: KitSaveImpact) =>
+    impact.willUpdate + impact.markedOutOfDate === 0
+      ? saved
+      : `${saved}. ${t("kits.impact", impact)}`;
 }
 
 /** Settings → Kits (SPEC-kits "UI"): active kits, archived ones behind a toggle, and the editor. */
@@ -180,6 +189,7 @@ export function KitDialog({
   const errorMessage = useErrorMessage();
   const fieldErrors = useFieldErrors();
   const invalidate = useInvalidate();
+  const withImpact = useImpactMessage();
   const initial = (): FormState =>
     kit
       ? { name: kit.name, source: kit.source, components: kit.components }
@@ -219,7 +229,9 @@ export function KitDialog({
         : client.kits.create({ ...fields, idempotencyKey });
     },
     onSuccess: (saved) =>
-      toast.success(t(kit ? "kits.updated" : "kits.created", { name: saved.name })),
+      toast.success(
+        withImpact(t(kit ? "kits.updated" : "kits.created", { name: saved.name }), saved.impact),
+      ),
     onSettled: invalidate,
   });
 
@@ -378,9 +390,11 @@ function ArchiveDialog({ kit }: { kit: Kit }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const invalidate = useInvalidate();
+  const withImpact = useImpactMessage();
   const archive = useMutation({
     mutationFn: () => client.kits.archive({ id: kit.id }),
-    onSuccess: () => toast.success(t("kits.archivedToast", { name: kit.name })),
+    onSuccess: ({ impact }) =>
+      toast.success(withImpact(t("kits.archivedToast", { name: kit.name }), impact)),
     onSettled: invalidate,
   });
 
@@ -425,9 +439,11 @@ function RestoreButton({ kit }: { kit: Kit }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const invalidate = useInvalidate();
+  const withImpact = useImpactMessage();
   const restore = useMutation({
     mutationFn: () => client.kits.restore({ id: kit.id }),
-    onSuccess: () => toast.success(t("kits.restored", { name: kit.name })),
+    onSuccess: ({ impact }) =>
+      toast.success(withImpact(t("kits.restored", { name: kit.name }), impact)),
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: invalidate,
   });

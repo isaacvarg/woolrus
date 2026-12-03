@@ -5,7 +5,7 @@ import { claimExpiryMinutes, isClaimLive } from "../workflow/claims";
 // its components, so an order note, or work on another line, doesn't hold this one back.
 
 /** Any trace of floor work on a line, even an undone void. */
-const worked = {
+export const worked = {
   OR: [
     { pickedQuantity: { gt: 0 } },
     { pickStatus: { not: "PENDING" } },
