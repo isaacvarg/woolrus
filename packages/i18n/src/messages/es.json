@@ -2983,18 +2983,6 @@
     "title": "Historial",
     "empty": "Todavía no ha pasado nada con este pedido.",
     "truncated": "Se muestran las últimas {count} entradas. La actividad anterior no aparece.",
-    "filters": "Filtrar por categoría",
-    "all": "Todo",
-    "category": {
-      "status": "Estado",
-      "picking": "Surtido",
-      "packing": "Empaque",
-      "qa": "Control de calidad",
-      "shipping": "Envío",
-      "problems": "Problemas",
-      "notes": "Notas",
-      "store": "Tienda"
-    },
     "system": {
       "store-sync": "Sincronización con la tienda",
       "operations": "Operaciones",
@@ -3003,7 +2991,6 @@
       "unknown": "Sistema"
     },
     "at": "en {station}",
-    "grouped": "{count, plural, one {# vez} other {# veces}}, {from}–{to}",
     "showMembers": "Ver cada una",
     "hideMembers": "Ocultar",
     "showDetails": "Qué cambió",
@@ -3050,6 +3037,36 @@
       "PickBatch": "un lote de surtido",
       "Product": "un producto",
       "other": "algo"
+    },
+    "kinds": {
+      "label": "Mostrar en el registro",
+      "people": "Personas",
+      "issues": "Problemas",
+      "shipping": "Envío",
+      "system": "Sistema"
+    },
+    "filteredEmpty": "No hay nada que mostrar. Activa más filtros arriba.",
+    "stageNone": "Antes de cualquier etapa",
+    "stageCount": "{count, plural, one {# evento} other {# eventos}}",
+    "stageCurrent": "actual",
+    "moreDetails": "Detalles",
+    "lessDetails": "Ocultar detalles",
+    "exactTime": "El {time}",
+    "run": {
+      "generic": "{count, plural, one {# cambio en {entity}} other {# cambios en {entity}}}",
+      "pick_scan": "{count, plural, one {Escaneó # artículo} other {Escaneó # artículos}}",
+      "pick_pickLine": "{count, plural, one {Surtió # línea} other {Surtió # líneas}}",
+      "pick_unpickLine": "{count, plural, one {Deshizo el surtido de # línea} other {Deshizo el surtido de # líneas}}",
+      "package_scan": "{count, plural, one {Escaneó # artículo en una caja} other {Escaneó # artículos en cajas}}",
+      "package_packUnits": "{count, plural, one {Empacó unidades # vez} other {Empacó unidades # veces}}",
+      "package_unpackUnits": "{count, plural, one {Desempacó unidades # vez} other {Desempacó unidades # veces}}",
+      "lot_scan": "{count, plural, one {Escaneó # lote} other {Escaneó # lotes}}",
+      "packageItem_scan": "{count, plural, one {Escaneó # artículo en QA} other {Escaneó # artículos en QA}}",
+      "packageItem_verify": "{count, plural, one {Verificó # línea} other {Verificó # líneas}}",
+      "packageItem_unverify": "{count, plural, one {Quitó # verificación} other {Quitó # verificaciones}}",
+      "orderItem_scan": "{count, plural, one {Escaneó # artículo recolectado} other {Escaneó # artículos recolectados}}",
+      "orderItem_verify": "{count, plural, one {Verificó # línea recolectada} other {Verificó # líneas recolectadas}}",
+      "orderItem_unverify": "{count, plural, one {Quitó # verificación de línea recolectada} other {Quitó # verificaciones de líneas recolectadas}}"
     }
   },
   "zones": {
