@@ -629,6 +629,10 @@
     "package": "Package {number}",
     "packageDiscarded": "Package {number} (discarded)",
     "liveLabel": "Label",
+    "labelCost": "Label cost: {cost}",
+    "packageMenu": "Actions for package {number}",
+    "packageAddNote": "Add note",
+    "packageContents": "Contents of package {number}",
     "actions": {
       "beginPicking": "Begin Picking",
       "completePicking": "Complete Picking",

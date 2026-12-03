@@ -595,6 +595,31 @@ describe("getOrder", () => {
     });
   });
 
+  it("gives each package item its line's image and a live label's quoted price (#317)", async () => {
+    const { order, items } = await createOrder(db, {
+      lines: [{ name: "Wool", quantity: 2 }, { name: "Yarn" }],
+      packages: [
+        { items: [{ line: 0, quantity: 2 }], label: "ACTIVE" },
+        { items: [{ line: 1, quantity: 1 }], label: "VOIDED" },
+      ],
+    });
+    await db.orderItem.update({
+      where: { id: items[0]?.id },
+      data: { imageUrl: "https://shop.example.test/wool.jpg" },
+    });
+    await db.shippingLabel.updateMany({
+      where: { package: { orderId: order.id }, status: "ACTIVE" },
+      data: { quotedAmountCents: 845, costCents: 900, currency: "CAD" },
+    });
+
+    const view = await getOrder(db, picker, { id: order.id });
+
+    expect(view.packages.map((p) => [p.items[0]?.imageUrl, p.labelCost])).toEqual([
+      ["https://shop.example.test/wool.jpg", { amountCents: 845, currency: "CAD" }],
+      [null, null],
+    ]);
+  });
+
   it("returns each line's size and options, and none for stored JSON that isn't a list of them", async () => {
     const { order } = await createOrder(db, {
       lines: [

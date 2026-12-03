@@ -455,6 +455,8 @@ export const OrderPackageSummary = z.object({
     z.object({
       orderItemId: Id,
       name: z.string(),
+      /** The line's product image, as on the pack screen. */
+      imageUrl: z.string().nullable(),
       quantity: z.number().int(),
       /** The line's product needs a Lumexia lot (read live from the lot rules). */
       needsLot: z.boolean(),
@@ -464,6 +466,11 @@ export const OrderPackageSummary = z.object({
   ),
   /** A label exists or may exist at the carrier. */
   liveLabel: z.boolean(),
+  /**
+   * The live label's price: the selected rate's quote, or the billed cost for a label bought before
+   * quotes were kept. Null without a live label or when neither is known.
+   */
+  labelCost: z.object({ amountCents: z.number().int(), currency: z.string() }).nullable(),
   /** Removed after a repack; kept for the label history. */
   discarded: z.boolean(),
   /** Notes on this package. */
