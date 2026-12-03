@@ -16,12 +16,18 @@ const randomWooId = () => 1_000_000_000 + Math.floor(Math.random() * 1_000_000_0
 
 /**
  * A store with one new `processing` order shipped by `method`, for `syncOrders` to import: one line
- * of 4 × `item` (a product not in the catalog, so nothing touches real products), shipped to Austin.
+ * of `quantity` (4) × `item`, shipped to Austin. The line's product is `product`'s Woo id, or by
+ * default one not in the catalog, so nothing touches real products.
  */
 export function storeWithOrder(
   customer: string,
   method: string,
-  { sku, item }: { sku: string; item: string },
+  {
+    sku,
+    item,
+    product = 0,
+    quantity = 4,
+  }: { sku: string; item: string; product?: number; quantity?: number },
 ): { store: StoreAdapter; wooOrderId: number } {
   const wooOrderId = randomWooId();
   const fake = new FakeStoreAdapter();
@@ -37,7 +43,7 @@ export function storeWithOrder(
       country: "US",
     },
     shipping_lines: [{ method_title: method, total: "0.00" }],
-    lines: [{ id: wooOrderId, product: 0, name: item, sku, quantity: 4 }],
+    lines: [{ id: wooOrderId, product, name: item, sku, quantity }],
   });
   const order = { ...created, id: wooOrderId, number: String(wooOrderId) };
   // The fake numbers orders from 1000, which other imports use: this one gets an id of its own.
