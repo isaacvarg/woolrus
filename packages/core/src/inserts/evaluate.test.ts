@@ -7,7 +7,7 @@ import type { ExternalChangeSummary } from "../sync/apply";
 import { syncOrders } from "../sync/orders";
 import { syncProducts } from "../sync/products";
 import { evaluateGate, loadGateSnapshot } from "../workflow/gates";
-import { evaluateInserts } from "./evaluate";
+import { chanceDraw, drawsChance, evaluateInserts } from "./evaluate";
 
 // SPEC-inserts "Evaluation" steps 1 and 6, "Conditions", "History" (ticket #325). Orders come in
 // through the real import, so evaluation runs where it runs in production: after kit resolution and
@@ -514,5 +514,257 @@ describe("history (SC 14)", () => {
       category: "store",
       params: { rule: "Big orders", outcome: "NOT_MATCHED" },
     });
+  });
+});
+
+// Steps 1–5 of SPEC-inserts "Evaluation" beyond conditions (ticket #326).
+describe("first order only", () => {
+  const billing = (email: string | null) => ({
+    first_name: "Test",
+    last_name: "Customer",
+    address_1: "1 Main St",
+    city: "Austin",
+    state: "TX",
+    postcode: "78701",
+    country: "US",
+    email,
+  });
+
+  it("adds to a customer's first order, not to a later one with the same email in any case", async () => {
+    const shirt = await product("Flyer", "FLYER");
+    const first = await rule("Welcome", { productId: shirt.id, firstOrderOnly: true });
+
+    const one = await importOrder({ billing: billing("Ana@Example.test") });
+    const two = await importOrder({ billing: billing("ana@example.TEST") });
+    const other = await importOrder({ billing: billing("bo@example.test") });
+
+    expect(one.decisions).toEqual([
+      expect.objectContaining({ ruleId: first.id, outcome: "ADDED" }),
+    ]);
+    expect(two.decisions).toEqual([expect.objectContaining({ outcome: "NOT_MATCHED" })]);
+    expect(other.decisions).toEqual([expect.objectContaining({ outcome: "ADDED" })]);
+  });
+
+  it("counts only orders created before this one, so a re-run of the first order still adds", async () => {
+    const flyer = await product("Flyer", "FLYER");
+    const one = await importOrder({ billing: billing("ana@example.test") });
+    await importOrder({ billing: billing("ana@example.test") });
+    await rule("Welcome", { productId: flyer.id, firstOrderOnly: true });
+
+    const decided = await db.$transaction((tx) =>
+      evaluateInserts(tx, one.order.id, { now: store.now() }),
+    );
+
+    expect(decided).toEqual([expect.objectContaining({ outcome: "ADDED" })]);
+  });
+
+  it.each([
+    ["no email", null],
+    ["a blank email", ""],
+  ])("never matches an order with %s", async (_, email) => {
+    const flyer = await product("Flyer", "FLYER");
+    await rule("Welcome", { productId: flyer.id, firstOrderOnly: true });
+
+    const { order, decisions } = await importOrder({ billing: billing(email) });
+
+    expect(order.customerEmail ?? "").toBe("");
+    expect(decisions).toEqual([expect.objectContaining({ outcome: "NOT_MATCHED" })]);
+  });
+});
+
+describe("don't combine", () => {
+  it("an exclusive rule added first stops a later rule", async () => {
+    const [a, b] = [await product("Flyer", "FLYER"), await product("Sticker", "STICKER")];
+    const alone = await rule("Alone", { productId: a.id, exclusive: true });
+    const later = await rule("Later", { productId: b.id });
+
+    const { items, decisions } = await importOrder();
+
+    expect(inserted(items).map((i) => i.insertRuleId)).toEqual([alone.id]);
+    expect(decisions.find((d) => d.ruleId === later.id)?.outcome).toBe("EXCLUSIVE");
+  });
+
+  it("an exclusive rule after another added rule records EXCLUSIVE", async () => {
+    const [a, b] = [await product("Flyer", "FLYER"), await product("Sticker", "STICKER")];
+    const first = await rule("First", { productId: a.id });
+    const alone = await rule("Alone", { productId: b.id, exclusive: true });
+
+    const { items, decisions } = await importOrder();
+
+    expect(inserted(items).map((i) => i.insertRuleId)).toEqual([first.id]);
+    expect(decisions.find((d) => d.ruleId === alone.id)?.outcome).toBe("EXCLUSIVE");
+  });
+
+  it("an exclusive rule that wasn't added stops nothing, and inserts added on an earlier run count", async () => {
+    const [a, b, c] = [
+      await product("Flyer", "FLYER"),
+      await product("Sticker", "STICKER"),
+      await product("Card", "CARD"),
+    ];
+    await rule("Alone but unmatched", {
+      productId: a.id,
+      exclusive: true,
+      conditions: [{ type: "orderTotal", minCents: 100_000_000 }],
+    });
+    const plain = await rule("Plain", { productId: b.id });
+    const { order, decisions } = await importOrder();
+    expect(decisions.find((d) => d.ruleId === plain.id)?.outcome).toBe("ADDED");
+
+    const later = await rule("Later alone", { productId: c.id, exclusive: true });
+    const decided = await db.$transaction((tx) =>
+      evaluateInserts(tx, order.id, { now: store.now() }),
+    );
+    expect(decided).toEqual([expect.objectContaining({ ruleId: later.id, outcome: "EXCLUSIVE" })]);
+  });
+});
+
+describe("chance", () => {
+  it("adds about the rule's share of orders: 7–13 % of 1 000 at 10 %", () => {
+    const ruleId = "0192f0a0-0000-7000-8000-000000000000";
+    const hits = Array.from({ length: 1000 }, (_, i) =>
+      drawsChance(`0192f0a0-${String(i).padStart(4, "0")}-7000-8000-000000000001`, ruleId, 10),
+    ).filter(Boolean).length;
+    expect(hits).toBeGreaterThanOrEqual(70);
+    expect(hits).toBeLessThanOrEqual(130);
+  });
+
+  it("draws the same for the same order and rule, and always picks at 100 %", () => {
+    const draw = chanceDraw("order-a", "rule-a");
+    expect(chanceDraw("order-a", "rule-a")).toBe(draw);
+    expect(draw).toBeGreaterThanOrEqual(0);
+    expect(draw).toBeLessThan(100);
+    expect(chanceDraw("order-b", "rule-a")).not.toBe(draw);
+    expect(drawsChance("order-a", "rule-a", 100)).toBe(true);
+  });
+
+  it("records CHANCE on a miss and decides the same way when evaluated again", async () => {
+    const flyer = await product("Flyer", "FLYER");
+    const { order } = await importOrder();
+    // A rule whose draw for this order is at least 1, so a chance just below it misses.
+    let r = await rule("Sometimes", { productId: flyer.id, enabled: false });
+    while (chanceDraw(order.id, r.id) < 1) {
+      r = await rule(`Sometimes ${position}`, { productId: flyer.id, enabled: false });
+    }
+    const miss = Math.floor(chanceDraw(order.id, r.id));
+    await db.insertRule.update({
+      where: { id: r.id },
+      data: { enabled: true, chancePercent: miss },
+    });
+
+    const evaluate = () =>
+      db.$transaction((tx) => evaluateInserts(tx, order.id, { ruleIds: [r.id], now: store.now() }));
+    expect(await evaluate()).toEqual([expect.objectContaining({ outcome: "CHANCE" })]);
+    await db.insertDecision.deleteMany({ where: { orderId: order.id } });
+    expect(await evaluate()).toEqual([expect.objectContaining({ outcome: "CHANCE" })]);
+
+    await db.insertDecision.deleteMany({ where: { orderId: order.id } });
+    await db.insertRule.update({ where: { id: r.id }, data: { chancePercent: miss + 1 } });
+    expect(await evaluate()).toEqual([expect.objectContaining({ outcome: "ADDED" })]);
+  });
+});
+
+describe("only while in stock", () => {
+  it("records OUT_OF_STOCK when the product's synced stock is 0, and adds when it's unknown", async () => {
+    const [empty, unknown] = [await product("Flyer", "FLYER"), await product("Card", "CARD")];
+    await db.product.update({ where: { id: empty.id }, data: { stockQuantity: 0 } });
+    const out = await rule("Out", { productId: empty.id, onlyInStock: true });
+    const fine = await rule("Unknown", { productId: unknown.id, onlyInStock: true });
+
+    const { decisions } = await importOrder();
+
+    expect(decisions.find((d) => d.ruleId === out.id)?.outcome).toBe("OUT_OF_STOCK");
+    expect(decisions.find((d) => d.ruleId === fine.id)?.outcome).toBe("ADDED");
+  });
+
+  it("checks every component of a kit insert", async () => {
+    const kit = await autumnPack();
+    await rule("Autumn samples", { kitId: kit.id, onlyInStock: true });
+    await db.product.updateMany({ where: { sku: "SAMPLE3" }, data: { stockQuantity: 0 } });
+
+    const { decisions } = await importOrder();
+
+    expect(decisions).toEqual([expect.objectContaining({ outcome: "OUT_OF_STOCK" })]);
+  });
+
+  it("ignores stock without the flag", async () => {
+    const empty = await product("Flyer", "FLYER");
+    await db.product.update({ where: { id: empty.id }, data: { stockQuantity: 0 } });
+    await rule("Any", { productId: empty.id });
+
+    const { decisions } = await importOrder();
+
+    expect(decisions).toEqual([expect.objectContaining({ outcome: "ADDED" })]);
+  });
+});
+
+describe("caps", () => {
+  const HOUR = 60 * 60 * 1000;
+  async function orders(n: number) {
+    const out = [];
+    for (let i = 0; i < n; i++) out.push((await importOrder()).order);
+    return out;
+  }
+  const evaluateAt = (order: { id: string } | undefined, ruleId: string, now: Date) => {
+    if (!order) throw new Error("no order");
+    return db.$transaction((tx) => evaluateInserts(tx, order.id, { ruleIds: [ruleId], now }));
+  };
+
+  it("at most 2 per 24 hours: the third in the window records CAP, one 25 hours later is added", async () => {
+    const [a, b, c, d] = await orders(4);
+    const flyer = await product("Flyer", "FLYER");
+    const capped = await rule("Two a day", { productId: flyer.id, maxPer24h: 2 });
+    const t0 = new Date("2026-10-10T12:00:00Z");
+
+    expect((await evaluateAt(a, capped.id, t0))[0]?.outcome).toBe("ADDED");
+    expect((await evaluateAt(b, capped.id, new Date(t0.getTime() + HOUR)))[0]?.outcome).toBe(
+      "ADDED",
+    );
+    expect(await evaluateAt(c, capped.id, new Date(t0.getTime() + 2 * HOUR))).toEqual([
+      expect.objectContaining({ outcome: "CAP", cap: "per24h", orderItemId: null }),
+    ]);
+    expect((await evaluateAt(d, capped.id, new Date(t0.getTime() + 25 * HOUR)))[0]).toEqual(
+      expect.objectContaining({ outcome: "ADDED", cap: null }),
+    );
+    const stored = await db.insertDecision.findUniqueOrThrow({
+      where: { orderId_ruleId: { orderId: c?.id ?? "", ruleId: capped.id } },
+    });
+    expect(stored).toMatchObject({ outcome: "CAP", cap: "per24h" });
+  });
+
+  it("records which cap was reached: 7 days, then total", async () => {
+    const [a, b, c] = await orders(3);
+    const flyer = await product("Flyer", "FLYER");
+    const weekly = await rule("One a week", { productId: flyer.id, maxPer7d: 1, maxTotal: 5 });
+    const once = await rule("Once ever", { productId: flyer.id, maxPer24h: 5, maxTotal: 1 });
+    const t0 = new Date("2026-10-10T12:00:00Z");
+
+    await evaluateAt(a, weekly.id, t0);
+    expect(
+      (await evaluateAt(b, weekly.id, new Date(t0.getTime() + 6 * 24 * HOUR)))[0],
+    ).toMatchObject({ outcome: "CAP", cap: "per7d" });
+    await evaluateAt(a, once.id, t0);
+    expect(
+      (await evaluateAt(c, once.id, new Date(t0.getTime() + 30 * 24 * HOUR)))[0],
+    ).toMatchObject({ outcome: "CAP", cap: "total" });
+  });
+
+  it("two imports racing for the last slot add exactly one", async () => {
+    const [a, b, c] = await orders(3);
+    const flyer = await product("Flyer", "FLYER");
+    const capped = await rule("Last one", { productId: flyer.id, maxTotal: 2 });
+    const now = store.now();
+    await evaluateAt(a, capped.id, now);
+
+    const raced = await Promise.all([b, c].map((o) => evaluateAt(o, capped.id, now)));
+
+    expect(
+      raced
+        .flat()
+        .map((d) => d.outcome)
+        .sort(),
+    ).toEqual(["ADDED", "CAP"]);
+    expect(await db.insertDecision.count({ where: { ruleId: capped.id, outcome: "ADDED" } })).toBe(
+      2,
+    );
   });
 });
