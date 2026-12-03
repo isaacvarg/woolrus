@@ -1753,6 +1753,7 @@
       "voidedQty": "Voided qty",
       "kit": "Kit",
       "partOf": "Part of",
+      "insert": "Insert",
       "day": "Day",
       "person": "Person",
       "orders": "Orders",
