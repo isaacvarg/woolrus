@@ -612,6 +612,10 @@
     "sku": "SKU",
     "quantity": "Ordered",
     "activeQuantity": "Active",
+    "qty": "Qty",
+    "qtyVoided": "{count} voided",
+    "qtySpoken": "{ordered} ordered, {voided} voided, {active} to ship",
+    "lineActions": "Actions",
     "pickStatusLabel": "Pick",
     "pickStatus": {
       "PENDING": "Not picked",

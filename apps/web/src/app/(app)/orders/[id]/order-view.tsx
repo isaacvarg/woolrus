@@ -34,6 +34,7 @@ import { ActivityPanel } from "./activity-panel";
 import { CombinedBanner } from "./combined-banner";
 import { ExternalChangeBanner } from "./external-change-banner";
 import { FreightNote } from "./freight-note";
+import { LineQuantity } from "./line-quantity";
 import { OrderActions } from "./order-actions";
 import { openIssueSummary, orderTabSearch, parseOrderTab } from "./order-tab";
 
@@ -482,10 +483,9 @@ function OrderLines({
           <tr>
             <th>{t("order.line")}</th>
             <th className="hidden md:table-cell">{t("order.sku")}</th>
-            <th className="text-end">{t("order.quantity")}</th>
-            <th className="text-end">{t("order.activeQuantity")}</th>
+            <th className="text-end">{t("order.qty")}</th>
             <th>{t("order.pickStatusLabel")}</th>
-            <th>{t("notes.title")}</th>
+            <th>{t("order.lineActions")}</th>
           </tr>
         </thead>
         <tbody>
@@ -521,18 +521,11 @@ function OrderLines({
                       isPending={undoMutation.isPending && undoMutation.variables?.id === voided.id}
                     />
                   ))}
-                {mayVoid && line.activeQuantity > 0 && (
-                  <Button
-                    className="btn-outline btn-error btn-sm mt-1"
-                    onPress={() => setVoidingId(line.id)}
-                  >
-                    {t("voids.button")}
-                  </Button>
-                )}
               </td>
               <td className="hidden md:table-cell">{line.sku}</td>
-              <td className="text-end tabular-nums">{line.quantity}</td>
-              <td className="text-end tabular-nums">{line.activeQuantity}</td>
+              <td className="text-end">
+                <LineQuantity ordered={line.quantity} active={line.activeQuantity} />
+              </td>
               <td>
                 {/* Nobody picks a non-physical line, so its pick status means nothing. */}
                 {line.physical && (
@@ -561,7 +554,22 @@ function OrderLines({
                 )}
               </td>
               <td>
-                <NoteOn notes={notes} option={notes.targets.line(line.id)} count={line.noteCount} />
+                <div className="flex items-center gap-1">
+                  <NoteOn
+                    notes={notes}
+                    option={notes.targets.line(line.id)}
+                    count={line.noteCount}
+                  />
+                  {mayVoid && line.activeQuantity > 0 && (
+                    <Button
+                      className="btn-outline btn-error btn-sm"
+                      onPress={() => setVoidingId(line.id)}
+                      aria-label={t("voids.title", { name: line.name })}
+                    >
+                      {t("voids.button")}
+                    </Button>
+                  )}
+                </div>
               </td>
             </tr>
           ))}

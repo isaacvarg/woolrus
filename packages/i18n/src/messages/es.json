@@ -612,6 +612,10 @@
     "sku": "SKU",
     "quantity": "Pedidos",
     "activeQuantity": "Activos",
+    "qty": "Cant.",
+    "qtyVoided": "{count, plural, one {# anulada} other {# anuladas}}",
+    "qtySpoken": "{ordered} pedidas, {voided} anuladas, {active} por enviar",
+    "lineActions": "Acciones",
     "pickStatusLabel": "Surtido",
     "pickStatus": {
       "PENDING": "Sin surtir",
