@@ -8,6 +8,7 @@ import {
   providerCredentialFields,
   type SetProviderCredentialsInput,
   type ShippingCarrierConfig,
+  type ShippingServiceConfig,
 } from "@woolrus/contracts";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useState } from "react";
@@ -519,39 +520,40 @@ function AccountDetails({
   return <p className="text-sm font-normal text-base-content/70">{details.join(" · ")}</p>;
 }
 
-/** The account's label: shown on orders in place of the carrier's name. Empty clears it. */
-function LabelEditor({ carrier, onDone }: { carrier: ShippingCarrierConfig; onDone: () => void }) {
+/** A label of ours for a carrier account or a service, shown in place of the provider's name. Empty clears it. */
+function LabelEditor({
+  label,
+  hint,
+  isPending,
+  onSave,
+  onDone,
+}: {
+  label: string | null;
+  hint: string;
+  isPending: boolean;
+  onSave: (label: string) => void;
+  onDone: () => void;
+}) {
   const t = useTranslations();
-  const errorMessage = useErrorMessage();
-  const queryClient = useQueryClient();
-  const [value, setValue] = useState(carrier.label ?? "");
-  const save = useMutation(
-    orpc.carriers.setCarrierLabel.mutationOptions({
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: orpc.carriers.config.key() });
-        onDone();
-      },
-      onError: (error) => toast.error(errorMessage(error)),
-    }),
-  );
+  const [value, setValue] = useState(label ?? "");
   return (
     <Form
       className="flex flex-wrap items-end gap-2 font-normal"
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate({ id: carrier.id, label: value });
+        onSave(value);
       }}
     >
       <TextField
         label={t("settings.shipping.label")}
-        description={t("settings.shipping.labelHint")}
+        description={hint}
         name="label"
         maxLength={60}
         autoFocus
         value={value}
         onChange={setValue}
       />
-      <Button type="submit" isPending={save.isPending} className="btn-primary btn-sm mb-1">
+      <Button type="submit" isPending={isPending} className="btn-primary btn-sm mb-1">
         {t("common.save")}
       </Button>
       <Button className="btn-ghost btn-sm mb-1" onPress={onDone}>
@@ -561,18 +563,61 @@ function LabelEditor({ carrier, onDone }: { carrier: ShippingCarrierConfig; onDo
   );
 }
 
+/** Opens the label editor; reads "Add label" until there is one. */
+function EditLabelButton({
+  name,
+  labelled,
+  onPress,
+}: {
+  name: string;
+  labelled: boolean;
+  onPress: () => void;
+}) {
+  const t = useTranslations();
+  return (
+    <Button
+      className="btn-ghost btn-xs"
+      aria-label={t("settings.shipping.editLabelFor", { name })}
+      onPress={onPress}
+    >
+      {labelled ? t("settings.shipping.editLabel") : t("settings.shipping.addLabel")}
+    </Button>
+  );
+}
+
+/** Sets a label with `save`, refreshing the shipping config, then closes the editor. */
+function useSaveLabel(
+  save: (input: { id: string; label: string }) => Promise<unknown>,
+  onDone: () => void,
+) {
+  const errorMessage = useErrorMessage();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: save,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: orpc.carriers.config.key() });
+      onDone();
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+}
+
 /** A carrier's row and its services' rows. Each switch applies at once. */
 function CarrierRows({ carrier, provider }: { carrier: ShippingCarrierConfig; provider: string }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const options = {
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.carriers.config.key() }),
-    onError: (error: Error) => toast.error(errorMessage(error)),
-  };
-  const toggleCarrier = useMutation(orpc.carriers.setCarrierEnabled.mutationOptions(options));
-  const toggleService = useMutation(orpc.carriers.setServiceEnabled.mutationOptions(options));
+  const toggleCarrier = useMutation(
+    orpc.carriers.setCarrierEnabled.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.carriers.config.key() }),
+      onError: (error) => toast.error(errorMessage(error)),
+    }),
+  );
+  const saveLabel = useSaveLabel(
+    (input) => orpc.carriers.setCarrierLabel.call(input),
+    () => setEditing(false),
+  );
   const name = carrier.label ?? carrier.name;
 
   return (
@@ -590,54 +635,103 @@ function CarrierRows({ carrier, provider }: { carrier: ShippingCarrierConfig; pr
             </Switch>
             {carrier.missing && <MissingBadge />}
             {!editing && (
-              <Button
-                className="btn-ghost btn-xs"
-                aria-label={t("settings.shipping.editLabelFor", { name })}
+              <EditLabelButton
+                name={name}
+                labelled={carrier.label !== null}
                 onPress={() => setEditing(true)}
-              >
-                {carrier.label ? t("settings.shipping.editLabel") : t("settings.shipping.addLabel")}
-              </Button>
+              />
             )}
           </div>
           <AccountDetails carrier={carrier} provider={provider} />
-          {editing && <LabelEditor carrier={carrier} onDone={() => setEditing(false)} />}
+          {editing && (
+            <LabelEditor
+              label={carrier.label}
+              hint={t("settings.shipping.labelHint")}
+              isPending={saveLabel.isPending}
+              onSave={(label) => saveLabel.mutate({ id: carrier.id, label })}
+              onDone={() => setEditing(false)}
+            />
+          )}
         </th>
       </tr>
       {carrier.services.map((service) => (
-        <tr key={service.id}>
-          <td className="pl-10">
-            <div className="flex flex-wrap items-center gap-2">
-              <Switch
-                aria-label={t("settings.shipping.serviceSwitch", {
-                  carrier: name,
-                  name: service.name,
-                })}
-                isSelected={service.enabled}
-                isDisabled={toggleService.isPending && toggleService.variables?.id === service.id}
-                onChange={(enabled) => toggleService.mutate({ id: service.id, enabled })}
-              >
-                {service.name}
-              </Switch>
-              {service.missing && <MissingBadge />}
-            </div>
-          </td>
-          <td>
-            <div className="flex flex-wrap gap-1">
-              {service.domestic && (
-                <span className="badge badge-ghost">{t("settings.shipping.domestic")}</span>
-              )}
-              {service.international && (
-                <span className="badge badge-ghost">{t("settings.shipping.international")}</span>
-              )}
-              {service.note && (
-                <span className="badge badge-warning h-auto">
-                  {t(`settings.shipping.serviceNotes.${service.note}`)}
-                </span>
-              )}
-            </div>
-          </td>
-        </tr>
+        <ServiceRow key={service.id} service={service} carrierName={name} />
       ))}
     </tbody>
+  );
+}
+
+/** A service's switch, its label (with the provider's name under it), and its badges. */
+function ServiceRow({
+  service,
+  carrierName,
+}: {
+  service: ShippingServiceConfig;
+  carrierName: string;
+}) {
+  const t = useTranslations();
+  const errorMessage = useErrorMessage();
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const toggle = useMutation(
+    orpc.carriers.setServiceEnabled.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.carriers.config.key() }),
+      onError: (error) => toast.error(errorMessage(error)),
+    }),
+  );
+  const saveLabel = useSaveLabel(
+    (input) => orpc.carriers.setServiceLabel.call(input),
+    () => setEditing(false),
+  );
+  const name = service.label ?? service.name;
+
+  return (
+    <tr>
+      <td className="space-y-2 pl-10">
+        <div className="flex flex-wrap items-center gap-2">
+          <Switch
+            aria-label={t("settings.shipping.serviceSwitch", { carrier: carrierName, name })}
+            isSelected={service.enabled}
+            isDisabled={toggle.isPending}
+            onChange={(enabled) => toggle.mutate({ id: service.id, enabled })}
+          >
+            {name}
+          </Switch>
+          {service.missing && <MissingBadge />}
+          {!editing && (
+            <EditLabelButton
+              name={`${carrierName} ${name}`}
+              labelled={service.label !== null}
+              onPress={() => setEditing(true)}
+            />
+          )}
+        </div>
+        {service.label && <p className="text-sm text-base-content/70">{service.name}</p>}
+        {editing && (
+          <LabelEditor
+            label={service.label}
+            hint={t("settings.shipping.serviceLabelHint")}
+            isPending={saveLabel.isPending}
+            onSave={(label) => saveLabel.mutate({ id: service.id, label })}
+            onDone={() => setEditing(false)}
+          />
+        )}
+      </td>
+      <td>
+        <div className="flex flex-wrap gap-1">
+          {service.domestic && (
+            <span className="badge badge-ghost">{t("settings.shipping.domestic")}</span>
+          )}
+          {service.international && (
+            <span className="badge badge-ghost">{t("settings.shipping.international")}</span>
+          )}
+          {service.note && (
+            <span className="badge badge-warning h-auto">
+              {t(`settings.shipping.serviceNotes.${service.note}`)}
+            </span>
+          )}
+        </div>
+      </td>
+    </tr>
   );
 }

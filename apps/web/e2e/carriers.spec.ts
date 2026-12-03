@@ -22,7 +22,7 @@ async function saveApiKey(page: Page, value: string) {
   const shipStation = card(page, "ShipStation");
   await shipStation.getByRole("button", { name: /^(Add|Replace)$/ }).click();
   await shipStation.getByLabel("API key").fill(value);
-  await shipStation.getByRole("button", { name: "Save" }).click();
+  await shipStation.getByRole("button", { name: "Save", exact: true }).click();
   await expect(shipStation.getByText("Set", { exact: true })).toBeVisible();
 }
 
@@ -128,6 +128,7 @@ async function enableShipStationWithCarriersOff(page: Page) {
       await page.request.post(`${api}/services/${service.id}/enabled`, {
         data: { enabled: false },
       });
+      await page.request.post(`${api}/services/${service.id}/label`, { data: { label: "" } });
     }
   }
 }
@@ -172,6 +173,49 @@ test("an admin syncs a provider's carriers and turns one carrier and one service
       await reloaded.getByRole("button", { name: "Sync carriers" }).click();
       await expect(page.getByText(/ShipStation synced: nothing new/)).toBeVisible();
       await expect(reloaded.getByRole("switch", { name: "Use carrier Demo Ground" })).toBeChecked();
+    } finally {
+      await enableShipStationWithCarriersOff(page);
+      await resetShipStation(page);
+    }
+  });
+});
+
+test("an admin labels a service, and its switch then goes by the label", async ({ page }) => {
+  await signInAs(page, ["ADMIN"]);
+  await withSettingsLock(async () => {
+    try {
+      await enableShipStationWithCarriersOff(page);
+      await page.goto("/settings/shipping");
+      const shipStation = card(page, "ShipStation");
+      await shipStation.getByRole("button", { name: "Sync carriers" }).click();
+      await expect(page.getByText(/ShipStation synced/)).toBeVisible();
+
+      await shipStation
+        .getByRole("button", { name: "Edit label for Demo Ground Demo Ground Saver" })
+        .click();
+      await shipStation.getByRole("textbox", { name: "Label" }).fill("  Saver (ours) ");
+      await shipStation.getByRole("button", { name: "Save", exact: true }).click();
+
+      const labelled = shipStation.getByRole("switch", { name: "Use Demo Ground Saver (ours)" });
+      await expect(labelled).toBeVisible();
+      // The provider's name stays under the label, so the service can still be found.
+      await expect(shipStation.getByText("Demo Ground Saver", { exact: true })).toBeVisible();
+
+      await page.reload();
+      const reloaded = card(page, "ShipStation");
+      await expect(
+        reloaded.getByRole("switch", { name: "Use Demo Ground Saver (ours)" }),
+      ).toBeVisible();
+
+      // Saving it empty clears it.
+      await reloaded
+        .getByRole("button", { name: "Edit label for Demo Ground Saver (ours)" })
+        .click();
+      await reloaded.getByRole("textbox", { name: "Label" }).fill("");
+      await reloaded.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(
+        reloaded.getByRole("switch", { name: "Use Demo Ground Demo Ground Saver" }),
+      ).toBeVisible();
     } finally {
       await enableShipStationWithCarriersOff(page);
       await resetShipStation(page);

@@ -93,10 +93,11 @@ async function loadQuotes(db: DbTx, f: Filters): Promise<QuoteRow[]> {
     )
     SELECT x.id AS "fetchId", x.run_id AS "runId", x.at,
            x.address_id AS "addressId", x.parcel_id AS "parcelId",
-           q.carrier_id AS "carrierId", q.service_id AS "serviceId", q.service_name AS "serviceName",
+           q.carrier_id AS "carrierId", q.service_id AS "serviceId", COALESCE(s.label, q.service_name) AS "serviceName",
            q.amount_cents AS "amountCents", q.delivery_days AS "deliveryDays", q.quote_only AS "quoteOnly"
     FROM ranked x
     JOIN rate_quotes q ON q.fetch_id = x.id ${carriers}
+    JOIN carrier_services s ON s.id = q.service_id
     ${f.latest ? Prisma.sql`WHERE x.rank <= ${f.latest}` : Prisma.empty}
     ORDER BY x.at, x.run_id, q.amount_cents, q.service_name`;
 }

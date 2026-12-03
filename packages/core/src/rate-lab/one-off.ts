@@ -180,7 +180,7 @@ export async function quoteOneOff(
         quotes: [...rates].sort(compareRates).map((rate) => ({
           provider: rate.provider,
           carrierName: rate.service.carrier.label ?? rate.service.carrier.name,
-          serviceName: rate.serviceName,
+          serviceName: rate.service.label ?? rate.serviceName,
           amountCents: rate.amountCents,
           currency: rate.currency,
           deliveryDays: rate.deliveryDays ?? null,

@@ -297,6 +297,21 @@ describe("labTrendGrid", () => {
 });
 
 describe("labTrendSeries", () => {
+  it("names a service by our label, past quotes included", async () => {
+    const s = await seed();
+    await db.carrierService.updateMany({
+      where: { code: "ups_ground" },
+      data: { label: "Ground" },
+    });
+    const actor = await createActor(db, ["RATE_LAB"]);
+    const series = await labTrendSeries(db, actor, { addressId: s.ranch.id, parcelId: s.box.id });
+    expect(series.lines.map((l) => [l.carrierName, l.serviceName])).toEqual([
+      ["UPS main", "Ground"],
+      ["USPS", "USPS_GA"],
+      ["USPS", "USPS_PRIORITY"],
+    ]);
+  });
+
   it("gives a line per carrier service with a point per suite run", async () => {
     const s = await seed();
     const actor = await createActor(db, ["RATE_LAB"]);

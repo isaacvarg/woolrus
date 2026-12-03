@@ -148,6 +148,7 @@ export async function realOrdersCsv(
           deliveryDays: true,
           cheapest: true,
           carrier: { select: { name: true, label: true } },
+          service: { select: { label: true } },
         },
         orderBy: [{ amountCents: "asc" }, { id: "asc" }],
       });
@@ -164,7 +165,7 @@ export async function realOrdersCsv(
             label.boxId ? (names.boxes.get(label.boxId) ?? null) : null,
             q.provider,
             names.carriers.get(q.carrierId) ?? q.carrier.label ?? q.carrier.name,
-            q.serviceName,
+            q.service.label ?? q.serviceName,
             amount(q.amountCents),
             q.currency,
             q.deliveryDays,

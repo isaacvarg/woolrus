@@ -134,7 +134,7 @@ async function loadNames(
     }),
     db.carrierService.findMany({
       where: { id: { in: [...new Set(rows.map((r) => r.serviceId))] } },
-      select: { id: true, name: true, carrierId: true },
+      select: { id: true, name: true, label: true, carrierId: true },
     }),
     db.box.findMany({
       where: { id: { in: [...new Set(rows.flatMap((r) => (r.boxId ? [r.boxId] : [])))] } },
@@ -146,7 +146,9 @@ async function loadNames(
       ...carriers.map((c) => [c.id, c.label ?? c.name] as const),
       ...freightCarriers.map((c) => [c.id, c.name] as const),
     ]),
-    services: new Map(services.map((s) => [s.id, { name: s.name, carrierId: s.carrierId }])),
+    services: new Map(
+      services.map((s) => [s.id, { name: s.label ?? s.name, carrierId: s.carrierId }]),
+    ),
     boxes: new Map(boxes.map((b) => [b.id, b.name])),
   };
 }
@@ -286,7 +288,10 @@ async function alternatives(
     .slice(0, limit);
   const quotes = await db.rateQuote.findMany({
     where: { fetchId: { in: newest.map((r) => r.fetchId) } },
-    include: { carrier: { select: { name: true, label: true } } },
+    include: {
+      carrier: { select: { name: true, label: true } },
+      service: { select: { label: true } },
+    },
     orderBy: [{ amountCents: "asc" }, { id: "asc" }],
   });
   const byFetch = groupBy(quotes, (q) => q.fetchId);
@@ -302,7 +307,7 @@ async function alternatives(
     quotes: (byFetch.get(row.fetchId) ?? []).map((q) => ({
       id: q.id,
       carrierName: names.carriers.get(q.carrierId) ?? q.carrier.label ?? q.carrier.name,
-      serviceName: q.serviceName,
+      serviceName: q.service.label ?? q.serviceName,
       amountCents: q.amountCents,
       deliveryDays: q.deliveryDays,
       quoteOnly: q.quoteOnly,

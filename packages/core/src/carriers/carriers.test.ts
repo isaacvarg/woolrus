@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { SetCarrierLabelInput } from "@woolrus/contracts";
+import { SetCarrierLabelInput, SetServiceLabelInput } from "@woolrus/contracts";
 import type { Db } from "@woolrus/db";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
@@ -14,6 +14,7 @@ import {
   setCarrierEnabled,
   setCarrierLabel,
   setServiceEnabled,
+  setServiceLabel,
   syncCarriers,
 } from "./carriers";
 import { setProviderCredentials, setProviderEnabled } from "./providers";
@@ -404,6 +405,61 @@ describe("setCarrierEnabled / setServiceEnabled", () => {
   });
 });
 
+describe("setServiceLabel", () => {
+  async function synced() {
+    const actor = await admin();
+    const { adapters } = fakeAdapters();
+    await enabledProvider(actor, "SHIPSTATION", adapters);
+    await syncCarriers(db, actor, { provider: "SHIPSTATION" }, adapters);
+    const [carrier] = (await configFor(actor, "SHIPSTATION")).carriers;
+    const service = carrier?.services[0];
+    if (!carrier || !service) throw new Error("nothing synced");
+    return { actor, adapters, service };
+  }
+
+  // Through the input schema, as the router parses it: it trims, and an empty label clears.
+  const relabel = (actor: Actor, id: string, label: string) =>
+    setServiceLabel(db, actor, SetServiceLabelInput.parse({ id, label }));
+
+  it("arrives unlabelled from a sync", async () => {
+    const { service } = await synced();
+    expect(service.label).toBeNull();
+  });
+
+  it("sets, trims and clears a label, auditing each change and not a no-op", async () => {
+    const { actor, service } = await synced();
+
+    const set = await relabel(actor, service.id, "  2-Day ");
+    expect(set).toMatchObject({ id: service.id, name: service.name, label: "2-Day" });
+    await relabel(actor, service.id, "2-Day");
+    const cleared = await relabel(actor, service.id, " ");
+    expect(cleared.label).toBeNull();
+
+    const events = await db.auditEvent.findMany({
+      where: { entityType: "CarrierService", action: "relabel" },
+      orderBy: { at: "asc" },
+    });
+    expect(events.map((e) => [e.entityId, e.before, e.after])).toEqual([
+      [service.id, { label: null }, { label: "2-Day" }],
+      [service.id, { label: "2-Day" }, { label: null }],
+    ]);
+  });
+
+  it("keeps the label on a re-sync", async () => {
+    const { actor, adapters, service } = await synced();
+    await relabel(actor, service.id, "2-Day");
+    await syncCarriers(db, actor, { provider: "SHIPSTATION" }, adapters);
+    const row = await db.carrierService.findUniqueOrThrow({ where: { id: service.id } });
+    expect(row).toMatchObject({ label: "2-Day", name: service.name });
+  });
+
+  it("refuses a label over 60 characters", () => {
+    const id = "01900000-0000-7000-8000-000000000000";
+    expect(SetServiceLabelInput.safeParse({ id, label: "x".repeat(61) }).success).toBe(false);
+    expect(SetServiceLabelInput.safeParse({ id, label: "x".repeat(60) }).success).toBe(true);
+  });
+});
+
 describe("permissions", () => {
   const id = "01900000-0000-7000-8000-000000000000";
   const calls = {
@@ -412,6 +468,7 @@ describe("permissions", () => {
     setCarrierEnabled: (actor: Actor) => setCarrierEnabled(db, actor, { id, enabled: true }),
     setCarrierLabel: (actor: Actor) => setCarrierLabel(db, actor, { id, label: "Negotiated" }),
     setServiceEnabled: (actor: Actor) => setServiceEnabled(db, actor, { id, enabled: true }),
+    setServiceLabel: (actor: Actor) => setServiceLabel(db, actor, { id, label: "2-Day" }),
     listShippingConfig: (actor: Actor) => listShippingConfig(db, actor),
   };
 
@@ -425,6 +482,7 @@ describe("permissions", () => {
     await expect(calls.setCarrierEnabled(actor)).rejects.toMatchObject({ kind: "NOT_FOUND" });
     await expect(calls.setCarrierLabel(actor)).rejects.toMatchObject({ kind: "NOT_FOUND" });
     await expect(calls.setServiceEnabled(actor)).rejects.toMatchObject({ kind: "NOT_FOUND" });
+    await expect(calls.setServiceLabel(actor)).rejects.toMatchObject({ kind: "NOT_FOUND" });
   });
 
   it.each(

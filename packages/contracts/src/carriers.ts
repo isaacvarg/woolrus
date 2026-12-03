@@ -116,6 +116,10 @@ export const SetCarrierLabelInput = z.object({
 });
 export type SetCarrierLabelInput = z.infer<typeof SetCarrierLabelInput>;
 
+/** Our name for a service, shown in place of the provider's. An empty label clears it. */
+export const SetServiceLabelInput = SetCarrierLabelInput;
+export type SetServiceLabelInput = z.infer<typeof SetServiceLabelInput>;
+
 /**
  * Where a service really runs, for services whose provider flags mislead (ShipStation lists UPS
  * Standard as domestic, but from the US it only goes to Canada or Mexico). Curated in core.
@@ -123,11 +127,15 @@ export type SetCarrierLabelInput = z.infer<typeof SetCarrierLabelInput>;
 export const ServiceNote = z.enum(["usCanadaMexico", "internationalOnly", "intoUs"]);
 export type ServiceNote = z.infer<typeof ServiceNote>;
 
-/** `missing`: the provider stopped listing it at the last sync, so it's never sent. */
+/**
+ * `missing`: the provider stopped listing it at the last sync, so it's never sent. `label` is ours,
+ * shown in place of `name`, the provider's.
+ */
 export const ShippingServiceConfig = z.object({
   id: z.string(),
   code: z.string(),
   name: z.string(),
+  label: z.string().nullable(),
   domestic: z.boolean(),
   international: z.boolean(),
   enabled: z.boolean(),
@@ -358,6 +366,16 @@ export const carriers = {
     })
     .input(SetCarrierLabelInput)
     .output(ShippingCarrierConfig),
+
+  setServiceLabel: base
+    .route({
+      method: "POST",
+      path: "/shipping/services/{id}/label",
+      tags: ["Shipping"],
+      summary: "Set or clear a carrier service's label",
+    })
+    .input(SetServiceLabelInput)
+    .output(ShippingServiceConfig),
 
   setServiceEnabled: base
     .route({

@@ -312,6 +312,7 @@
       "billedByProvider": "Se cobra de tu saldo de {provider}",
       "label": "Etiqueta",
       "labelHint": "Se muestra en los pedidos en lugar del nombre de la paquetería, para distinguir sus cuentas. Déjala vacía para quitarla.",
+      "serviceLabelHint": "Se muestra en los pedidos y en Rate Lab en lugar del nombre del servicio del proveedor. Déjala vacía para quitarla.",
       "addLabel": "Añadir etiqueta",
       "editLabel": "Editar etiqueta",
       "editLabelFor": "Editar la etiqueta de {name}",

@@ -339,6 +339,20 @@ describe("realOrders", () => {
     expect(result.options.boxes).toHaveLength(4);
   });
 
+  it("names services by our label in alternatives, by service and the filter options", async () => {
+    const { admin, usps } = await seed();
+    const [ga] = usps.services;
+    await db.carrierService.update({ where: { id: ga?.id }, data: { label: "Ground Advantage" } });
+
+    const result = await realOrders(db, admin, {}, { now });
+
+    const names = result.alternatives.packages.flatMap((p) => p.quotes.map((q) => q.serviceName));
+    expect(names).toContain("Ground Advantage");
+    expect(names).not.toContain("USPS_GA");
+    expect(result.byService.map((r) => r.name)).toContain("Ground Advantage");
+    expect(result.options.services.map((o) => o.name)).toContain("Ground Advantage");
+  });
+
   it("shows fake data only when asked", async () => {
     const { admin } = await seed();
     const result = await realOrders(db, admin, { includeFake: true }, { now });

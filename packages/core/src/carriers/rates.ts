@@ -556,7 +556,12 @@ export async function getOrderShipping(
           ratesStatus: true,
           ratesFetchedAt: true,
           rateErrors: true,
-          rates: { include: { carrier: { select: { name: true, label: true } } } },
+          rates: {
+            include: {
+              carrier: { select: { name: true, label: true } },
+              service: { select: { label: true } },
+            },
+          },
           labels: { where: { status: { in: [...liveLabelStatuses] } }, select: { id: true } },
         },
       },
@@ -589,7 +594,7 @@ export async function getOrderShipping(
           id: rate.id,
           provider: rate.provider,
           carrierName: rate.carrier.label ?? rate.carrier.name,
-          serviceName: rate.serviceName,
+          serviceName: rate.service.label ?? rate.serviceName,
           amountCents: rate.amountCents,
           currency: rate.currency,
           deliveryDays: rate.deliveryDays,

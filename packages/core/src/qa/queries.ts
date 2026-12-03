@@ -61,7 +61,10 @@ const packageInclude = {
       },
     },
   },
-  rates: { orderBy: [{ amountCents: "asc" }, { id: "asc" }] },
+  rates: {
+    orderBy: [{ amountCents: "asc" }, { id: "asc" }],
+    include: { service: { select: { label: true } } },
+  },
   labels: { orderBy: { createdAt: "desc" }, include: { purchasedBy: { select: nameFields } } },
 } as const satisfies Prisma.PackageInclude;
 
@@ -281,7 +284,7 @@ export async function qaResult(
       rates: pkg.rates.map((r) => ({
         id: r.id,
         carrierCode: r.carrierCode,
-        serviceName: r.serviceName,
+        serviceName: r.service.label ?? r.serviceName,
         amountCents: r.amountCents,
         deliveryDays: r.deliveryDays,
         selected: r.selected,
@@ -292,7 +295,7 @@ export async function qaResult(
       selectedRate: rate
         ? {
             carrierCode: rate.carrierCode,
-            serviceName: rate.serviceName,
+            serviceName: rate.service.label ?? rate.serviceName,
             amountCents: rate.amountCents,
             reason: rate.selectionReason,
             note: rate.selectionNote,
