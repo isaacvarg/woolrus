@@ -261,6 +261,19 @@ describe("kit suggestions", () => {
     expect(await createSuggestedKits(db, admin, input)).toEqual(first);
     expect(await db.kit.count()).toBe(1);
   });
+
+  it("answers a double submit with the first result, not a skip or an error", async () => {
+    const { fourPack, gallon } = await catalog();
+    const input = {
+      idempotencyKey: nextKey(),
+      entries: [{ sourceProductId: fourPack.id, componentProductId: gallon.id, quantity: 4 }],
+    };
+    const results = await Promise.all([1, 2, 3].map(() => createSuggestedKits(db, admin, input)));
+    for (const result of results) {
+      expect(result).toMatchObject({ created: [{ name: fourPack.name }], skipped: [] });
+    }
+    expect(await db.kit.count()).toBe(1);
+  });
 });
 
 describe("kit suggestions: kit.manage", () => {

@@ -11,7 +11,7 @@ import { type Db, type DbTx, Prisma } from "@woolrus/db";
 import type { ErrorCode } from "@woolrus/i18n";
 import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
-import { withIdempotency } from "../idempotency";
+import { raceWinner, withIdempotency } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
 import { noImpact, saveImpact } from "./impact";
 import { enqueueReresolve } from "./jobs";
@@ -211,17 +211,18 @@ function componentRows(components: KitFields["components"]) {
 }
 
 /**
- * A race the checks lost lands on a unique index: the source's, a component's, else the name's.
- * Returns that refusal, or `error` itself when it isn't one.
+ * A race the checks lost lands on a unique index: the source's, a component's or the name's.
+ * Returns that refusal, or `error` itself for anything else (another index, such as a duplicate
+ * idempotency key, isn't a kit rule).
  */
 export function uniqueRefusal(error: unknown): unknown {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
     const meta = JSON.stringify(error.meta ?? {});
-    if (meta.includes("source")) return sourceTaken();
-    if (meta.includes("kit_item") || meta.includes("kit_components")) {
+    if (meta.includes("kits_active_source")) return sourceTaken();
+    if (meta.includes("kit_components_kit_item")) {
       return refused("BAD_REQUEST", "errors.kits.duplicateComponent", "components");
     }
-    return nameTaken();
+    if (meta.includes("kits_active_name")) return nameTaken();
   }
   return error;
 }
@@ -256,6 +257,8 @@ export async function createKit(db: Db, actor: Actor, input: CreateKitInput): Pr
       }),
     );
   } catch (error) {
+    const winner = await raceWinner<SavedKit>(db, idempotencyKey, "kits.create", actor);
+    if (winner) return winner;
     uniqueTaken(error);
   }
 }

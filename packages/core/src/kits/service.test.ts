@@ -11,6 +11,7 @@ import {
   listKits,
   restoreKit,
   searchKitItems,
+  uniqueRefusal,
   updateKit,
 } from "./service";
 
@@ -340,6 +341,33 @@ describe("kits", () => {
       [gallon.id, v.id],
     ]);
     expect(await searchKitItems(db, admin, { search: " " })).toEqual([]);
+  });
+});
+
+describe("duplicate submits", () => {
+  it("answers a double-submitted create with the one kit, not a name conflict", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const { input } = await fourPack();
+    const results = await Promise.all([1, 2, 3].map(() => createKit(db, admin, input)));
+    expect(new Set(results.map((k) => k.id)).size).toBe(1);
+    expect(await db.kit.count()).toBe(1);
+  });
+
+  it("maps each kit index to its refusal, and leaves any other unique violation alone", async () => {
+    await db.kit.create({ data: { name: "Taken" } });
+    const nameError = await db.kit.create({ data: { name: "taken" } }).catch((e: unknown) => e);
+    expect(uniqueRefusal(nameError)).toMatchObject({ messageKey: "errors.kits.nameTaken" });
+
+    const admin = await createActor(db, ["ADMIN"]);
+    const request = {
+      key: "dup-key",
+      procedure: "kits.create",
+      userId: admin.userId,
+      response: {},
+    };
+    await db.idempotentRequest.create({ data: request });
+    const keyError = await db.idempotentRequest.create({ data: request }).catch((e: unknown) => e);
+    expect(uniqueRefusal(keyError)).toBe(keyError);
   });
 });
 
