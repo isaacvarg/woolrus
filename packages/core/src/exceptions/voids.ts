@@ -11,6 +11,7 @@ import {
 import type { Db, DbTx, Prisma } from "@woolrus/db";
 import { type OrderScopedAction, recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
+import { assertNotSoldAsLine } from "../kits/lines";
 import { lotsAfterUnpacking } from "../lumexia/lot-store";
 import { invalidate } from "../packing/service";
 import { type Actor, assertCan } from "../permissions";
@@ -196,9 +197,10 @@ export async function voidItem(
     // Read after the lock, so two voids of a line's last units can't both pass the check.
     const line = await tx.orderItem.findFirst({
       where: { id: orderItemId, orderId },
-      select: { id: true },
+      select: { id: true, kitId: true },
     });
     if (!line) throw notFound();
+    assertNotSoldAsLine(line);
 
     const active = await activeQuantityOf(tx, orderItemId);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > active) {

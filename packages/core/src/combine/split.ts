@@ -3,6 +3,7 @@ import type { Db, DbTx, WorkflowStatus } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
+import { isFloorLine } from "../workflow/floor-lines";
 import { orderFlow } from "../workflow/flow";
 import { liveLabelStatuses } from "../workflow/gates";
 import { type LockedOrder, type LockedUnit, lockUnit } from "../workflow/lock";
@@ -307,17 +308,18 @@ async function leavingStage(tx: DbTx, orderId: string, flow: ZoneFlow): Promise<
       quantity: true,
       pickStatus: true,
       pickedQuantity: true,
+      kitId: true,
       product: { select: { physical: true } },
       voids: { where: { undoneAt: null }, select: { quantity: true } },
     },
   });
-  // Lines the floor handles: physical (a line whose product is gone counts), with units left.
+  // Floor lines with units left.
   const work = lines
     .map((l) => ({
       ...l,
       active: Math.max(l.quantity - l.voids.reduce((s, v) => s + v.quantity, 0), 0),
     }))
-    .filter((l) => (l.product?.physical ?? true) && l.active > 0);
+    .filter((l) => isFloorLine(l) && l.active > 0);
   if (
     work.length === 0 ||
     work.every((l) => l.pickedQuantity === 0 && l.pickStatus === "PENDING")

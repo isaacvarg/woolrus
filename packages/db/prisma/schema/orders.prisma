@@ -163,7 +163,8 @@ model Order {
 model OrderItem {
   id             String  @id @default(uuid(7)) @db.Uuid
   orderId        String  @map("order_id") @db.Uuid
-  wooLineItemId  Int     @unique @map("woo_line_item_id")
+  /// Null on a kit's component lines, which the store doesn't know (SPEC-kits "Model").
+  wooLineItemId  Int?    @unique @map("woo_line_item_id")
   productId      String? @map("product_id") @db.Uuid
   variationId    String? @map("variation_id") @db.Uuid
   /// Bundled products: child lines point at their bundle line.
@@ -176,24 +177,36 @@ model OrderItem {
   attributes     Json    @default("[]")
   metaData       Json    @default("[]") @map("meta_data")
 
-  pickStatus         PickStatus @default(PENDING) @map("pick_status")
-  pickedQuantity     Int        @default(0) @map("picked_quantity")
-  pickedById         String?    @map("picked_by_id") @db.Uuid
-  pickedAt           DateTime?  @map("picked_at") @db.Timestamptz(3)
-  substitutionNote   String?    @map("substitution_note")
+  pickStatus         PickStatus     @default(PENDING) @map("pick_status")
+  pickedQuantity     Int            @default(0) @map("picked_quantity")
+  pickedById         String?        @map("picked_by_id") @db.Uuid
+  pickedAt           DateTime?      @map("picked_at") @db.Timestamptz(3)
+  substitutionNote   String?        @map("substitution_note")
   /// Units QA has confirmed before packing (pick → QA → pack zones), 0…pickedQuantity (hand-written
   /// CHECK); `qaVerifiedAt` is set when it reaches `pickedQuantity` (SPEC-zones "QA before packing").
-  qaVerifiedQuantity Int        @default(0) @map("qa_verified_quantity")
-  qaVerifiedAt       DateTime?  @map("qa_verified_at") @db.Timestamptz(3)
-  qaVerifiedById     String?    @map("qa_verified_by_id") @db.Uuid
-  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  qaVerifiedQuantity Int            @default(0) @map("qa_verified_quantity")
+  qaVerifiedAt       DateTime?      @map("qa_verified_at") @db.Timestamptz(3)
+  qaVerifiedById     String?        @map("qa_verified_by_id") @db.Uuid
+  /// Kits (SPEC-kits "Model"). A component line points at its sold-as line; a sold-as line has
+  /// `kitId` and `kitVersion`, the kit and version that built its components. Hand-written CHECKs:
+  /// a component line has no `wooLineItemId` and no `kitId`, and a line without `wooLineItemId` is a
+  /// component line.
+  soldAsId           String?        @map("sold_as_id") @db.Uuid
+  kitId              String?        @map("kit_id") @db.Uuid
+  kitVersion         Int?           @map("kit_version")
+  /// Set on a line that matched a kit's source or was corrected; `MANUAL` with no kit is Ship as sold.
+  kitResolution      KitResolution? @map("kit_resolution")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   order         Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product       Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
   variation     ProductVariation? @relation(fields: [variationId], references: [id], onDelete: SetNull)
   bundleParent  OrderItem?        @relation("Bundle", fields: [bundleParentId], references: [id], onDelete: SetNull)
   bundleItems   OrderItem[]       @relation("Bundle")
+  soldAs        OrderItem?        @relation("SoldAs", fields: [soldAsId], references: [id], onDelete: Cascade)
+  components    OrderItem[]       @relation("SoldAs")
+  kit           Kit?              @relation(fields: [kitId], references: [id], onDelete: Restrict)
   pickedBy      User?             @relation("ItemPickedBy", fields: [pickedById], references: [id], onDelete: SetNull)
   qaVerifiedBy  User?             @relation("ItemQaVerifiedBy", fields: [qaVerifiedById], references: [id], onDelete: SetNull)
   packageItems  PackageItem[]
@@ -204,7 +217,18 @@ model OrderItem {
 
   @@index([orderId])
   @@index([pickedAt])
+  @@index([soldAsId])
+  @@index([kitId])
   @@map("order_items")
+}
+
+/// How a line's kit was chosen (SPEC-kits "Resolution"): by import or a re-resolution job, or by an
+/// Admin's correction, which re-resolution never overwrites.
+enum KitResolution {
+  AUTO
+  MANUAL
+
+  @@map("kit_resolution")
 }
 
 /// Append-only history of workflow transitions (FR-WF-04/05/08). Backs the history panel and cycle-time reports.

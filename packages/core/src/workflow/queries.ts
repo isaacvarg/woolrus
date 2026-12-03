@@ -19,6 +19,8 @@ import { combinedRefs, unitOrderedAt, unitPriority } from "../combine/queries";
 import { AppError, notFound } from "../errors";
 import { issueInclude, toIssueView } from "../exceptions/issues";
 import { toVoidView, voidInclude } from "../exceptions/voids";
+import { kitCorrectableLineIds } from "../kits/correct";
+import { activeKitMatcher, kitLineFields, kitLineInclude } from "../kits/lines";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
 import { lineAndPackageNoteCounts, noteCounts } from "../notes/targets";
@@ -29,6 +31,7 @@ import { externalChangeOf } from "../sync/review";
 import { assertZoneAccess } from "../zones/access";
 import { allowedActions } from "./actions";
 import { toOrderDetails } from "./detail";
+import { floorLineSql, isFloorLine, isPhysicalLine, isSoldAsLine } from "./floor-lines";
 import { liveLabelStatuses } from "./gates";
 import { lineWorkers } from "./line-workers";
 import { displayName, refFields, userRef } from "./people";
@@ -228,7 +231,7 @@ function printStateOf(r: QueueSqlRow): PrintState {
 
 /**
  * One queue, most urgent first: priority desc, then the oldest order. QA and Ready go by time in
- * stage instead (`queueSortFor`). `nextCursor` is null on the last page. Claims show only while live; the item count is active units of physical lines.
+ * stage instead (`queueSortFor`). `nextCursor` is null on the last page. Claims show only while live; the item count is active units of floor lines.
  */
 export async function listQueue(
   db: DbTx,
@@ -258,7 +261,7 @@ export async function listQueue(
           WHERE v.order_item_id = i.id AND v.undone_at IS NULL
         ), 0), 0))
         FROM order_items i LEFT JOIN products p ON p.id = i.product_id
-        WHERE COALESCE(p.physical, true) AND (i.order_id = o.id
+        WHERE ${floorLineSql} AND (i.order_id = o.id
           OR (o.group_id IS NOT NULL AND i.order_id IN (SELECT m.id FROM orders m WHERE m.group_id = o.group_id)))
       ), 0)::int AS "itemCount",
       COALESCE(qi.open_count, 0)::int AS "openIssueCount",
@@ -497,6 +500,7 @@ export async function getOrder(
           voids: { where: { undoneAt: null }, select: { quantity: true } },
           pickedBy: { select: refFields },
           qaVerifiedBy: { select: refFields },
+          ...kitLineInclude,
         },
       },
       packages: {
@@ -550,10 +554,13 @@ export async function getOrder(
   const externalChange = externalChangeOf(order);
   const lineById = new Map(order.items.map((i) => [i.id, i]));
   const settings = await loadSettings(db);
+  const kitNow = await activeKitMatcher(db, order.items);
   // Who packed and QA'd each line comes from its live boxes (#316); a discarded box's work is undone.
   const boxLines = order.packages.flatMap((p) => (p.discardedAt === null ? p.items : []));
   const lotLines = new Set(
-    order.items.flatMap((i) => (i.product && needsLot(i.product, settings) ? [i.id] : [])),
+    order.items.flatMap((i) =>
+      i.product && !isSoldAsLine(i) && needsLot(i.product, settings) ? [i.id] : [],
+    ),
   );
   return {
     ...detail,
@@ -569,8 +576,8 @@ export async function getOrder(
       imageUrl: i.imageUrl,
       quantity: i.quantity,
       activeQuantity: Math.max(i.quantity - i.voids.reduce((sum, v) => sum + v.quantity, 0), 0),
-      // A line whose product row is gone counts as physical (SPEC-workflow "Schema additions").
-      physical: i.product?.physical ?? true,
+      physical: isPhysicalLine(i),
+      floor: isFloorLine(i),
       pickStatus: i.pickStatus,
       pickedQuantity: i.pickedQuantity,
       substitutionNote: i.substitutionNote,
@@ -594,6 +601,7 @@ export async function getOrder(
       ]),
       attributes: toAttributes(i.attributes),
       noteCount: notes.items.get(i.id) ?? 0,
+      ...kitLineFields(i, kitNow),
     })),
     packages: order.packages.map((p) => ({
       id: p.id,
@@ -634,6 +642,7 @@ export async function getOrder(
       flow: order.zone,
       combined: combined !== null,
     }),
+    kitCorrectableLineIds: await kitCorrectableLineIds(db, actor, id, now),
   };
 }
 

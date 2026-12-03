@@ -16,7 +16,7 @@ const line = (overrides: Partial<GateLine> = {}): GateLine => ({
   name: "Tee",
   quantity: 2,
   voidedQuantity: 0,
-  physical: true,
+  floor: true,
   pickStatus: "PICKED",
   pickedQuantity: 2,
   needsLot: false,
@@ -97,7 +97,7 @@ describe("picked gate", () => {
       line({
         id: "b",
         name: "Rush Order",
-        physical: false,
+        floor: false,
         pickStatus: "PENDING",
         pickedQuantity: 0,
       }),
@@ -299,7 +299,7 @@ describe("packed gate", () => {
   it("doesn't require non-physical or fully voided lines to be packed", () => {
     const lines = [
       line(),
-      line({ id: "rush", name: "Rush Order", physical: false }),
+      line({ id: "rush", name: "Rush Order", floor: false }),
       line({ id: "v", voidedQuantity: 2 }),
     ];
     expect(evaluateGate("packed", snapshot({ lines }))).toEqual([]);
@@ -478,10 +478,10 @@ describe("loadGateSnapshot", () => {
         name: "Tee",
         quantity: 3,
         voidedQuantity: 1,
-        physical: true,
+        floor: true,
       }),
-      expect.objectContaining({ id: items[1]?.id, name: "Rush Order", physical: false }),
-      expect.objectContaining({ id: items[2]?.id, name: "Gone", physical: true }),
+      expect.objectContaining({ id: items[1]?.id, name: "Rush Order", floor: false }),
+      expect.objectContaining({ id: items[2]?.id, name: "Gone", floor: true }),
     ]);
     expect(snap.packages).toEqual([
       {
@@ -680,7 +680,7 @@ describe("all-voided rule", () => {
   it("doesn't apply when only a non-physical line is left", () => {
     const lines = [
       line({ id: "a", quantity: 1, voidedQuantity: 1, pickStatus: "PENDING", pickedQuantity: 0 }),
-      line({ id: "rush", physical: false, quantity: 1, pickStatus: "PENDING", pickedQuantity: 0 }),
+      line({ id: "rush", floor: false, quantity: 1, pickStatus: "PENDING", pickedQuantity: 0 }),
     ];
     for (const gate of ["picked", "packed"] as const) {
       expect(evaluateGate(gate, snapshot({ lines, packages: [] }))).not.toContainEqual(unmetKey);

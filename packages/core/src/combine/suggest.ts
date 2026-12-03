@@ -8,6 +8,7 @@ import {
 import type { Db, DbTx } from "@woolrus/db";
 import { AppError, forbidden } from "../errors";
 import { type Actor, assertCan } from "../permissions";
+import { floorLineSql } from "../workflow/floor-lines";
 import { liveLabelStatuses } from "../workflow/gates";
 
 // Combine suggestions (SPEC-combined-orders "Address key and suggestions"): open orders with the
@@ -164,7 +165,7 @@ async function loadCandidates(db: Db | DbTx): Promise<Candidate[]> {
           WHERE v.order_item_id = i.id AND v.undone_at IS NULL
         ), 0), 0))
         FROM order_items i LEFT JOIN products p ON p.id = i.product_id
-        WHERE i.order_id = o.id AND COALESCE(p.physical, true)
+        WHERE i.order_id = o.id AND ${floorLineSql}
       ), 0)::int AS "itemCount"
     FROM open o JOIN keys k ON k.address_key = o.address_key AND k.zone_id = o.zone_id
     WHERE o.peers > 1

@@ -27,11 +27,13 @@ import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { formatAddress } from "@/lib/address";
 import { useErrorMessage } from "@/lib/errors";
+import { isSoldAs, nestKitLines } from "@/lib/kit-lines";
 import { client, orpc } from "@/lib/orpc";
 import { ActivityPanel } from "./activity-panel";
 import { CombinedBanner } from "./combined-banner";
 import { ExternalChangeBanner } from "./external-change-banner";
 import { FreightNote } from "./freight-note";
+import { KitLineMenu } from "./kit-correction";
 import { LineQuantity } from "./line-quantity";
 import { LineWorkers } from "./line-workers";
 import { OrderBar } from "./order-actions";
@@ -49,10 +51,13 @@ type NoteTargets = {
 /** What a note on this order can be on, worded as the notes list words it. */
 function useNoteTargets(order: Order): NoteTargets {
   const targetName = useTargetName();
-  const lines = order.lines.map((line) => ({
-    target: { kind: "item" as const, id: line.id },
-    label: targetName({ kind: "item", label: `${line.name} ×${line.quantity}` }),
-  }));
+  // A sold-as line is never noted itself: notes go on its components (SPEC-kits "Model").
+  const lines = order.lines
+    .filter((line) => !isSoldAs(line))
+    .map((line) => ({
+      target: { kind: "item" as const, id: line.id },
+      label: targetName({ kind: "item", label: `${line.name} ×${line.quantity}` }),
+    }));
   const packages = order.packages.map((pkg) => ({
     target: { kind: "package" as const, id: pkg.id },
     label: targetName({ kind: "package", label: String(pkg.number) }),
@@ -80,6 +85,7 @@ export function OrderView({
   canPrint = false,
   canRetryPush = false,
   canPrintInvoice = false,
+  canManageKits = false,
   freightNote = "none",
   showHistory = true,
 }: {
@@ -92,6 +98,8 @@ export function OrderView({
   canPrint?: boolean;
   canRetryPush?: boolean;
   canPrintInvoice?: boolean;
+  /** Admins see why a pack line is out of date with its kit (SPEC-kits "Which lines can change"). */
+  canManageKits?: boolean;
   /** A freight order's customer note: hidden, read-only (Scheduler) or editable and sendable (Admin). */
   freightNote?: FreightNoteAccess;
   /** False when the viewer's roles may see no part of the activity view: no History tab. */
@@ -120,6 +128,7 @@ export function OrderView({
       canPrint={canPrint}
       canRetryPush={canRetryPush}
       canPrintInvoice={canPrintInvoice}
+      canManageKits={canManageKits}
       freightNote={freightNote}
       showHistory={showHistory}
     />
@@ -136,6 +145,7 @@ function OrderLayout({
   canPrint,
   canRetryPush,
   canPrintInvoice,
+  canManageKits,
   freightNote,
   showHistory,
 }: {
@@ -148,6 +158,7 @@ function OrderLayout({
   canPrint: boolean;
   canRetryPush: boolean;
   canPrintInvoice: boolean;
+  canManageKits: boolean;
   freightNote: FreightNoteAccess;
   showHistory: boolean;
 }) {
@@ -181,7 +192,7 @@ function OrderLayout({
       <Tabs selectedKey={tab} onSelectionChange={selectTab} className="space-y-4">
         <OrderTabList order={order} showHistory={showHistory} />
         <TabPanel id="overview" className="space-y-6 outline-none">
-          <OrderLines order={order} notes={notes} canVoid={canVoid} />
+          <OrderLines order={order} notes={notes} canVoid={canVoid} canManageKits={canManageKits} />
           <OrderPackages order={order} notes={notes} />
         </TabPanel>
         <TabPanel id="shipping" className="space-y-6 outline-none">
@@ -358,14 +369,27 @@ function isVoidable(order: Order): boolean {
   );
 }
 
+/**
+ * An Admin may change a pack line's resolution, or reset a corrected one, until it's worked
+ * (SPEC-kits "UI"); the server lists the lines that aren't worked yet.
+ */
+function isKitCorrectable(order: Order, line: Order["lines"][number]): boolean {
+  return (
+    order.kitCorrectableLineIds.includes(line.id) &&
+    (isSoldAs(line) || line.resolution === "MANUAL")
+  );
+}
+
 function OrderLines({
   order,
   notes,
   canVoid,
+  canManageKits,
 }: {
   order: Order;
   notes: NotesProps;
   canVoid: boolean;
+  canManageKits: boolean;
 }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
@@ -422,9 +446,13 @@ function OrderLines({
           </tr>
         </thead>
         <tbody>
-          {order.lines.map((line) => (
-            <tr key={line.id} className={line.physical ? "h-16" : "h-16 opacity-60"}>
-              <td>
+          {nestKitLines(order.lines).map(({ line, component }) => (
+            <tr
+              key={line.id}
+              className={line.floor || isSoldAs(line) ? "h-16" : "h-16 opacity-60"}
+              data-testid={component ? "component-line" : "order-line"}
+            >
+              <td className={component ? "ps-10" : undefined}>
                 <div className="font-semibold">{line.name}</div>
                 {line.attributes.length > 0 && (
                   // Size, pack and checkout options, as the store names them (store data, not UI text).
@@ -438,8 +466,39 @@ function OrderLines({
                     ))}
                   </dl>
                 )}
-                {!line.physical && (
-                  <span className="badge badge-ghost badge-sm">{t("order.notPhysical")}</span>
+                {isKitCorrectable(order, line) && (
+                  <div className="float-end">
+                    <KitLineMenu
+                      orderId={order.id}
+                      orderVersion={order.version}
+                      line={line}
+                      onChanged={refresh}
+                    />
+                  </div>
+                )}
+                {line.resolution === "MANUAL" && (
+                  <span className="badge badge-outline badge-sm me-1" data-testid="kit-manual">
+                    {t(
+                      line.kit ? "order.kitCorrection.manualKit" : "order.kitCorrection.shipAsSold",
+                    )}
+                  </span>
+                )}
+                {isSoldAs(line) ? (
+                  <span className="badge badge-info badge-sm">{t("order.boughtAsPack")}</span>
+                ) : (
+                  !line.floor && (
+                    <span className="badge badge-ghost badge-sm">{t("order.notPhysical")}</span>
+                  )
+                )}
+                {canManageKits && line.kitOutOfDate && (
+                  <div className="mt-1" data-testid="kit-out-of-date">
+                    <span className="badge badge-warning badge-sm">
+                      {t("order.kitOutOfDate.badge")}
+                    </span>
+                    <p className="text-sm text-base-content/70">
+                      {t(`order.kitOutOfDate.${line.kitOutOfDate}`, { kit: line.kit?.name ?? "" })}
+                    </p>
+                  </div>
                 )}
                 {line.substitutionNote && <div className="text-sm">{line.substitutionNote}</div>}
                 {/* An undone void is history, not state: the line is whole again. */}
@@ -464,12 +523,15 @@ function OrderLines({
               </td>
               <td>
                 <div className="flex items-center gap-1">
-                  <NoteOn
-                    notes={notes}
-                    option={notes.targets.line(line.id)}
-                    count={line.noteCount}
-                  />
-                  {mayVoid && line.activeQuantity > 0 && (
+                  {/* A pack bought as a kit takes no note or void: its items do. */}
+                  {!isSoldAs(line) && (
+                    <NoteOn
+                      notes={notes}
+                      option={notes.targets.line(line.id)}
+                      count={line.noteCount}
+                    />
+                  )}
+                  {mayVoid && !isSoldAs(line) && line.activeQuantity > 0 && (
                     <Button
                       className="btn-outline btn-error btn-sm"
                       onPress={() => setVoidingId(line.id)}
@@ -570,10 +632,12 @@ function ExceptionsPanel({
     onSettled: () => queryClient.invalidateQueries({ queryKey: orpc.orders.key() }),
   });
   const targets = [
-    ...order.lines.map((l) => ({
-      orderItemId: l.id,
-      label: t("issues.line", { name: l.name }),
-    })),
+    ...order.lines
+      .filter((l) => !isSoldAs(l))
+      .map((l) => ({
+        orderItemId: l.id,
+        label: t("issues.line", { name: l.name }),
+      })),
     ...order.packages.map((p) => ({
       packageId: p.id,
       label: t("issues.package", { number: p.number }),

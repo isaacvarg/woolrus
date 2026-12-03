@@ -17,6 +17,7 @@ import { SplitDialog } from "@/components/combined/split-dialog";
 import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
+import { isSoldAs, nestKitLines } from "@/lib/kit-lines";
 import { client, orpc } from "@/lib/orpc";
 import { useReasonText } from "@/lib/reasons";
 import { Entry } from "../../[id]/activity-panel";
@@ -317,12 +318,18 @@ function MemberItems({ member }: { member: CombinedOrderMember }) {
             </tr>
           </thead>
           <tbody>
-            {member.lines.map((line) => (
-              <tr key={line.id}>
-                <td>
+            {nestKitLines(member.lines).map(({ line, component }) => (
+              <tr key={line.id} data-testid={component ? "component-line" : "order-line"}>
+                <td className={component ? "ps-10" : undefined}>
                   {line.name}
-                  {!line.physical && (
-                    <span className="ms-2 text-sm opacity-70">{t("order.notPhysical")}</span>
+                  {isSoldAs(line) ? (
+                    <span className="badge badge-info badge-sm ms-2">
+                      {t("order.boughtAsPack")}
+                    </span>
+                  ) : (
+                    !line.floor && (
+                      <span className="ms-2 text-sm opacity-70">{t("order.notPhysical")}</span>
+                    )
                   )}
                 </td>
                 <td>{line.sku ?? "—"}</td>

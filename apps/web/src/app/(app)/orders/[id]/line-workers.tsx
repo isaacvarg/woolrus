@@ -10,7 +10,7 @@ type Work = { stage: Stage; user: UserRef; at: Date; quantity: number };
 
 /** Every stage's work on the line, in floor order: pick, then pack, then QA (#316). */
 export function lineWork(line: OrderLine): Work[] {
-  if (!line.physical) return [];
+  if (!line.floor) return [];
   const pick: Work[] =
     line.pickStatus !== "PENDING" && line.pickedBy && line.pickedAt
       ? [{ stage: "PICK", user: line.pickedBy, at: line.pickedAt, quantity: line.pickedQuantity }]
@@ -31,7 +31,7 @@ export function LineWorkers({ line }: { line: OrderLine }) {
   const t = useTranslations();
   const format = useFormatter();
   const work = lineWork(line);
-  const exception = line.physical && line.pickStatus !== "PENDING" && line.pickStatus !== "PICKED";
+  const exception = line.floor && line.pickStatus !== "PENDING" && line.pickStatus !== "PICKED";
   if (work.length === 0 && !exception) return null;
   const label = t("order.workedByLabel", { name: line.name });
 

@@ -6,6 +6,7 @@ import { freight, freightCarriers } from "./freight";
 import { freightPaperwork } from "./freight-paperwork";
 import { invitations } from "./invitations";
 import { issues } from "./issues";
+import { kitSuggestionRoutes, kits } from "./kits";
 import { lumexia } from "./lumexia";
 import { me } from "./me";
 import { notes } from "./notes";
@@ -36,6 +37,7 @@ export * from "./freight";
 export * from "./freight-paperwork";
 export * from "./invitations";
 export * from "./issues";
+export * from "./kits";
 export * from "./lumexia";
 export * from "./me";
 export * from "./notes";
@@ -81,6 +83,7 @@ export const contract = {
   qa,
   pickBatches,
   pickGroups,
+  kits: { ...kits, ...kitSuggestionRoutes },
   priorityRules,
   zoneRules,
   sync,

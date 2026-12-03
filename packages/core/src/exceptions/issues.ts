@@ -12,6 +12,7 @@ import {
 import type { Db, DbTx, FulfillmentStage, Prisma, WorkflowStatus } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
+import { assertNotSoldAsLine } from "../kits/lines";
 import { enqueueFileDeletion } from "../notes/files";
 import { type Actor, assertCan } from "../permissions";
 import { lockOrder } from "../workflow/lock";
@@ -142,9 +143,7 @@ export async function reportIssue(
       throw new AppError("CONFLICT", "errors.issues.orderClosed");
     }
     // Read after the lock, so a line can't leave the order between the check and the insert.
-    if (orderItemId && !(await tx.orderItem.findFirst({ where: { id: orderItemId, orderId } }))) {
-      throw notFound();
-    }
+    if (orderItemId) await assertIssueLine(tx, orderId, orderItemId);
     if (packageId && !(await tx.package.findFirst({ where: { id: packageId, orderId } }))) {
       throw notFound();
     }
@@ -194,6 +193,16 @@ export async function reportIssue(
  * The issue under its order's lock, for the edit functions. The row is read again after the lock,
  * so a racing resolve or edit has finished by now.
  */
+/** An issue's line belongs to its order and isn't a kit's sold-as line (SPEC-kits "Model"). */
+async function assertIssueLine(tx: DbTx, orderId: string, orderItemId: string): Promise<void> {
+  const line = await tx.orderItem.findFirst({
+    where: { id: orderItemId, orderId },
+    select: { kitId: true },
+  });
+  if (!line) throw notFound();
+  assertNotSoldAsLine(line);
+}
+
 async function lockedIssue(tx: DbTx, issueId: string) {
   const ref = await tx.qualityIssue.findUnique({
     where: { id: issueId },
@@ -235,12 +244,7 @@ export async function updateIssue(
     assertReporterOrAdmin(actor, issue);
     if (issue.status !== "OPEN") throw new AppError("CONFLICT", "errors.issues.notOpen");
     const { orderItemId, packageId } = changes;
-    if (
-      orderItemId &&
-      !(await tx.orderItem.findFirst({ where: { id: orderItemId, orderId: order.id } }))
-    ) {
-      throw notFound();
-    }
+    if (orderItemId) await assertIssueLine(tx, order.id, orderItemId);
     if (
       packageId &&
       !(await tx.package.findFirst({ where: { id: packageId, orderId: order.id } }))

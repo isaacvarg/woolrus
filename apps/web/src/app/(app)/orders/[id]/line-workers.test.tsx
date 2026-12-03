@@ -20,6 +20,11 @@ const line = (over: Partial<OrderLine> = {}): OrderLine => ({
   quantity: 3,
   activeQuantity: 3,
   physical: true,
+  floor: true,
+  soldAsId: null,
+  kit: null,
+  resolution: null,
+  kitOutOfDate: null,
   pickStatus: "PENDING",
   pickedQuantity: 0,
   substitutionNote: null,
@@ -78,7 +83,7 @@ describe("LineWorkers", () => {
     expect(container.textContent).toBe("");
     cleanup();
 
-    const rush = show(line({ ...worked, physical: false }));
+    const rush = show(line({ ...worked, physical: false, floor: false }));
     expect(rush.container.textContent).toBe("");
   });
 

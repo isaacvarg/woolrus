@@ -5,6 +5,8 @@
     "order_externalChange_applied": "Applied the store's changes",
     "order_externalChange_cleared": "The store's changes were undone in the store",
     "order_externalChange_dismissed": "Kept the order as it was, ignoring the store's changes",
+    "orderItem_kitResolve": "{resolved, select, none {{line}: no kit matches any more, so it's picked as sold} other {Resolved {quantity} × {kit} into {components}}}",
+    "orderItem_kitChange": "{change, select, none {Changed {line} to Ship as sold: {reason}} auto {Reset {line} to automatic} other {Changed {line} to the kit {kit}: {reason}}}",
     "pii_anonymize": "Removed the customer's details"
   },
   "es": {
@@ -13,6 +15,8 @@
     "order_externalChange_applied": "Aplicó los cambios de la tienda",
     "order_externalChange_cleared": "Los cambios se deshicieron en la tienda",
     "order_externalChange_dismissed": "Dejó el pedido como estaba, sin los cambios de la tienda",
+    "orderItem_kitResolve": "{resolved, select, none {{line}: ya no coincide con ningún kit, así que se surte como se vendió} other {Resolvió {quantity} × {kit} en {components}}}",
+    "orderItem_kitChange": "{change, select, none {Cambió {line} a Enviar como se vendió: {reason}} auto {Restableció {line} a automático} other {Cambió {line} al kit {kit}: {reason}}}",
     "pii_anonymize": "Eliminó los datos del cliente"
   }
 }

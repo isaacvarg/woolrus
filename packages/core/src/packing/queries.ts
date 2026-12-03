@@ -18,6 +18,7 @@ import { pickOrder } from "../picking/sort";
 import { lineKey } from "../picking/unit-lines";
 import { toNumber } from "../units";
 import { toOrderDetails } from "../workflow/detail";
+import { isFloorLine } from "../workflow/floor-lines";
 import { evaluateGate, loadGateSnapshot } from "../workflow/gates";
 import { toAttributes } from "../workflow/queries";
 import { loadCheckSettings, toCheckPackage, unitOf } from "./check-inputs";
@@ -38,8 +39,6 @@ export const packageInclude = {
 } as const satisfies Prisma.PackageInclude;
 
 export type PackageRow = Prisma.PackageGetPayload<{ include: typeof packageInclude }>;
-
-export const isPhysical = (row: LineRow) => row.product?.physical ?? true;
 
 /**
  * Lines of a combined order that pack as one card: picking's aggregated line (`lineKey`: product,
@@ -186,7 +185,7 @@ async function readPack(
   }
 
   // A fully voided line still shows while units of it sit in a box: they must be unpacked.
-  const shown = rows.filter((row) => isPhysical(row) && (isWorkLine(row) || packedIn.has(row.id)));
+  const shown = rows.filter((row) => isFloorLine(row) && (isWorkLine(row) || packedIn.has(row.id)));
   // Pick order walks the shelves, so it needs each line's bin; the bin isn't part of the line.
   const sorted = pickOrder(
     shown.map((row) => ({

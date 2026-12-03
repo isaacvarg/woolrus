@@ -142,9 +142,9 @@ function purchaseState(packages: Prisma.PackageGetPayload<{ include: typeof pack
     : ({ kind: "idle" } satisfies QaPurchase);
 }
 
-/** The lines QA verifies before packing: physical, with something left after voids. */
+/** The lines QA verifies before packing: floor lines with something left after voids. */
 export const verifiableLines = (gate: GateSnapshot) =>
-  gate.lines.filter((l) => l.physical && l.quantity - l.voidedQuantity > 0);
+  gate.lines.filter((l) => l.floor && l.quantity - l.voidedQuantity > 0);
 
 /** QA before packing: one row per verifiable line, its units the ones picked. */
 async function lineRows(

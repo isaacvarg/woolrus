@@ -49,7 +49,8 @@
     "zones": "Zones",
     "freightSettings": "Freight",
     "freightBoard": "Freight board",
-    "palletPaperwork": "Pallet paperwork"
+    "palletPaperwork": "Pallet paperwork",
+    "kits": "Kits"
   },
   "navFooter": {
     "preferences": "Preferences",
@@ -502,6 +503,69 @@
     "manage": "Pick groups",
     "manageHint": "Group the Pending queue by kinds of product."
   },
+  "kits": {
+    "title": "Kits",
+    "intro": "A kit says what a pack is made of. When an order has a kit's source, the floor will pick, pack and QA its components instead. A kit without a source exists only in Woolrus.",
+    "manage": "Kits",
+    "manageHint": "Say what each store pack is made of.",
+    "add": "Add kit",
+    "edit": "Edit",
+    "editKit": "Edit kit “{name}”",
+    "archive": "Archive",
+    "archiveKit": "Archive kit “{name}”",
+    "archiveBody": "New orders stop using this kit. Orders that already have its components keep them. You can restore it later.",
+    "archivedToast": "Kit “{name}” archived",
+    "restore": "Restore",
+    "restoreKit": "Restore kit “{name}”",
+    "restored": "Kit “{name}” restored",
+    "created": "Kit “{name}” added",
+    "updated": "Kit “{name}” saved",
+    "impact": "{willUpdate, plural, one {# untouched order will update} other {# untouched orders will update}}; {markedOutOfDate, plural, one {# in-progress order will be marked out of date} other {# in-progress orders will be marked out of date}}.",
+    "showArchived": "Show archived kits",
+    "archived": "Archived",
+    "kit": "Kit",
+    "name": "Name",
+    "source": "Source",
+    "sourceHint": "The store product or variation customers buy. Leave it empty for a kit that exists only in Woolrus.",
+    "noSource": "Woolrus only",
+    "findSource": "Find the source product",
+    "useAsSource": "Use {name} as the source",
+    "clearSource": "Remove the source",
+    "components": "Components",
+    "componentsHint": "1 to 20 items, each 1 to 99 per kit.",
+    "findComponent": "Find a component",
+    "addComponent": "Add {name}",
+    "quantity": "Quantity of {name}",
+    "removeComponent": "Remove {name}",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "noItems": "No products or variations match.",
+    "componentLine": "{quantity} × {name}",
+    "openOrders": "Open orders",
+    "actions": "Actions",
+    "empty": "No kits yet."
+  },
+  "kitSuggestions": {
+    "title": "Packs without a kit",
+    "intro": "Store products named like “4 Pack” that no kit covers yet. The suggestion is the product with the same SKU stem whose weight best fits the pack. Nothing is created until you confirm.",
+    "empty": "Every pack has a kit.",
+    "pack": "Pack",
+    "suggestion": "Suggested kit",
+    "openOrders": "Open orders: {count}",
+    "noSuggestion": "No suggestion. Choose the component yourself.",
+    "weight": "{weight} oz",
+    "create": "Create kit",
+    "createFor": "Create a kit for {name}",
+    "createAll": "Create all suggested kits",
+    "reviewIntro": "Each ticked pack becomes a kit named after it. Untick any that look wrong: they stay on the list to fix one by one.",
+    "include": "Create a kit for {name}",
+    "untickAll": "Untick all",
+    "tickAll": "Tick all",
+    "confirm": "{count, plural, one {Create # kit} other {Create # kits}}",
+    "result": "{created, plural, one {# kit created} other {# kits created}}, {skipped, plural, one {# skipped} other {# skipped}}",
+    "skippedLine": "{name}: {reason}",
+    "close": "Close"
+  },
   "queue": {
     "labelState": {
       "purchasing": "Buying labels",
@@ -636,6 +700,28 @@
       "SUBSTITUTED": "Substituted"
     },
     "picked": "{picked} of {expected}",
+    "boughtAsPack": "Bought as a pack",
+    "kitOutOfDate": {
+      "badge": "Out of date",
+      "newVersion": "The kit {kit} changed after this line's components were set. Work had already started, so they stay as they are.",
+      "archived": "The kit {kit} was archived after this line's components were set. Work had already started, so they stay as they are.",
+      "newKit": "A kit now matches this product, but work on the order had already started, so the line stays as it is.",
+      "noKit": "No kit matches this product any more, but work had already started, so the line keeps its components."
+    },
+    "kitCorrection": {
+      "menu": "Pack options for {name}",
+      "change": "Change resolution…",
+      "reset": "Reset to automatic",
+      "title": "Change how {name} is fulfilled",
+      "hint": "Choose the kit whose items the floor picks, or ship the pack as sold. The store keeps its line as it is.",
+      "resolveAs": "Fulfil as",
+      "shipAsSold": "Ship as sold",
+      "kitOption": "{name}: {components}",
+      "save": "Change resolution",
+      "changed": "{name} changed",
+      "resetDone": "{name} follows the kit rules again",
+      "manualKit": "Kit set by hand"
+    },
     "notPhysical": "Not handled on the floor",
     "packages": "Packages",
     "package": "Package {number}",
@@ -1565,6 +1651,8 @@
       "qaBy": "QA by",
       "qaAt": "QA at",
       "voidedQty": "Voided qty",
+      "kit": "Kit",
+      "partOf": "Part of",
       "day": "Day",
       "person": "Person",
       "orders": "Orders",
@@ -1823,6 +1911,7 @@
         "lineVoided": "{line} has voided units. Resolve the void before lowering the quantity.",
         "removedStarted": "{line} was removed in the store but is already picked or packed. Unpack or unpick it first.",
         "removedHasRecords": "{line} was removed in the store but has notes, issues or voids on it.",
+        "componentHasRecords": "{line}, part of {pack}, has notes, issues, voids or returns on it. Resolve them before the store's change to {pack} can apply.",
         "pastPacking": "{line}: the order is already past Packing, so an added or larger line would ship without being picked and packed. Force it back to Packing first, or dismiss."
       }
     },
@@ -2027,6 +2116,17 @@
       "fileTooLarge": "That picture is too big. Profile pictures can be up to 10 MB.",
       "fileType": "Profile pictures must be JPEG, PNG or WebP.",
       "imageTooLarge": "That picture has too many pixels (over 40 megapixels). Use a smaller one."
+    },
+    "kits": {
+      "nameTaken": "Another active kit already has this name.",
+      "sourceTaken": "Another active kit already has this source. Archive it or pick another source.",
+      "componentIsSource": "A component can't be the kit's own source.",
+      "duplicateComponent": "This item is already in the kit. Change its quantity instead.",
+      "itemNotFound": "This product or variation no longer exists.",
+      "archived": "This kit is archived. Restore it first.",
+      "stale": "Someone else changed this kit. Close the editor and open it again.",
+      "soldAsLine": "This is a pack bought as a kit. Choose one of its items instead.",
+      "lineStarted": "Work on this line has started, or the order is no longer pending and unclaimed. Its kit can no longer change."
     }
   },
   "emails": {

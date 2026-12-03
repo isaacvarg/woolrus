@@ -19,6 +19,7 @@ import { type LotRuleSettings, lotRuleProductSelect, needsLot } from "../lumexia
 import { loadCheckSettings } from "../packing/check-inputs";
 import { evaluateOrderTrips } from "../packing/trips";
 import { boxConfirmRequired } from "../qa/box-confirm";
+import { isFloorLine, isSoldAsLine } from "./floor-lines";
 import type { GateKind } from "./machine";
 
 // Stage-exit gates (SPEC-workflow "Gates"). They read only the database, never the client, and say
@@ -38,7 +39,10 @@ export type GateLine = {
   quantity: number;
   /** Σ quantity of the line's voids that aren't undone. */
   voidedQuantity: number;
-  physical: boolean;
+  /** Worked on the floor (`isFloorLine`): picked, packed and QA-verified. */
+  floor: boolean;
+  /** A kit's sold-as line (`isSoldAsLine`): its components are worked instead. Absent reads as no. */
+  soldAs?: boolean;
   pickStatus: PickStatus;
   pickedQuantity: number;
   /** Its product needs a Lumexia lot, by the lot rules as they are now (SPEC-lumexia). */
@@ -117,18 +121,27 @@ export type GateSnapshot = {
 // Clamped: a store-sync quantity cut below the voided total mustn't read as a negative.
 const activeQuantity = (line: GateLine) => Math.max(line.quantity - line.voidedQuantity, 0);
 
-/** At least one line, and every line voided down to nothing (FR-VOID-05). Non-physical lines count. */
-export const isAllVoided = (lines: readonly Pick<GateLine, "quantity" | "voidedQuantity">[]) =>
-  lines.length > 0 && lines.every((l) => Math.max(l.quantity - l.voidedQuantity, 0) === 0);
+/**
+ * At least one line, and every line voided down to nothing (FR-VOID-05). Lines off the floor count;
+ * a kit's sold-as line doesn't (it's never voided itself), so voiding all its components is enough.
+ */
+export const isAllVoided = (
+  lines: readonly Pick<GateLine, "quantity" | "voidedQuantity" | "soldAs">[],
+) => {
+  const voidable = lines.filter((l) => !l.soldAs);
+  return (
+    voidable.length > 0 && voidable.every((l) => Math.max(l.quantity - l.voidedQuantity, 0) === 0)
+  );
+};
 
 const allVoidedCondition = (snap: GateSnapshot): UnmetCondition[] =>
   isAllVoided(snap.lines)
     ? [{ messageKey: "errors.workflow.allVoided" as ErrorCode, params: {} }]
     : [];
 
-/** Lines the floor handles: physical, with something left after voids. */
+/** Floor lines (`isFloorLine`) with something left after voids. */
 const workLines = (snap: GateSnapshot) =>
-  snap.lines.filter((l) => l.physical && activeQuantity(l) > 0);
+  snap.lines.filter((l) => l.floor && activeQuantity(l) > 0);
 
 const unmet = (key: string, params: UnmetCondition["params"] = {}): UnmetCondition => ({
   messageKey: `errors.workflow.gate.${key}` as ErrorCode,
@@ -156,7 +169,7 @@ function packed(snap: GateSnapshot, { approved }: GateOptions): UnmetCondition[]
 
   // Over-packing is checked on fully voided lines too: units in a box for a voided line are wrong.
   const lines = snap.lines
-    .filter((l) => l.physical)
+    .filter((l) => l.floor)
     .flatMap((l) => {
       const expected = activeQuantity(l);
       const qty = packedQty.get(l.id) ?? 0;
@@ -228,7 +241,7 @@ function verifiedNoLabels(snap: GateSnapshot): UnmetCondition[] {
 }
 
 /**
- * QA before packing (SPEC-zones "Gates"): every active physical line verified up to its picked
+ * QA before packing (SPEC-zones "Gates"): every active floor line verified up to its picked
  * units, and no Critical issue open. There are no packages yet, so no packing check applies.
  */
 function itemsVerified(snap: GateSnapshot): UnmetCondition[] {
@@ -370,6 +383,7 @@ async function gateSettings(tx: DbTx): Promise<GateSettings> {
 const snapshotItemSelect = {
   id: true,
   name: true,
+  kitId: true,
   quantity: true,
   pickStatus: true,
   pickedQuantity: true,
@@ -488,12 +502,13 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
       name: it.name,
       quantity: it.quantity,
       voidedQuantity: it.voids.reduce((sum, v) => sum + v.quantity, 0),
-      // A line whose product is gone (deleted in the store) is treated as physical: the safe default.
-      physical: it.product?.physical ?? true,
+      floor: isFloorLine(it),
+      soldAs: isSoldAsLine(it),
       pickStatus: it.pickStatus,
       pickedQuantity: it.pickedQuantity,
       // Variations use their parent product's link (SPEC-lumexia decision 4).
-      needsLot: it.product ? needsLot(it.product, settings) : false,
+      // A sold-as line is never packed, so only its components can need a lot (SPEC-kits "Lots").
+      needsLot: it.product && !isSoldAsLine(it) ? needsLot(it.product, settings) : false,
       qaVerifiedQuantity: it.qaVerifiedQuantity,
     })),
     packages: order.packages.map((p) => ({

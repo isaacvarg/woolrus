@@ -15,6 +15,7 @@ import { searchFilter } from "../exceptions/search";
 import { voidListFilter } from "../exceptions/voids-queries";
 import { type Actor, assertCan } from "../permissions";
 import type { CsvExport } from "../rate-lab/exports";
+import { floorLineSql } from "../workflow/floor-lines";
 import { liveLabelStatuses } from "../workflow/gates";
 import { orderListOrderBy, orderListWhere } from "../workflow/queries";
 
@@ -197,13 +198,13 @@ export async function ordersCsv(
           AND l.status::text = ANY(${[...liveLabelStatuses]})) AS tracking
     FROM orders o
     LEFT JOIN LATERAL (
-      -- Physical lines and their active units, as the queues count them.
+      -- Floor lines and their active units, as the queues count them.
       SELECT COUNT(*) AS items, SUM(GREATEST(i.quantity - COALESCE((
           SELECT SUM(v.quantity) FROM item_voids v
           WHERE v.order_item_id = i.id AND v.undone_at IS NULL
         ), 0), 0)) AS units
       FROM order_items i LEFT JOIN products p ON p.id = i.product_id
-      WHERE i.order_id = o.id AND COALESCE(p.physical, true)
+      WHERE i.order_id = o.id AND ${floorLineSql}
     ) lines ON TRUE
     WHERE o.id = ANY(${batch}::uuid[])`;
 
@@ -396,6 +397,8 @@ const ORDER_ITEM_COLUMNS = [
   "qaBy",
   "qaAt",
   "voidedQty",
+  "kit",
+  "partOf",
 ] as const satisfies readonly Column[];
 
 type OrderItemExportRow = {
@@ -413,11 +416,15 @@ type OrderItemExportRow = {
   qaBy: string | null;
   qaAt: Date | null;
   voided: number;
+  kit: string | null;
+  partOf: string | null;
 };
 
 /**
  * One row per order line on orders imported `from` through `to` in the zone, oldest order first;
  * `report.read`. Packed and QA'd by/at are the line's latest in a package that wasn't discarded.
+ * Kit is the kit a sold-as line resolved into, so finance can count packs (SPEC-kits "Display");
+ * its component lines follow it with the kit left blank and Part of set to the pack's SKU.
  */
 export async function orderItemsCsv(
   db: DbTx,
@@ -432,7 +439,9 @@ export async function orderItemsCsv(
   const ids = await db.$queryRaw<{ id: string }[]>`
     SELECT i.id FROM order_items i JOIN orders o ON o.id = i.order_id
     WHERE ${day} BETWEEN ${from}::date AND ${to}::date
-    ORDER BY o.created_at ASC, o.id ASC, i.id ASC
+    -- Each sold-as line, then its components, then the next line.
+    ORDER BY o.created_at ASC, o.id ASC, COALESCE(i.sold_as_id, i.id) ASC,
+      i.sold_as_id ASC NULLS FIRST, i.id ASC
     LIMIT ${kit.max + 1}`;
 
   const load = (batch: string[]) => db.$queryRaw<OrderItemExportRow[]>`
@@ -440,9 +449,12 @@ export async function orderItemsCsv(
       i.pick_status::text AS "pickStatus", picker.name AS "pickedBy", i.picked_at AS "pickedAt",
       packed.name AS "packedBy", packed.at AS "packedAt", qa.name AS "qaBy", qa.at AS "qaAt",
       COALESCE((SELECT SUM(v.quantity) FROM item_voids v
-        WHERE v.order_item_id = i.id AND v.undone_at IS NULL), 0)::int AS voided
+        WHERE v.order_item_id = i.id AND v.undone_at IS NULL), 0)::int AS voided,
+      k.name AS kit, sold_as.sku AS "partOf"
     FROM order_items i
     JOIN orders o ON o.id = i.order_id
+    LEFT JOIN kits k ON k.id = i.kit_id
+    LEFT JOIN order_items sold_as ON sold_as.id = i.sold_as_id
     LEFT JOIN users picker ON picker.id = i.picked_by_id
     LEFT JOIN LATERAL (
       SELECT u.name, pi.packed_at AS at FROM package_items pi
@@ -476,6 +488,8 @@ export async function orderItemsCsv(
       personName({ name: i.qaBy ?? "" }),
       kit.time(i.qaAt),
       i.voided,
+      i.kit,
+      i.partOf,
     ],
   );
   return {

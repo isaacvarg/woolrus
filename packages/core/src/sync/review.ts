@@ -14,6 +14,7 @@ import {
   type DismissedSummary,
   type ExternalChangeSummary,
   headerFields,
+  scaledQuantity,
   writeLineChanges,
 } from "./apply";
 import type { ChangeSummary } from "./changes";
@@ -46,7 +47,7 @@ export async function applyExternalChange(
     const before = Object.fromEntries(
       Object.keys(header).map((key) => [key, order[key as keyof typeof header]]),
     );
-    await writeLineChanges(tx, orderId, incoming, diff.lines);
+    await writeLineChanges(tx, orderId, incoming, diff.lines, now);
     const updated = await tx.order.update({
       where: { id: orderId },
       data: { ...header, ...clearFlag, version: { increment: 1 } },
@@ -189,37 +190,68 @@ async function unabsorbable(
   const rows = await tx.orderItem.findMany({
     where: { orderId: order.id, wooLineItemId: { in: ids } },
     select: {
+      ...floorRecords,
       wooLineItemId: true,
-      name: true,
-      pickedQuantity: true,
-      packageItems: { select: { quantity: true } },
-      voids: { select: { undoneAt: true } },
-      _count: { select: { notes: true, qualityIssues: true, returnItems: true } },
+      kitId: true,
+      components: { orderBy: { createdAt: "asc" }, select: floorRecords },
     },
   });
   const byWooId = new Map(rows.map((row) => [row.wooLineItemId, row]));
-  for (const { wooLineItemId, to } of lowered) {
-    const row = byWooId.get(wooLineItemId);
+  for (const change of lowered) {
+    const row = byWooId.get(change.wooLineItemId);
     if (!row) continue;
-    const line = row.name;
-    const packed = row.packageItems.reduce((sum, p) => sum + p.quantity, 0);
-    if (row.voids.some((v) => v.undoneAt === null)) found.push(unmet("lineVoided", { line }));
-    if (to < row.pickedQuantity) {
-      found.push(unmet("belowPicked", { line, to, picked: row.pickedQuantity }));
+    // A sold-as line is judged by its components, each lowered by the same ratio.
+    const judged =
+      row.kitId === null
+        ? [{ line: row, to: change.to }]
+        : row.components.map((c) => ({ line: c, to: scaledQuantity(c.quantity, change) }));
+    for (const { line: c, to } of judged) {
+      const line = c.name;
+      const packed = packedOf(c);
+      if (c.voids.some((v) => v.undoneAt === null)) {
+        found.push(unmet("lineVoided", { line }));
+      } else if (row.kitId !== null && hasRecords(c)) {
+        found.push(unmet("componentHasRecords", { line, pack: row.name }));
+      }
+      if (to < c.pickedQuantity) {
+        found.push(unmet("belowPicked", { line, to, picked: c.pickedQuantity }));
+      }
+      if (to < packed) found.push(unmet("belowPacked", { line, to, packed }));
     }
-    if (to < packed) found.push(unmet("belowPacked", { line, to, packed }));
   }
   for (const { wooLineItemId } of lines.removed) {
     const row = byWooId.get(wooLineItemId);
     if (!row) continue;
     const line = row.name;
-    // Deleting the line would cascade away anything attached to it, history included.
-    const { notes, qualityIssues, returnItems } = row._count;
-    if (row.pickedQuantity > 0 || row.packageItems.length > 0) {
+    // Deleting the line would cascade away anything attached to it, its components included.
+    const started = [row, ...row.components].some((c) => c.pickedQuantity > 0 || packedOf(c) > 0);
+    if (started) {
       found.push(unmet("removedStarted", { line }));
-    } else if (row.voids.length + notes + qualityIssues + returnItems > 0) {
+    } else if (hasRecords(row)) {
       found.push(unmet("removedHasRecords", { line }));
+    } else {
+      for (const c of row.components.filter(hasRecords)) {
+        found.push(unmet("componentHasRecords", { line: c.name, pack: line }));
+      }
     }
   }
   return found;
 }
+
+/** What the floor may have hung off a line. */
+const floorRecords = {
+  name: true,
+  quantity: true,
+  pickedQuantity: true,
+  packageItems: { select: { quantity: true } },
+  voids: { select: { undoneAt: true } },
+  _count: { select: { notes: true, qualityIssues: true, returnItems: true } },
+} satisfies Prisma.OrderItemSelect;
+
+type FloorRecords = Prisma.OrderItemGetPayload<{ select: typeof floorRecords }>;
+
+const packedOf = (line: Pick<FloorRecords, "packageItems">) =>
+  line.packageItems.reduce((sum, p) => sum + p.quantity, 0);
+
+const hasRecords = (line: Pick<FloorRecords, "voids" | "_count">) =>
+  line.voids.length + line._count.notes + line._count.qualityIssues + line._count.returnItems > 0;

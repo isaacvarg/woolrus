@@ -12,6 +12,7 @@ import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/fields";
 import { formatAddress } from "@/lib/address";
 import { useErrorMessage } from "@/lib/errors";
+import { isSoldAs } from "@/lib/kit-lines";
 import { orpc } from "@/lib/orpc";
 
 // The order drawer (FR-PACK-08): what a packer wants to know about the order without leaving the
@@ -88,26 +89,33 @@ function DrawerBody({ orderId, close }: { orderId: string; close: () => void }) 
               {t("pack.drawerLines")}
             </h3>
             <ul className="space-y-2">
-              {order.data.lines.map((line) => (
-                <li key={line.id} className="rounded-box bg-base-200 p-3" data-testid="drawer-line">
-                  <div className="font-semibold">
-                    {line.name} ×{line.quantity}
-                  </div>
-                  <div className="text-sm opacity-70">
-                    {line.physical && line.pickedBy && line.pickedAt
-                      ? t("order.pickedBy", {
-                          name: line.pickedBy.name,
-                          time: format.dateTime(line.pickedAt, {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          }),
-                        })
-                      : line.physical
-                        ? t("pack.drawerNoPicker")
-                        : t("order.notPhysical")}
-                  </div>
-                </li>
-              ))}
+              {/* The floor works the components: a pack's sold-as line isn't shown (SPEC-kits "UI"). */}
+              {order.data.lines
+                .filter((line) => !isSoldAs(line))
+                .map((line) => (
+                  <li
+                    key={line.id}
+                    className="rounded-box bg-base-200 p-3"
+                    data-testid="drawer-line"
+                  >
+                    <div className="font-semibold">
+                      {line.name} ×{line.quantity}
+                    </div>
+                    <div className="text-sm opacity-70">
+                      {line.floor && line.pickedBy && line.pickedAt
+                        ? t("order.pickedBy", {
+                            name: line.pickedBy.name,
+                            time: format.dateTime(line.pickedAt, {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            }),
+                          })
+                        : line.floor
+                          ? t("pack.drawerNoPicker")
+                          : t("order.notPhysical")}
+                    </div>
+                  </li>
+                ))}
             </ul>
           </section>
 

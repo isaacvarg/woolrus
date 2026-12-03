@@ -201,6 +201,41 @@ describe("customsProducts", () => {
     expect(page.items[0]?.onInternationalOrder).toBe(true);
   });
 
+  it("lists a pack's components as on an international order, never the pack", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    await db.settings.create({ data: { id: 1, shipFromAddress: { country: "US" } } });
+    const { order, items } = await createOrder(db, {
+      lines: [{ name: "Gel Base | 4 Pack" }, { name: "Gel Base | Gallon" }],
+    });
+    await db.order.update({
+      where: { id: order.id },
+      data: { shippingAddress: { country: "CA" } },
+    });
+    const [pack, gallon] = items;
+    const kit = await db.kit.create({
+      data: {
+        name: "4 Pack",
+        sourceProductId: pack?.productId,
+        components: {
+          create: [{ productId: gallon?.productId as string, quantity: 4, position: 0 }],
+        },
+      },
+    });
+    await db.orderItem.update({
+      where: { id: pack?.id },
+      data: { kitId: kit.id, kitVersion: kit.version, kitResolution: "AUTO" },
+    });
+    await db.orderItem.update({
+      where: { id: gallon?.id },
+      data: { soldAsId: pack?.id, wooLineItemId: null },
+    });
+
+    const page = await customsProducts(db, admin, { filter: "international" });
+    expect(page.items.map((i) => i.name)).toEqual(["Gel Base | Gallon"]);
+    const all = await customsProducts(db, admin, { filter: "all" });
+    expect(all.items.find((i) => i.name === "Gel Base | 4 Pack")?.onInternationalOrder).toBe(false);
+  });
+
   it("pages with a cursor", async () => {
     const admin = await createActor(db, ["ADMIN"]);
     await createOrder(db, { lines: Array.from({ length: 5 }, (_, i) => ({ name: `P${i}` })) });
@@ -236,6 +271,7 @@ describe("buildCustoms", () => {
     ...over,
   });
   const line = (over: Partial<CustomsLine> = {}): CustomsLine => ({
+    kitId: null,
     sku: "SOAP",
     name: "Soap bar",
     quantity: 3,
