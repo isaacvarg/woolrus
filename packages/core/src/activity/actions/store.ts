@@ -26,6 +26,22 @@ const kitResolve = (row: ActivityRow, ctx: DescribeContext): Described => ({
   },
 });
 
+/**
+ * "Changed 4 Pack to Ship as sold: reason" (SPEC-kits "History"): an Admin's correction, or its
+ * reset to the kit rules (`to: "auto"`, no reason).
+ */
+const kitChange = (row: ActivityRow, ctx: DescribeContext): Described => {
+  const reason = field(row.after, "reason");
+  return {
+    params: {
+      line: ctx.lineName(row.entityId) ?? null,
+      change: reason === null ? "auto" : field(row.after, "kitId") === null ? "none" : "kit",
+      kit: field(row.after, "kitName"),
+      reason,
+    },
+  };
+};
+
 export const storeActions = defineActions({
   /** Shown by the import's stage event (`stage.import`). */
   "order.import": { category: "store", groups: false, hidden: true, system: "store-sync" },
@@ -39,5 +55,6 @@ export const storeActions = defineActions({
     system: "store-sync",
     describe: kitResolve,
   },
+  "orderItem.kitChange": { category: "store", groups: false, describe: kitChange },
   "pii.anonymize": { category: "store", groups: false, system: "operations" },
 });

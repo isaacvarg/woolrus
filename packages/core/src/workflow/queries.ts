@@ -19,6 +19,7 @@ import { combinedRefs, unitOrderedAt, unitPriority } from "../combine/queries";
 import { AppError, notFound } from "../errors";
 import { issueInclude, toIssueView } from "../exceptions/issues";
 import { toVoidView, voidInclude } from "../exceptions/voids";
+import { kitCorrectableLineIds } from "../kits/correct";
 import { activeKitMatcher, kitLineFields, kitLineInclude } from "../kits/lines";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
@@ -604,6 +605,7 @@ export async function getOrder(
       flow: order.zone,
       combined: combined !== null,
     }),
+    kitCorrectableLineIds: await kitCorrectableLineIds(db, actor, id, now),
   };
 }
 

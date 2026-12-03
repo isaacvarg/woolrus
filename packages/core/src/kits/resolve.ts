@@ -4,9 +4,10 @@ import { systemActor } from "../permissions";
 
 // Resolution (SPEC-kits "Resolution"): a store line whose product or variation is an active kit's
 // source becomes a sold-as line, and its kit's components become component lines the floor works.
-// `resolveLines` is the only writer of component lines.
+// `buildComponents` is the only writer of component lines: `resolveLines` and corrections
+// (`correct.ts`) call it.
 
-const lineSelect = {
+export const storeLineSelect = {
   id: true,
   productId: true,
   variationId: true,
@@ -21,11 +22,11 @@ const lineSelect = {
   },
 } satisfies Prisma.OrderItemSelect;
 
-type StoreLine = Prisma.OrderItemGetPayload<{ select: typeof lineSelect }>;
+export type StoreLine = Prisma.OrderItemGetPayload<{ select: typeof storeLineSelect }>;
 
 const itemSelect = { name: true, sku: true, imageUrl: true, priceCents: true } as const;
 
-const kitSelect = {
+export const kitSelect = {
   id: true,
   name: true,
   version: true,
@@ -43,10 +44,10 @@ const kitSelect = {
   },
 } satisfies Prisma.KitSelect;
 
-type ActiveKit = Prisma.KitGetPayload<{ select: typeof kitSelect }>;
+export type ActiveKit = Prisma.KitGetPayload<{ select: typeof kitSelect }>;
 
 /** A component line as the audit row records it; `name` only on the components built. */
-type ComponentQuantity = {
+export type ComponentQuantity = {
   productId: string | null;
   variationId: string | null;
   quantity: number;
@@ -71,7 +72,7 @@ export async function resolveLines(
       ...(lineIds ? { id: { in: [...lineIds] } } : {}),
     },
     orderBy: { createdAt: "asc" },
-    select: lineSelect,
+    select: storeLineSelect,
   });
   const open = lines.filter((l) => l.kitResolution !== "MANUAL");
   if (open.length === 0) return [];
@@ -127,12 +128,7 @@ async function resolveLine(
     return true;
   }
 
-  const after = kit.components.map((c) => ({
-    productId: c.productId,
-    variationId: c.variationId,
-    quantity: c.quantity * line.quantity,
-    name: (c.variation ?? c.product).name,
-  }));
+  const after = componentsFor(line, kit);
   if (
     line.kitId === kit.id &&
     line.kitVersion === kit.version &&
@@ -142,6 +138,40 @@ async function resolveLine(
     return false;
   }
 
+  await buildComponents(tx, orderId, line, kit);
+  await tx.orderItem.update({
+    where: { id: line.id },
+    data: { kitId: kit.id, kitVersion: kit.version, kitResolution: "AUTO" },
+  });
+  await audit(
+    tx,
+    orderId,
+    line,
+    { kitId: line.kitId, before, kit: { id: kit.id, name: kit.name, version: kit.version }, after },
+    now,
+  );
+  return true;
+}
+
+/** What `kit` builds for `line`: each component × the line's quantity, as audit rows record it. */
+export const componentsFor = (line: { quantity: number }, kit: ActiveKit): ComponentQuantity[] =>
+  kit.components.map((c) => ({
+    productId: c.productId,
+    variationId: c.variationId,
+    quantity: c.quantity * line.quantity,
+    name: (c.variation ?? c.product).name,
+  }));
+
+/**
+ * Replaces the line's component lines with `kit`'s, priced from the line (`splitPackPrice`). The
+ * caller sets the line's own kit fields.
+ */
+export async function buildComponents(
+  tx: DbTx,
+  orderId: string,
+  line: Pick<StoreLine, "id" | "quantity" | "unitPriceCents">,
+  kit: ActiveKit,
+): Promise<void> {
   const prices = splitPackPrice(
     line.unitPriceCents,
     kit.components.map((c) => ({
@@ -168,21 +198,9 @@ async function resolveLine(
       },
     });
   }
-  await tx.orderItem.update({
-    where: { id: line.id },
-    data: { kitId: kit.id, kitVersion: kit.version, kitResolution: "AUTO" },
-  });
-  await audit(
-    tx,
-    orderId,
-    line,
-    { kitId: line.kitId, before, kit: { id: kit.id, name: kit.name, version: kit.version }, after },
-    now,
-  );
-  return true;
 }
 
-const componentQuantity = (c: ComponentQuantity): ComponentQuantity => ({
+export const componentQuantity = (c: ComponentQuantity): ComponentQuantity => ({
   productId: c.productId,
   variationId: c.variationId,
   quantity: c.quantity,

@@ -126,3 +126,62 @@ test("an Admin sees a worked pack line marked out of date, and a Packer doesn't"
   await expect(soldAs).toContainText("Bought as a pack", slowRender);
   await expect(soldAs.getByTestId("kit-out-of-date")).toHaveCount(0);
 });
+
+// Ticket #304: before a pack line is worked, an Admin changes how it's fulfilled, with a reason,
+// and can reset it to the kit rules (SPEC-kits "Per-order correction", "UI", "History").
+test("an Admin ships a pack as sold with a reason, sees it in history, then resets it", async ({
+  page,
+}) => {
+  const { order, pack, gallon } = await packOrder();
+  await signInAs(page, ["ADMIN"]);
+  await page.goto(`/orders/${order.id}`);
+  const lines = page.getByRole("table", { name: "Items" });
+  const soldAs = lines.getByTestId("order-line").filter({ hasText: pack.name });
+
+  await soldAs.getByRole("button", { name: `Pack options for ${pack.name}` }).click(slowRender);
+  await page.getByRole("menuitem", { name: "Change resolution…" }).click();
+  const dialog = page.getByRole("dialog");
+  // The radio's input is visually hidden under its circle: click the label, as a person does.
+  await dialog.getByText("Ship as sold", { exact: true }).click();
+  await expect(dialog.getByRole("radio", { name: "Ship as sold" })).toBeChecked();
+  await dialog.getByRole("textbox", { name: "Reason" }).fill("Ships in its own case");
+  await dialog.getByRole("button", { name: "Change resolution" }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(soldAs.getByTestId("kit-manual")).toHaveText("Ship as sold");
+  await expect(soldAs).not.toContainText("Bought as a pack");
+  await expect(lines.getByTestId("component-line")).toHaveCount(0);
+
+  await page.getByRole("tab", { name: /History/ }).click();
+  await expect(
+    page.getByText(`Changed ${pack.name} to Ship as sold: Ships in its own case`),
+  ).toBeVisible(slowRender);
+
+  await page.getByRole("tab", { name: /Overview/ }).click();
+  await soldAs.getByRole("button", { name: `Pack options for ${pack.name}` }).click();
+  await page.getByRole("menuitem", { name: "Reset to automatic" }).click();
+  await expect(soldAs).toContainText("Bought as a pack");
+  await expect(soldAs.getByTestId("kit-manual")).toHaveCount(0);
+  await expect(lines.getByTestId("component-line")).toContainText(gallon.name);
+});
+
+test("no pack menu once the gallons are picked, nor for a Packer", async ({ page }) => {
+  const { order, pack } = await packOrder();
+  await signInAs(page, ["PACKER"]);
+  await page.goto(`/orders/${order.id}`);
+  const soldAs = page
+    .getByRole("table", { name: "Items" })
+    .getByTestId("order-line")
+    .filter({ hasText: pack.name });
+  await expect(soldAs).toContainText("Bought as a pack", slowRender);
+  await expect(soldAs.getByRole("button", { name: /Pack options/ })).toHaveCount(0);
+
+  await db.orderItem.updateMany({
+    where: { orderId: order.id, soldAsId: { not: null } },
+    data: { pickedQuantity: 1 },
+  });
+  await signInAs(page, ["ADMIN"]);
+  await page.goto(`/orders/${order.id}`);
+  await expect(soldAs).toContainText("Bought as a pack", slowRender);
+  await expect(soldAs.getByRole("button", { name: /Pack options/ })).toHaveCount(0);
+});

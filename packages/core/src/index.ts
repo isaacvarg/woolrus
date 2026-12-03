@@ -71,6 +71,7 @@ export * from "./identity/stations";
 export * from "./identity/users";
 export * from "./install-jobs";
 export * from "./jobs";
+export * from "./kits/correct";
 export * from "./kits/jobs";
 export * from "./kits/resolvable";
 export * from "./kits/resolve";

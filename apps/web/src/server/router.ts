@@ -458,6 +458,12 @@ export const router = implementer.router({
         orderMutations.dismissExternalChange(db, context.actor, input),
       ),
     },
+    setLineKit: api.orders.setLineKit.handler(({ input, context }) =>
+      orderMutations.setLineKit(db, context.actor, input),
+    ),
+    resetLineKit: api.orders.resetLineKit.handler(({ input, context }) =>
+      orderMutations.resetLineKit(db, context.actor, input),
+    ),
     claimMany: api.orders.claimMany.handler(({ input, context }) =>
       orderMutations.claimMany(db, context.actor, input),
     ),
