@@ -95,7 +95,9 @@ describe("inserts.create", () => {
     expect(rule.startsAt).toEqual(new Date("2026-09-22T04:00:00Z"));
     const audit = await db.auditEvent.findMany({ where: { entityId: rule.id } });
     expect(audit).toMatchObject([{ entityType: "InsertRule", action: "create" }]);
-    expect(await getInsertRule(db, admin, { id: rule.id })).toEqual(rule);
+    const { impact, ...saved } = rule;
+    expect(impact).toEqual({ willEvaluate: 0 });
+    expect(await getInsertRule(db, admin, { id: rule.id })).toEqual(saved);
   });
 
   it("creates a product rule with conditions, chance, caps and stock", async () => {

@@ -1,10 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
+import { createOrder, deleteCreatedOrders } from "./support/orders";
 
 // Settings → Inserts (SPEC-inserts "UI", ticket #324): an Admin creates the Autumn samples rule for
 // a Woolrus-only kit and a first-order flyer, reorders them, edits, archives and restores. Each test
-// tags its products, kits and rules and removes them afterwards (never deleted in the app).
+// tags its products, kits and rules and removes them afterwards (never deleted in the app). Saving
+// says how many open orders the rule will be decided on (ticket #327).
 
 const db = createDb();
 const tags: string[] = [];
@@ -17,8 +19,16 @@ const productIds: string[] = [];
 
 test.afterAll(async () => {
   const named = tags.map((tag) => ({ name: { contains: tag } }));
+  await deleteCreatedOrders();
   if (named.length === 0) return;
-  await db.insertRule.deleteMany({ where: { OR: named } });
+  // A worker running against the dev stack may have decided the rules on its orders already.
+  const ruleIds = (
+    await db.insertRule.findMany({ where: { OR: named }, select: { id: true } })
+  ).map((r) => r.id);
+  await db.$executeRaw`DELETE FROM pgboss.job WHERE name = 'inserts.evaluate' AND data->>'ruleId' = ANY(${ruleIds})`;
+  await db.insertDecision.deleteMany({ where: { ruleId: { in: ruleIds } } });
+  await db.orderItem.deleteMany({ where: { insertRuleId: { in: ruleIds } } });
+  await db.insertRule.deleteMany({ where: { id: { in: ruleIds } } });
   await db.kit.deleteMany({ where: { OR: named } });
   await db.product.deleteMany({ where: { id: { in: productIds } } });
 });
@@ -117,6 +127,8 @@ test("an admin adds a first-order flyer, reorders, edits, archives and restores"
       position: 1_000_000,
     },
   });
+  // An untouched open order the new rule will be decided on.
+  await createOrder();
   await signInAs(page, ["ADMIN"]);
   await page.goto("/settings/inserts");
   await page.getByRole("button", { name: "Add insert rule" }).click(slowRender);
@@ -137,7 +149,11 @@ test("an admin adds a first-order flyer, reorders, edits, archives and restores"
   await add.locator("label", { hasText: "Don't combine with other inserts" }).click();
   await add.getByRole("textbox", { name: "At most in all" }).fill("500");
   await add.getByRole("button", { name: "Save" }).click();
-  await expect(toasts(page).getByText(`Insert rule “${tag} Welcome flyer” added`)).toBeVisible();
+  await expect(
+    toasts(page).getByText(
+      new RegExp(`Insert rule “${tag} Welcome flyer” added\\. Applies to \\d+ open orders? now\\.`),
+    ),
+  ).toBeVisible();
 
   const flyerRow = ruleRow(page, `${tag} Welcome flyer`);
   await expect(flyerRow).toContainText("Not freight and first orders only");

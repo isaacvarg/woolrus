@@ -576,6 +576,7 @@
     "restored": "Insert rule “{name}” restored",
     "created": "Insert rule “{name}” added",
     "updated": "Insert rule “{name}” saved",
+    "impact": "{willEvaluate, plural, one {Applies to # open order now} other {Applies to # open orders now}}.",
     "showArchived": "Show archived rules",
     "archivedTitle": "Archived rules",
     "archived": "Archived",
