@@ -172,6 +172,34 @@ describe("toInvoice", () => {
     });
   });
 
+  it("bills a purged order's pack once, without its component lines", () => {
+    const pack = {
+      wooLineItemId: 501,
+      name: "Base 4 Pack",
+      sku: "BASE-4P",
+      quantity: 2,
+      unitPriceCents: 21996,
+      weightOz: null,
+    };
+    // The kit's components: what the floor picks, not what the customer bought.
+    const component = {
+      wooLineItemId: null,
+      name: "Base",
+      sku: "BASE",
+      quantity: 8,
+      unitPriceCents: 5499,
+      weightOz: 40,
+    };
+    const invoice = toInvoice(
+      stored(sample, {}, { rawPayload: { redacted: true }, items: [pack, component] }),
+      "Store",
+    );
+    expect(invoice.lines).toEqual([
+      { name: "Base 4 Pack", sku: "BASE-4P", weightOz: null, quantity: 2, totalCents: 43992 },
+    ]);
+    expect(invoice.subtotalCents).toBe(43992);
+  });
+
   it("reads an empty payload without throwing", () => {
     const invoice = toInvoice(
       { ...stored(sample), rawPayload: {}, items: [], shippingMethod: null },
