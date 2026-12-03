@@ -1,6 +1,7 @@
 import type { NoteTarget, NoteTargetInput } from "@woolrus/contracts";
 import type { DbTx, Prisma } from "@woolrus/db";
 import { AppError } from "../errors";
+import { assertNotSoldAsLine } from "../kits/lines";
 
 // A note is always on an order, plus at most one narrower target (the `notes_single_target`
 // constraint). `returnId` is reserved for `returns`.
@@ -51,10 +52,16 @@ export async function resolveTarget(
   switch (target.kind) {
     case "order":
       return {};
-    case "item":
-      found = await tx.orderItem.findFirst(where(target.id));
+    case "item": {
+      const line = await tx.orderItem.findFirst({
+        where: { id: target.id, orderId },
+        select: { id: true, kitId: true },
+      });
+      if (line) assertNotSoldAsLine(line);
+      found = line;
       columns = { orderItemId: target.id };
       break;
+    }
     case "package":
       found = await tx.package.findFirst(where(target.id));
       columns = { packageId: target.id };

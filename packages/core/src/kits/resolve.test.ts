@@ -4,6 +4,9 @@ import { fullActivity } from "../../test/activity";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
+import { reportIssue, updateIssue } from "../exceptions/issues";
+import { voidItem } from "../exceptions/voids";
+import { createTextNote } from "../notes/service";
 import { buildCustoms, customsLines } from "../shipping/customs";
 import { syncOrders } from "../sync/orders";
 import { syncProducts } from "../sync/products";
@@ -453,5 +456,53 @@ describe("history (SC 13)", () => {
         components: "8 × Luxurious Bath & Shower Gel Base | Gallon",
       },
     });
+  });
+});
+
+describe("a sold-as line can't be voided, noted or reported on", () => {
+  const refused = { messageKey: "errors.kits.soldAsLine" };
+
+  it("refuses a void on the pack, and allows one on its gallons", async () => {
+    const { order, packLine, component } = await packOrder();
+    const admin = await createActor(db, ["ADMIN"]);
+    const input = { orderId: order.id, quantity: 1, reason: "Damaged" };
+
+    await expect(voidItem(db, admin, { ...input, orderItemId: packLine.id })).rejects.toMatchObject(
+      refused,
+    );
+    await expect(
+      voidItem(db, admin, { ...input, orderItemId: component.id }),
+    ).resolves.toBeDefined();
+  });
+
+  it("refuses a note on the pack, and allows one on its gallons", async () => {
+    const { order, packLine, component } = await packOrder();
+    const picker = await createActor(db, ["PICKER"]);
+    const note = (orderItemId: string) =>
+      db.$transaction((tx) =>
+        createTextNote(tx, picker, { orderId: order.id, orderItemId, content: "Dented" }),
+      );
+
+    await expect(note(packLine.id)).rejects.toMatchObject(refused);
+    await expect(note(component.id)).resolves.toBeDefined();
+  });
+
+  it("refuses an issue on the pack, reported or moved there", async () => {
+    const { order, packLine, component } = await packOrder();
+    const admin = await createActor(db, ["ADMIN"]);
+    const base = {
+      orderId: order.id,
+      type: "PACKAGING_DAMAGE",
+      severity: "MAJOR",
+      description: "Crushed",
+    } as const;
+
+    await expect(
+      reportIssue(db, admin, { ...base, orderItemId: packLine.id }),
+    ).rejects.toMatchObject(refused);
+    const issue = await reportIssue(db, admin, { ...base, orderItemId: component.id });
+    await expect(
+      updateIssue(db, admin, { issueId: issue.id, orderItemId: packLine.id }),
+    ).rejects.toMatchObject(refused);
   });
 });

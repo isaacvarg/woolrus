@@ -2034,7 +2034,8 @@
       "duplicateComponent": "This item is already in the kit. Change its quantity instead.",
       "itemNotFound": "This product or variation no longer exists.",
       "archived": "This kit is archived. Restore it first.",
-      "stale": "Someone else changed this kit. Close the editor and open it again."
+      "stale": "Someone else changed this kit. Close the editor and open it again.",
+      "soldAsLine": "This is a pack bought as a kit. Choose one of its items instead."
     }
   },
   "emails": {

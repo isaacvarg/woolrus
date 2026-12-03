@@ -1,5 +1,6 @@
 import type { OrderLineKit } from "@woolrus/contracts";
 import type { KitResolution, Prisma } from "@woolrus/db";
+import { AppError } from "../errors";
 
 // A line's place in a kit, as the order and combined order pages show it (SPEC-kits "UI").
 
@@ -31,4 +32,12 @@ export function kitLineFields(line: KitLineRow): {
     },
     resolution: line.kitResolution,
   };
+}
+
+/**
+ * Refuses a kit's sold-as line as the target of a void, note or quality issue: the floor works its
+ * components, so that's where these go (SPEC-kits "Model").
+ */
+export function assertNotSoldAsLine(line: { kitId: string | null }): void {
+  if (line.kitId !== null) throw new AppError("CONFLICT", "errors.kits.soldAsLine");
 }
