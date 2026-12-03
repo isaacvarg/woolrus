@@ -26,8 +26,9 @@ import {
 
 /**
  * Pick groups, admin half (SPEC-picking A2 "Pick groups", A3 "Match"): named sets of filters the
- * Pending queue groups orders by, each taking orders with any or only matching lines. Writes need `settings.manage` and are audited with before/after. The catch-all
- * isn't a row: it's two settings (`pickGroupCatchAllName`, `pickGroupsAllowMultiple`).
+ * Pending queue groups orders by, each taking orders with any or only matching lines. Writes need
+ * `settings.manage` and are audited with before/after. The catch-all isn't a row: it's two
+ * settings (`pickGroupCatchAllName`, `pickGroupsAllowMultiple`).
  */
 
 const notFound = () => new AppError("NOT_FOUND", "errors.pickGroup.notFound");
