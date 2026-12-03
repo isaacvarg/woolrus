@@ -29,12 +29,15 @@ test("a picker voids 1 of 3 from the order detail, then undoes it", async ({ pag
   await dialog.getByRole("button", { name: "Void", exact: true }).click();
 
   await expect(page.getByText("1 of 3 voided: Out of stock")).toBeVisible();
-  await expect(line.getByRole("cell", { name: "2", exact: true })).toBeVisible();
+  // The Qty column strikes through the ordered 3 and shows the 2 left to ship (#314).
+  await expect(line.getByTestId("line-quantity-active")).toHaveText("2");
+  await expect(line.getByTestId("line-quantity-voided")).toHaveText("1 voided");
 
   await line.getByRole("button", { name: "Undo" }).click();
 
   await expect(page.getByText("1 of 3 voided: Out of stock")).toHaveCount(0);
-  await expect(line.getByRole("cell", { name: "3", exact: true })).toHaveCount(2);
+  await expect(line.getByTestId("line-quantity")).toHaveText("3");
+  await expect(line.getByTestId("line-quantity-voided")).toHaveCount(0);
 });
 
 test("a completed order offers no void", async ({ page }) => {

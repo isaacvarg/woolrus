@@ -92,7 +92,14 @@ test("Done with a line unpicked shows what's missing; once picked it returns to 
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-status")).toHaveText("Packing");
   // Who picked it, on the order's line (FR-WF-04).
-  await expect(page.getByRole("table", { name: "Items" })).toContainText("E2E PICKER");
+  // Who picked it, as an avatar whose popover names them (#316).
+  await page
+    .getByRole("table", { name: "Items" })
+    .getByRole("button", { name: "Who worked on E2E item" })
+    .click();
+  await expect(page.getByRole("dialog", { name: "Who worked on E2E item" })).toContainText(
+    "E2E PICKER",
+  );
 });
 
 test("Done, next order begins and opens the next Pending order", async ({ page }) => {
