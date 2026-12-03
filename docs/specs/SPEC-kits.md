@@ -198,9 +198,11 @@ automatic** clears `MANUAL` and resolves as at import.
 ### Customs, prices and weights
 
 - A component line's `unitPriceCents` splits the sold-as line's price over its component units in proportion to
-  each component product's own store price. With no prices, it splits evenly. The remainder in cents goes to the
-  first component, so the components add up exactly to the sold-as line total. Example: 4-pack at $219.96 → four
-  gallons at $54.99.
+  each component product's own store price. With no prices, it splits evenly. Prices are whole cents per unit,
+  so one pack's price is split and the remainder goes to the first component, rounded to the nearest cent when it
+  doesn't divide by that component's units per pack. The components can then differ from the sold-as total by a
+  few cents, which is accepted (decision 8). Example: 4-pack at $219.96 → four gallons at $54.99; at $219.97 → four
+  gallons at $54.99 (total $219.96).
 - Customs (`shipping/customs.ts`) reads the component's product: its HS code, origin, description and weight. A
   sold-as line never appears in customs.
 - Box suggestion, weight estimates, cart weight and zone weight already read each line's product or variation, so
@@ -297,8 +299,8 @@ Gallon") and `orderItem.kitChange` ("Isaac changed 4 Pack to Ship as sold: reaso
 4. **Packing:** 8 gallons can be split 5 + 3 across two packages. The box suggestion and weight estimate use the
    gallon's weight and size.
 5. **Customs:** an international order with a 4-pack at $219.96 has customs lines for the gallon at $54.99 each and
-   the gallon's HS code. Components with different prices split by price share, and the total equals the sold-as
-   line total to the cent.
+   the gallon's HS code. Components with different prices split by price share. The total equals the sold-as line
+   total when the price divides evenly, and is within a few cents of it otherwise.
 6. **Re-resolution:** creating a kit updates every untouched order containing its source, and leaves an order with
    a picked component unchanged but marked out of date. Running the job twice writes nothing the second time.
 7. **Correction:** an Admin can set **Ship as sold** or another kit on a resolvable line, with a reason. It is
@@ -345,6 +347,9 @@ Gallon") and `orderItem.kitChange` ("Isaac changed 4 Pack to Ship as sold: reaso
 6. Where a component came from ("From 2 × 4 Pack") shows only on the order page; pick, pack and QA stay plain.
 7. Admins can create every suggested kit in one step, after reviewing the list. Kits are never created without an
    Admin confirming.
+8. A pack price that doesn't divide into whole cents per component is rounded, so customs values may differ from
+   the store total by a few cents. Splitting a component into two lines a cent apart was rejected: pickers would see
+   two cards for one item (2026-12-03, #301).
 
 ## Open questions
 
