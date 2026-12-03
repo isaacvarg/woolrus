@@ -399,6 +399,7 @@ const ORDER_ITEM_COLUMNS = [
   "voidedQty",
   "kit",
   "partOf",
+  "insert",
 ] as const satisfies readonly Column[];
 
 type OrderItemExportRow = {
@@ -418,6 +419,7 @@ type OrderItemExportRow = {
   voided: number;
   kit: string | null;
   partOf: string | null;
+  insert: string | null;
 };
 
 /**
@@ -425,6 +427,8 @@ type OrderItemExportRow = {
  * `report.read`. Packed and QA'd by/at are the line's latest in a package that wasn't discarded.
  * Kit is the kit a sold-as line resolved into, so finance can count packs (SPEC-kits "Display");
  * its component lines follow it with the kit left blank and Part of set to the pack's SKU.
+ * Insert names the rule, or the person, that added an inserted line (SPEC-inserts "Display"); like
+ * Kit, it's on the inserted line only, so its components don't count the pack twice.
  */
 export async function orderItemsCsv(
   db: DbTx,
@@ -450,11 +454,13 @@ export async function orderItemsCsv(
       packed.name AS "packedBy", packed.at AS "packedAt", qa.name AS "qaBy", qa.at AS "qaAt",
       COALESCE((SELECT SUM(v.quantity) FROM item_voids v
         WHERE v.order_item_id = i.id AND v.undone_at IS NULL), 0)::int AS voided,
-      k.name AS kit, sold_as.sku AS "partOf"
+      k.name AS kit, sold_as.sku AS "partOf", COALESCE(r.name, inserter.name) AS insert
     FROM order_items i
     JOIN orders o ON o.id = i.order_id
     LEFT JOIN kits k ON k.id = i.kit_id
     LEFT JOIN order_items sold_as ON sold_as.id = i.sold_as_id
+    LEFT JOIN insert_rules r ON r.id = i.insert_rule_id
+    LEFT JOIN users inserter ON inserter.id = i.inserted_by_id
     LEFT JOIN users picker ON picker.id = i.picked_by_id
     LEFT JOIN LATERAL (
       SELECT u.name, pi.packed_at AS at FROM package_items pi
@@ -490,6 +496,7 @@ export async function orderItemsCsv(
       i.voided,
       i.kit,
       i.partOf,
+      i.insert?.trim() || null,
     ],
   );
   return {

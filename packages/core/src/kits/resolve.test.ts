@@ -7,7 +7,7 @@ import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
 import { reportIssue, updateIssue } from "../exceptions/issues";
 import { voidItem } from "../exceptions/voids";
 import { createTextNote } from "../notes/service";
-import { buildCustoms, customsLines } from "../shipping/customs";
+import { buildCustoms, customsLines, customsOrderItemInclude } from "../shipping/customs";
 import { syncOrders } from "../sync/orders";
 import { syncProducts } from "../sync/products";
 import { toOrderDetails } from "../workflow/detail";
@@ -428,7 +428,7 @@ describe("prices and customs (SC 5)", () => {
     });
     const rows = await db.orderItem.findMany({
       where: { orderId: order.id },
-      include: { product: true },
+      include: customsOrderItemInclude,
       orderBy: { createdAt: "asc" },
     });
 
