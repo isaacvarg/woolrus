@@ -783,9 +783,10 @@ batch-card,queue-table}.tsx`, `apps/web/src/app/(app)/settings/{pick-groups/**,p
 30. *(A3)* **Admin and schema:** existing groups read back as `any` after the migration. Create and update store
     `match` and audit it in before/after; a missing or unknown `match` is refused by the contract. `listPickGroups`
     returns it. Same allowed (Admin) and forbidden (Picker) tests as criterion 25.
-31. *(A3)* **E2E (tablet):** an admin switches the seeded **Pails** group to **Only these items**; the list shows
-    the **Only these items** chip; on the Pending queue the **Pails** card no longer holds a mixed pail order,
-    still holds a pails-only one, and the mixed one shows in the catch-all. Switching back restores it.
+31. *(A3)* **E2E (tablet):** an admin switches a group of their own to **Only these items** (not the seeded
+    **Pails**, which other tests share; `demo-pick-groups.test.ts` covers that one); the list shows the **Only these
+    items** chip; on the Pending queue the group's card no longer holds a mixed order, still holds one with only
+    matching items, and the mixed one shows in the catch-all. Switching back restores it.
 
 ## Assumptions
 

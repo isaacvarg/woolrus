@@ -288,6 +288,35 @@ describe("assignPickGroups", () => {
       expect(ids(rest)).toEqual([oil.id]);
     });
 
+    it("with several groups on, sends an order no group takes to the catch-all", () => {
+      const mixed = order([line({ name: "Pail" }), line({ name: "Oil" })]);
+
+      const [onlyPails, rest] = assignPickGroups([mixed], [only(name("pail"))], {
+        ...limits,
+        allowMultiple: true,
+      });
+
+      expect(ids(onlyPails)).toEqual([]);
+      expect(ids(rest)).toEqual([mixed.id]);
+    });
+
+    it("turns away an order with an unlinked product under an item type filter", () => {
+      const oils = order([
+        line({ lumexiaItemTypeId: FRAGRANCE }),
+        line({ lumexiaItemTypeId: FRAGRANCE }),
+      ]);
+      const withUnlinked = order([line({ lumexiaItemTypeId: FRAGRANCE }), line()]);
+
+      const [card, rest] = assignPickGroups(
+        [oils, withUnlinked],
+        [only(itemType(FRAGRANCE))],
+        limits,
+      );
+
+      expect(ids(card)).toEqual([oils.id]);
+      expect(ids(rest)).toEqual([withUnlinked.id]);
+    });
+
     it("with several groups on, never puts an order in an all group that turns it away", () => {
       const pails = order([line({ name: "Pail" })]);
       const mixed = order([line({ name: "Pail" }), line({ name: "Oil" })]);

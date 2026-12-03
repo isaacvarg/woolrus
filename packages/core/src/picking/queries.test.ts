@@ -300,11 +300,18 @@ describe("getPickGroups", () => {
       lines: [{ sameAs: candle.items[0] as never, voids: [{ quantity: 1 }] }, { name: "Dye pail" }],
     });
     const mixed = await pendingOrder({ lines: [{ name: "Wax pail 2" }, { name: "Oil" }] });
+    // Partly voided: one candle is still to pick, so it still turns the order away.
+    const partlyVoided = await pendingOrder({
+      lines: [
+        { sameAs: candle.items[0] as never, quantity: 2, voids: [{ quantity: 1 }] },
+        { name: "Wax pail 3" },
+      ],
+    });
 
     const [pails, rest] = (await read(picker)).groups;
 
     expect(ids(pails)).toEqual([pail.order.id, rush.order.id, voided.order.id]);
-    expect(ids(rest)).toEqual([candle.order.id, mixed.order.id]);
+    expect(ids(rest)).toEqual([candle.order.id, mixed.order.id, partlyVoided.order.id]);
   });
 
   it("puts an order in every matching group with several groups on, and names the catch-all", async () => {
