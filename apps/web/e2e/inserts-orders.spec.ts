@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { evaluateInserts } from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
+import { deleteInsertRules, insertsTag, onlyWithSku } from "./support/inserts";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { inZone } from "./support/zones";
 
@@ -10,7 +11,7 @@ import { inZone } from "./support/zones";
 // History lists each rule considered; the pick screen shows the samples as ordinary lines.
 
 const db = createDb();
-const ruleIds: string[] = [];
+const tags: string[] = [];
 const kitIds: string[] = [];
 const productIds: string[] = [];
 const groupIds: string[] = [];
@@ -20,7 +21,7 @@ test.afterAll(async () => {
   await db.order.updateMany({ where: { groupId: { in: groupIds } }, data: { groupId: null } });
   await db.orderGroup.deleteMany({ where: { id: { in: groupIds.splice(0) } } });
   await deleteCreatedOrders();
-  await db.insertRule.deleteMany({ where: { id: { in: ruleIds.splice(0) } } });
+  await deleteInsertRules({ tags: tags.splice(0) });
   await db.kit.deleteMany({ where: { id: { in: kitIds.splice(0) } } });
   await db.product.deleteMany({ where: { id: { in: productIds.splice(0) } } });
 });
@@ -44,10 +45,12 @@ async function product(name: string, sku: string) {
 /**
  * An `Autumn samples` rule adding a two-sample kit, and a `Big orders` rule that doesn't match,
  * decided for a new Pending order as import decides them. Only these two rules are evaluated, so
- * rules other tests leave in the dev database don't change what the order gets.
+ * rules other tests leave in the dev database don't change what the order gets; both match only
+ * orders with this test's SKU, so they never reach other specs' imports.
  */
 async function orderWithInserts(customerName = `E2E ${crypto.randomUUID()}`) {
-  const tag = `E2E${crypto.randomUUID().slice(0, 8)}`;
+  const { tag, sku } = insertsTag();
+  tags.push(tag);
   const samples = [
     await product(`${tag} Cinnamon sample`, `${tag}-C`),
     await product(`${tag} Pumpkin sample`, `${tag}-P`),
@@ -63,19 +66,18 @@ async function orderWithInserts(customerName = `E2E ${crypto.randomUUID()}`) {
   kitIds.push(kit.id);
   const position = 1_000_000 + Math.floor(Math.random() * 1_000_000);
   const autumn = await db.insertRule.create({
-    data: { name: `${tag} Autumn samples`, kitId: kit.id, position },
+    data: { name: `${tag} Autumn samples`, kitId: kit.id, position, conditions: onlyWithSku(sku) },
   });
   const big = await db.insertRule.create({
     data: {
       name: `${tag} Big orders`,
       productId: samples[0]?.id,
       position: position + 1,
-      conditions: [{ type: "orderTotal", minCents: 100_000_000 }],
+      conditions: [...onlyWithSku(sku), { type: "orderTotal", minCents: 100_000_000 }],
     },
   });
-  ruleIds.push(autumn.id, big.id);
 
-  const order = await createOrder({ customerName });
+  const order = await createOrder({ customerName, sku });
   await db.$transaction((tx) =>
     evaluateInserts(tx, order.id, { ruleIds: [autumn.id, big.id], now: new Date() }),
   );
