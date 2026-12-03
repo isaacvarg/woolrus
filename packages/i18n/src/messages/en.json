@@ -1827,6 +1827,7 @@
         "lineVoided": "{line} has voided units. Resolve the void before lowering the quantity.",
         "removedStarted": "{line} was removed in the store but is already picked or packed. Unpack or unpick it first.",
         "removedHasRecords": "{line} was removed in the store but has notes, issues or voids on it.",
+        "componentHasRecords": "{line}, part of {pack}, has notes, issues, voids or returns on it. Resolve them before the store's change to {pack} can apply.",
         "pastPacking": "{line}: the order is already past Packing, so an added or larger line would ship without being picked and packed. Force it back to Packing first, or dismiss."
       }
     },
