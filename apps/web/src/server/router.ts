@@ -40,6 +40,7 @@ import {
   createPriorityRule,
   createShippingProviders,
   createStationUser,
+  createSuggestedKits,
   createZone,
   createZoneRule,
   customsProducts,
@@ -100,6 +101,7 @@ import {
   listFreightCarriers,
   listInvitations,
   listIssues,
+  listKitSuggestions,
   listKits,
   listLabAddresses,
   listLabGroups,
@@ -746,6 +748,13 @@ export const router = implementer.router({
     archive: api.kits.archive.handler(({ input, context }) => archiveKit(db, context.actor, input)),
     restore: api.kits.restore.handler(({ input, context }) => restoreKit(db, context.actor, input)),
     items: api.kits.items.handler(({ input, context }) => searchKitItems(db, context.actor, input)),
+    // Suggestions (#305).
+    suggestions: api.kits.suggestions.handler(({ context }) =>
+      listKitSuggestions(db, context.actor),
+    ),
+    createSuggested: api.kits.createSuggested.handler(({ input, context }) =>
+      createSuggestedKits(db, context.actor, input),
+    ),
   },
   pickGroups: {
     list: api.pickGroups.list.handler(({ context }) => listPickGroups(db, context.actor)),

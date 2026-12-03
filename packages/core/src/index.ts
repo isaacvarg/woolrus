@@ -75,6 +75,7 @@ export * from "./kits/jobs";
 export * from "./kits/resolvable";
 export * from "./kits/resolve";
 export * from "./kits/service";
+export * from "./kits/suggest";
 export * from "./lumexia/connection";
 export * from "./lumexia/items";
 export * from "./lumexia/lookup";
