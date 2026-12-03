@@ -206,15 +206,17 @@ export const componentQuantity = (c: ComponentQuantity): ComponentQuantity => ({
   quantity: c.quantity,
 });
 
+const componentKey = (c: ComponentQuantity) => `${c.productId ?? ""}:${c.variationId ?? ""}`;
+
+/**
+ * The same items in the same quantities, in any order: component lines read back by `createdAt`,
+ * which lines built in one transaction can share, so their order says nothing.
+ */
 function sameComponents(a: readonly ComponentQuantity[], b: readonly ComponentQuantity[]) {
+  if (a.length !== b.length) return false;
+  const quantities = new Map(b.map((c) => [componentKey(c), c.quantity]));
   return (
-    a.length === b.length &&
-    a.every(
-      (c, i) =>
-        c.productId === b[i]?.productId &&
-        c.variationId === b[i]?.variationId &&
-        c.quantity === b[i]?.quantity,
-    )
+    quantities.size === b.length && a.every((c) => quantities.get(componentKey(c)) === c.quantity)
   );
 }
 
