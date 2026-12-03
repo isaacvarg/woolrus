@@ -3,19 +3,19 @@ import { syncOrders } from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { openInQueue, storeWithOrder } from "./support/import";
+import { addSkuCondition, deleteInsertRules, insertsTag } from "./support/inserts";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { inZone } from "./support/zones";
 
 // The inserts journey end to end (SPEC-inserts success criterion 15, #330), desktop and tablet. An
-// Admin creates an every-order rule for a Woolrus-only kit of five samples in Settings → Inserts
-// and is told how many open orders it will be decided on. Store-sync's real `syncOrders`, fed by an
+// Admin creates a rule for a Woolrus-only kit of five samples in Settings → Inserts and is told how
+// many open orders it will be decided on. Store-sync's real `syncOrders`, fed by an
 // in-memory store, imports two orders: the first shows "Added by <rule>" with the samples nested,
 // and a picker picks them like any line, with no badge; on the second, the Admin removes the
 // insert with a reason, and History says so.
 //
-// Each project tags its own kit, samples and rule. The rule matches every order, so the test turns
-// it off as soon as its two orders are in: other specs importing meanwhile could otherwise get it
-// (and the other project's rule may land on these orders, which is why nothing counts all lines).
+// Each project tags its own kit, samples and rule. The rule only takes orders with the test's own
+// SKU: an every-order rule would land on every order other specs import meanwhile.
 
 const db = createDb();
 const tags: string[] = [];
@@ -23,19 +23,12 @@ const orderIds: string[] = [];
 const productIds: string[] = [];
 
 test.afterAll(async () => {
-  const named = tags.splice(0).map((tag) => ({ name: { contains: tag } }));
+  const named = tags.map((tag) => ({ name: { contains: tag } }));
   // Orders first: their lines and decisions point at the rules, and the lines at the samples.
   await db.order.deleteMany({ where: { id: { in: orderIds.splice(0) } } });
   await deleteCreatedOrders();
   if (named.length === 0) return;
-  const ruleIds = (
-    await db.insertRule.findMany({ where: { OR: named }, select: { id: true } })
-  ).map((r) => r.id);
-  // Saving queued the rule's evaluation; a dev worker may have run it on other open orders.
-  await db.$executeRaw`DELETE FROM pgboss.job WHERE name = 'inserts.evaluate' AND data->>'ruleId' = ANY(${ruleIds})`;
-  await db.insertDecision.deleteMany({ where: { ruleId: { in: ruleIds } } });
-  await db.orderItem.deleteMany({ where: { insertRuleId: { in: ruleIds } } });
-  await db.insertRule.deleteMany({ where: { id: { in: ruleIds } } });
+  await deleteInsertRules({ tags: tags.splice(0) });
   await db.kit.deleteMany({ where: { OR: named } });
   await db.product.deleteMany({ where: { id: { in: productIds.splice(0) } } });
 });
@@ -74,9 +67,9 @@ async function autumnPack(tag: string) {
   return { kit, samples };
 }
 
-async function importOrder(tag: string) {
+async function importOrder(tag: string, sku: string) {
   const { store, wooOrderId } = storeWithOrder(`${tag} soaps`, "Flat rate", {
-    sku: `${tag}-SOAP`,
+    sku,
     item: `${tag} Soap base`,
     quantity: 1,
   });
@@ -94,20 +87,20 @@ const slowRender = { timeout: 30_000 };
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" });
 
-test("an Admin adds an every-order rule; imported orders get the samples, picked like any line, and one is removed", async ({
+test("an Admin adds a rule; imported orders get the samples, picked like any line, and one is removed", async ({
   page,
 }, testInfo) => {
   // Four screens' first dev compiles, and both projects at once.
   test.setTimeout(240_000);
   const progress = (step: string) => console.log(`[${testInfo.project.name}] inserts: ${step}`);
-  const tag = `E2E${crypto.randomUUID().slice(0, 8)}`;
+  const { tag, sku } = insertsTag();
   tags.push(tag);
   const { kit, samples } = await autumnPack(tag);
   const ruleName = `${tag} Autumn samples`;
   // An untouched open order, so there's something for the new rule to be decided on.
   await createOrder();
 
-  // 1. Settings → Inserts: 1 × the pack on every order, no window.
+  // 1. Settings → Inserts: 1 × the pack on every order with the test's SKU, no window.
   await signInAs(page, ["ADMIN"]);
   await page.goto("/settings/inserts");
   await page.getByRole("button", { name: "Add insert rule" }).click(slowRender);
@@ -115,6 +108,7 @@ test("an Admin adds an every-order rule; imported orders get the samples, picked
   await add.getByRole("textbox", { name: "Name" }).fill(ruleName);
   await add.getByRole("button", { name: /Kit/ }).click();
   await page.getByRole("option", { name: kit.name }).click();
+  await addSkuCondition(page, add, 1, sku);
   await add.getByRole("button", { name: "Save" }).click();
   await expect(
     toasts(page).getByText(
@@ -125,15 +119,14 @@ test("an Admin adds an every-order rule; imported orders get the samples, picked
     .getByRole("grid", { name: "Insert rules" })
     .getByRole("row", { name: new RegExp(ruleName) });
   await expect(row).toContainText(`1 × ${kit.name}`);
-  await expect(row).toContainText("Every order");
+  await expect(row).toContainText(`Has a line with SKU ${sku}`);
   const rule = await db.insertRule.findFirstOrThrow({ where: { name: ruleName } });
-  expect(rule).toMatchObject({ kitId: kit.id, enabled: true, conditions: [] });
+  expect(rule).toMatchObject({ kitId: kit.id, enabled: true });
   progress("rule created");
 
-  // 2. Import two orders; each gets the pack at import. Then the rule goes off (see the top).
-  const picked = await importOrder(tag);
-  const removed = await importOrder(tag);
-  await db.insertRule.update({ where: { id: rule.id }, data: { enabled: false } });
+  // 2. Import two orders; each gets the pack at import.
+  const picked = await importOrder(tag, sku);
+  const removed = await importOrder(tag, sku);
   for (const order of [picked, removed]) {
     expect(
       await db.insertDecision.findUniqueOrThrow({

@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { evaluateInserts } from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
+import { deleteInsertRules, insertsTag, onlyWithSku } from "./support/inserts";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 
 // Inserts by hand on the order page (SPEC-inserts "Changing or removing an inserted line", "UI",
@@ -9,14 +10,14 @@ import { createOrder, deleteCreatedOrders } from "./support/orders";
 // product to a Pending order; History says who and why. Others see neither.
 
 const db = createDb();
-const ruleIds: string[] = [];
+const tags: string[] = [];
 const kitIds: string[] = [];
 const productIds: string[] = [];
 
 test.afterAll(async () => {
   // Orders first: their lines and decisions point at the rules.
   await deleteCreatedOrders();
-  await db.insertRule.deleteMany({ where: { id: { in: ruleIds.splice(0) } } });
+  await deleteInsertRules({ tags: tags.splice(0) });
   await db.kit.deleteMany({ where: { id: { in: kitIds.splice(0) } } });
   await db.product.deleteMany({ where: { id: { in: productIds.splice(0) } } });
 });
@@ -37,9 +38,13 @@ async function product(name: string, sku: string) {
   return row;
 }
 
-/** A Pending order with an `Autumn samples` rule's two-sample kit on it, decided as import does. */
+/**
+ * A Pending order with an `Autumn samples` rule's two-sample kit on it, decided as import does. The
+ * rule matches only orders with this test's SKU, so it never reaches other specs' imports.
+ */
 async function orderWithRuleInsert() {
-  const tag = `E2E${crypto.randomUUID().slice(0, 8)}`;
+  const { tag, sku } = insertsTag();
+  tags.push(tag);
   const samples = [
     await product(`${tag} Cinnamon sample`, `${tag}-C`),
     await product(`${tag} Pumpkin sample`, `${tag}-P`),
@@ -58,10 +63,10 @@ async function orderWithRuleInsert() {
       name: `${tag} Autumn samples`,
       kitId: kit.id,
       position: 1_000_000 + Math.floor(Math.random() * 1_000_000),
+      conditions: onlyWithSku(sku),
     },
   });
-  ruleIds.push(autumn.id);
-  const order = await createOrder({ customerName: `E2E ${crypto.randomUUID()}` });
+  const order = await createOrder({ customerName: `E2E ${crypto.randomUUID()}`, sku });
   await db.$transaction((tx) =>
     evaluateInserts(tx, order.id, { ruleIds: [autumn.id], now: new Date() }),
   );

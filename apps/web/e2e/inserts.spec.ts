@@ -1,19 +1,21 @@
 import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
+import { addSkuCondition, deleteInsertRules, insertsTag, onlyWithSku } from "./support/inserts";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 
 // Settings → Inserts (SPEC-inserts "UI", ticket #324): an Admin creates the Autumn samples rule for
 // a Woolrus-only kit and a first-order flyer, reorders them, edits, archives and restores. Each test
 // tags its products, kits and rules and removes them afterwards (never deleted in the app). Saving
-// says how many open orders the rule will be decided on (ticket #327).
+// says how many open orders the rule will be decided on (ticket #327). Every rule also needs a line
+// with the test's own SKU, so none reaches the orders other specs import meanwhile.
 
 const db = createDb();
 const tags: string[] = [];
 const tagged = () => {
-  const tag = `E2E${crypto.randomUUID().slice(0, 8)}`;
-  tags.push(tag);
-  return tag;
+  const scope = insertsTag();
+  tags.push(scope.tag);
+  return scope;
 };
 const productIds: string[] = [];
 
@@ -21,14 +23,7 @@ test.afterAll(async () => {
   const named = tags.map((tag) => ({ name: { contains: tag } }));
   await deleteCreatedOrders();
   if (named.length === 0) return;
-  // A worker running against the dev stack may have decided the rules on its orders already.
-  const ruleIds = (
-    await db.insertRule.findMany({ where: { OR: named }, select: { id: true } })
-  ).map((r) => r.id);
-  await db.$executeRaw`DELETE FROM pgboss.job WHERE name = 'inserts.evaluate' AND data->>'ruleId' = ANY(${ruleIds})`;
-  await db.insertDecision.deleteMany({ where: { ruleId: { in: ruleIds } } });
-  await db.orderItem.deleteMany({ where: { insertRuleId: { in: ruleIds } } });
-  await db.insertRule.deleteMany({ where: { id: { in: ruleIds } } });
+  await deleteInsertRules({ tags: tags.splice(0) });
   await db.kit.deleteMany({ where: { OR: named } });
   await db.product.deleteMany({ where: { id: { in: productIds } } });
 });
@@ -74,7 +69,7 @@ const ruleRow = (page: Page, name: string) =>
   rulesList(page).getByRole("row", { name: new RegExp(name) });
 
 test("an admin creates the Autumn samples rule for a Woolrus-only kit", async ({ page }) => {
-  const tag = tagged();
+  const { tag, sku } = tagged();
   const kit = await autumnPack(tag);
   await signInAs(page, ["ADMIN"]);
   await page.goto("/settings/inserts");
@@ -86,6 +81,8 @@ test("an admin creates the Autumn samples rule for a Woolrus-only kit", async ({
   // What: the kit.
   await add.getByRole("button", { name: /Kit/ }).click();
   await page.getByRole("option", { name: `${tag} Autumn sample pack` }).click();
+  // Which: only this test's orders, rather than every order.
+  await addSkuCondition(page, add, 1, sku);
   // When: Sept 22 to Nov 30, both days included.
   await add.getByLabel("First day").fill("2026-09-22");
   await add.getByLabel("Last day").fill("2026-11-30");
@@ -97,7 +94,7 @@ test("an admin creates the Autumn samples rule for a Woolrus-only kit", async ({
 
   const row = ruleRow(page, `${tag} Autumn samples`);
   await expect(row).toContainText(`1 × ${tag} Autumn sample pack`);
-  await expect(row).toContainText("Every order");
+  await expect(row).toContainText(`Has a line with SKU ${sku}`);
   await expect(row).toContainText("Sep 22, 2026 to Nov 30, 2026");
   await expect(row).toContainText("Every matching order");
   await expect(row).toContainText("No limit");
@@ -109,6 +106,7 @@ test("an admin creates the Autumn samples rule for a Woolrus-only kit", async ({
     quantity: 1,
     customsValueCents: 100,
     enabled: true,
+    conditions: onlyWithSku(sku),
   });
   // Stored as instants: the start of the first day and the end of the last, in the browser's zone.
   expect(rule.endsAt?.getTime()).toBeGreaterThan(rule.startsAt?.getTime() ?? 0);
@@ -117,7 +115,7 @@ test("an admin creates the Autumn samples rule for a Woolrus-only kit", async ({
 test("an admin adds a first-order flyer, reorders, edits, archives and restores", async ({
   page,
 }) => {
-  const tag = tagged();
+  const { tag, sku } = tagged();
   await autumnPack(tag);
   const flyer = await product(`${tag} Welcome flyer`, `${tag}-FLYER`);
   const autumn = await db.insertRule.create({
@@ -125,6 +123,7 @@ test("an admin adds a first-order flyer, reorders, edits, archives and restores"
       name: `${tag} Autumn samples`,
       kitId: (await db.kit.findFirstOrThrow({ where: { name: { contains: tag } } })).id,
       position: 1_000_000,
+      conditions: onlyWithSku(sku),
     },
   });
   // An untouched open order the new rule will be decided on.
@@ -145,6 +144,7 @@ test("an admin adds a first-order flyer, reorders, edits, archives and restores"
     .click();
   await page.getByRole("option", { name: "Zone" }).click();
   await add.getByText("Not freight", { exact: true }).click();
+  await addSkuCondition(page, add, 2, sku);
   await add.locator("label", { hasText: "First orders only" }).click();
   await add.locator("label", { hasText: "Don't combine with other inserts" }).click();
   await add.getByRole("textbox", { name: "At most in all" }).fill("500");
@@ -156,7 +156,9 @@ test("an admin adds a first-order flyer, reorders, edits, archives and restores"
   ).toBeVisible();
 
   const flyerRow = ruleRow(page, `${tag} Welcome flyer`);
-  await expect(flyerRow).toContainText("Not freight and first orders only");
+  await expect(flyerRow).toContainText(
+    `Not freight and Has a line with SKU ${sku} and first orders only`,
+  );
   await expect(flyerRow).toContainText("at most 500 in all");
   await expect(flyerRow).toContainText("Don't combine");
   const saved = await db.insertRule.findFirstOrThrow({ where: { name: `${tag} Welcome flyer` } });
@@ -165,22 +167,30 @@ test("an admin adds a first-order flyer, reorders, edits, archives and restores"
     firstOrderOnly: true,
     exclusive: true,
     maxTotal: 500,
-    conditions: [{ type: "zone", freightMode: false, not: false }],
+    conditions: [{ type: "zone", freightMode: false, not: false }, ...onlyWithSku(sku)],
   });
   expect(saved.position).toBeGreaterThan(autumn.position);
 
   // Drag the flyer above the Autumn rule with the keyboard (React Aria's drag and drop): from the
-  // row to its handle, start, step past the spot it already holds to before Autumn, drop.
+  // row to its handle, start, step up to the drop spot just before Autumn, drop. Other tests' rules
+  // may sit between the two, and before Autumn: "Insert before …" or "Insert between … and …".
   await flyerRow.click({ position: { x: 70, y: 16 } });
   await page.keyboard.press("ArrowRight");
   await expect(flyerRow.getByRole("button", { name: `Move “${tag} Welcome flyer”` })).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowUp");
-  // Other tests' rules may come first: "Insert before …" or "Insert between … and …".
-  await expect(page.locator(":focus")).toHaveAccessibleName(
-    new RegExp(`(before|and) ${tag} Autumn samples$`),
-  );
+  const beforeAutumn = new RegExp(`(before|and) ${tag} Autumn samples$`);
+  const target = page.locator(":focus");
+  for (let step = 0; step < 50; step += 1) {
+    await page.keyboard.press("ArrowUp");
+    const there = await expect(target)
+      .toHaveAccessibleName(beforeAutumn, { timeout: 250 })
+      .then(
+        () => true,
+        () => false,
+      );
+    if (there) break;
+  }
+  await expect(target).toHaveAccessibleName(beforeAutumn);
   await page.keyboard.press("Enter");
   await expect(toasts(page).getByText("Order saved")).toBeVisible();
   const names = () =>
