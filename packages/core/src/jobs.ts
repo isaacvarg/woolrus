@@ -46,6 +46,8 @@ export const queues = {
   lumexiaSweepLots: "lumexia.sweepLots",
   /** Re-resolve the untouched orders' lines after a kit change (SPEC-kits "Re-resolution"). */
   kitsReresolve: "kits.reresolve",
+  /** Decide a new or changed insert rule on the untouched open orders (SPEC-inserts "Evaluation"). */
+  insertsEvaluate: "inserts.evaluate",
 } as const;
 export type QueueName = (typeof queues)[keyof typeof queues];
 
@@ -83,6 +85,8 @@ export type JobPayloads = {
   [queues.lumexiaSweepLots]: Record<string, never>;
   /** The kit created, edited, archived or restored. Idempotent, so a duplicate or retry is harmless. */
   [queues.kitsReresolve]: { kitId: string };
+  /** The rule created, enabled, restored or changed. Idempotent: decided orders are skipped. */
+  [queues.insertsEvaluate]: { ruleId: string };
 };
 
 /** What can cause an order's rate fetch (Rate Lab runs have their own trigger). */
@@ -142,6 +146,8 @@ export const queueOptions: Record<QueueName, QueueSettings> = {
   [queues.lumexiaValidateLots]: { ...keep, retryLimit: 4, retryDelay: 30, retryBackoff: true },
   // An order that failed (a combine raced the lock) is retried; the orders already done write nothing.
   [queues.kitsReresolve]: { ...keep, retryLimit: 3, retryDelay: 30, retryBackoff: true },
+  // The same: a failed order is retried, and the orders already decided are skipped.
+  [queues.insertsEvaluate]: { ...keep, retryLimit: 3, retryDelay: 30, retryBackoff: true },
 };
 
 /** pg-boss keeps its tables in their own schema, separate from Prisma's. */

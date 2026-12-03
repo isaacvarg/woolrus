@@ -122,6 +122,17 @@ export const InsertRule = z.object({
 });
 export type InsertRule = z.infer<typeof InsertRule>;
 
+/**
+ * What a save does to open orders (SPEC-inserts "UI"): the untouched open orders, with no decision
+ * for the rule yet, that `inserts.evaluate` will decide it on. 0 when the save doesn't queue it.
+ */
+export const InsertSaveImpact = z.object({ willEvaluate: z.int() });
+export type InsertSaveImpact = z.infer<typeof InsertSaveImpact>;
+
+/** A saved rule, with its save's impact. */
+export const SavedInsertRule = InsertRule.extend({ impact: InsertSaveImpact });
+export type SavedInsertRule = z.infer<typeof SavedInsertRule>;
+
 export const ListInsertRulesInput = z.object({ includeArchived: QueryBoolean.default(false) });
 export type ListInsertRulesInput = z.input<typeof ListInsertRulesInput>;
 
@@ -150,12 +161,12 @@ export const inserts = {
   create: base
     .route({ method: "POST", path: "/insert-rules", tags, summary: "Create an insert rule" })
     .input(CreateInsertRuleInput)
-    .output(InsertRule),
+    .output(SavedInsertRule),
 
   update: base
     .route({ method: "PATCH", path: "/insert-rules/{id}", tags, summary: "Edit an insert rule" })
     .input(UpdateInsertRuleInput)
-    .output(InsertRule),
+    .output(SavedInsertRule),
 
   reorder: base
     .route({
@@ -185,5 +196,5 @@ export const inserts = {
       summary: "Restore an archived insert rule, at the end of the order",
     })
     .input(z.object({ id: Id }))
-    .output(InsertRule),
+    .output(SavedInsertRule),
 };

@@ -5,6 +5,7 @@ import {
   type InsertWhat,
   ListInsertRulesInput,
   ReorderInsertRulesInput,
+  type SavedInsertRule,
   UpdateInsertRuleInput,
 } from "@woolrus/contracts";
 import { type Db, type DbTx, Prisma } from "@woolrus/db";
@@ -13,10 +14,12 @@ import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
 import { raceWinner, withIdempotency } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
+import { evaluateSavedRule, noEvaluation, reachesNewOrders } from "./impact";
 
 // Insert rules (SPEC-inserts "Model", "API"): an Admin says what to add to which orders, and how
 // many at most. Rules are kept in evaluation order (`position`), archived and restored, never
-// deleted. Saving a rule changes no order yet: evaluation is `inserts/evaluate.ts` (#325).
+// deleted. Creating, restoring, enabling or widening a rule queues `inserts.evaluate` in the same
+// transaction (`inserts/jobs.ts`); renaming or reordering one doesn't.
 
 const ruleInclude = {
   kit: { select: { id: true, name: true, archivedAt: true } },
@@ -263,7 +266,7 @@ export async function createInsertRule(
   db: Db,
   actor: Actor,
   input: CreateInsertRuleInput,
-): Promise<InsertRuleDto> {
+): Promise<SavedInsertRule> {
   assertCan(actor, "insert.manage");
   const { idempotencyKey, ...fields } = CreateInsertRuleInput.parse(input);
   try {
@@ -281,19 +284,19 @@ export async function createInsertRule(
           action: "create",
           after: auditView(created),
         });
-        return created;
+        return { ...created, impact: await evaluateSavedRule(tx, created.id, new Date()) };
       }),
     );
     return revived(rule);
   } catch (error) {
-    const winner = await raceWinner<InsertRuleDto>(db, idempotencyKey, "inserts.create", actor);
+    const winner = await raceWinner<SavedInsertRule>(db, idempotencyKey, "inserts.create", actor);
     if (winner) return revived(winner);
     uniqueTaken(error);
   }
 }
 
 /** A replayed result comes back from JSON: its window's dates are strings again. */
-function revived(rule: InsertRuleDto): InsertRuleDto {
+function revived(rule: SavedInsertRule): SavedInsertRule {
   const date = (value: Date | string | null) => (value === null ? null : new Date(value));
   return { ...rule, startsAt: date(rule.startsAt), endsAt: date(rule.endsAt) };
 }
@@ -311,7 +314,7 @@ export async function updateInsertRule(
   db: Db,
   actor: Actor,
   input: UpdateInsertRuleInput,
-): Promise<InsertRuleDto> {
+): Promise<SavedInsertRule> {
   assertCan(actor, "insert.manage");
   const { id, expectedRevision, ...fields } = UpdateInsertRuleInput.parse(input);
   try {
@@ -335,7 +338,10 @@ export async function updateInsertRule(
         before: auditView(before),
         after: auditView(after),
       });
-      return after;
+      const impact = reachesNewOrders(before, after)
+        ? await evaluateSavedRule(tx, id, new Date())
+        : noEvaluation;
+      return { ...after, impact };
     });
   } catch (error) {
     uniqueTaken(error);
@@ -413,12 +419,12 @@ export async function restoreInsertRule(
   db: Db,
   actor: Actor,
   { id }: { id: string },
-): Promise<InsertRuleDto> {
+): Promise<SavedInsertRule> {
   assertCan(actor, "insert.manage");
   try {
     return await db.$transaction(async (tx) => {
       const existing = await lockRule(tx, id);
-      if (!existing.archivedAt) return loadRule(tx, id);
+      if (!existing.archivedAt) return { ...(await loadRule(tx, id)), impact: noEvaluation };
       await checkNameFree(tx, existing.name, id);
       await lockOrder(tx);
       await tx.insertRule.update({
@@ -426,7 +432,7 @@ export async function restoreInsertRule(
         data: { archivedAt: null, position: await nextPosition(tx), revision: { increment: 1 } },
       });
       await recordAudit(tx, actor, { entityType: "InsertRule", entityId: id, action: "restore" });
-      return loadRule(tx, id);
+      return { ...(await loadRule(tx, id)), impact: await evaluateSavedRule(tx, id, new Date()) };
     });
   } catch (error) {
     uniqueTaken(error);
