@@ -656,6 +656,13 @@
     },
     "picked": "{picked} de {expected}",
     "boughtAsPack": "Comprado como paquete",
+    "kitOutOfDate": {
+      "badge": "Desactualizado",
+      "newVersion": "El kit {kit} cambió después de fijar los componentes de esta línea. El trabajo ya había empezado, así que se quedan como están.",
+      "archived": "El kit {kit} se archivó después de fijar los componentes de esta línea. El trabajo ya había empezado, así que se quedan como están.",
+      "newKit": "Ahora un kit coincide con este producto, pero el trabajo en el pedido ya había empezado, así que la línea se queda como está.",
+      "noKit": "Ya ningún kit coincide con este producto, pero el trabajo ya había empezado, así que la línea conserva sus componentes."
+    },
     "notPhysical": "No se maneja en el almacén",
     "packages": "Paquetes",
     "package": "Paquete {number}",

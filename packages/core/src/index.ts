@@ -71,6 +71,8 @@ export * from "./identity/stations";
 export * from "./identity/users";
 export * from "./install-jobs";
 export * from "./jobs";
+export * from "./kits/jobs";
+export * from "./kits/resolvable";
 export * from "./kits/resolve";
 export * from "./kits/service";
 export * from "./lumexia/connection";

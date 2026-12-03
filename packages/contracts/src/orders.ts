@@ -347,8 +347,17 @@ export const KitResolution = z.enum(["AUTO", "MANUAL"]);
 export type KitResolution = z.infer<typeof KitResolution>;
 
 /**
- * The kit a sold-as line was resolved with (SPEC-kits "API"). `outOfDate`: the kit changed
- * (another version) or was archived after the line's components were built.
+ * Why a store line no longer matches what kits say now (SPEC-kits "Which lines can change"): its
+ * kit has a new version (`newVersion`) or was archived (`archived`), another kit now matches its
+ * source (`newKit`, plain lines too), or no kit matches it any more (`noKit`). Resolvable lines are
+ * brought up to date by the re-resolution job; the rest stay as they were.
+ */
+export const KitOutOfDate = z.enum(["newVersion", "archived", "newKit", "noKit"]);
+export type KitOutOfDate = z.infer<typeof KitOutOfDate>;
+
+/**
+ * The kit a sold-as line was resolved with (SPEC-kits "API"). `outOfDate`: the line's
+ * `kitOutOfDate` is set.
  */
 export const OrderLineKit = z.object({
   id: Id,
@@ -365,6 +374,8 @@ export const KitLineFields = {
   /** On a sold-as line ("bought as a pack"): the kit that built its components. */
   kit: OrderLineKit.nullable(),
   resolution: KitResolution.nullable(),
+  /** On a store line whose kit changed since it was resolved; null when it is up to date. */
+  kitOutOfDate: KitOutOfDate.nullable(),
 };
 
 export const OrderLine = z.object({

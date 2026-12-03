@@ -656,6 +656,13 @@
     },
     "picked": "{picked} of {expected}",
     "boughtAsPack": "Bought as a pack",
+    "kitOutOfDate": {
+      "badge": "Out of date",
+      "newVersion": "The kit {kit} changed after this line's components were set. Work had already started, so they stay as they are.",
+      "archived": "The kit {kit} was archived after this line's components were set. Work had already started, so they stay as they are.",
+      "newKit": "A kit now matches this product, but work on the order had already started, so the line stays as it is.",
+      "noKit": "No kit matches this product any more, but work had already started, so the line keeps its components."
+    },
     "notPhysical": "Not handled on the floor",
     "packages": "Packages",
     "package": "Package {number}",

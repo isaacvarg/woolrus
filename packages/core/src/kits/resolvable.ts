@@ -1,13 +1,27 @@
-import type { DbTx } from "@woolrus/db";
+import type { DbTx, Prisma } from "@woolrus/db";
 import { claimExpiryMinutes, isClaimLive } from "../workflow/claims";
 
-// Which sold-as lines may be rebuilt (SPEC-kits "Which lines can change"): `isUntouched` narrowed to
-// one line's components, so a note elsewhere on the order doesn't block it.
+// SPEC-kits "Which lines can change": `isUntouched` (sync/changes.ts) narrowed to one store line and
+// its components, so an order note, or work on another line, doesn't hold this one back.
+
+/** Any trace of floor work on a line, even an undone void. */
+const worked = {
+  OR: [
+    { pickedQuantity: { gt: 0 } },
+    { pickStatus: { not: "PENDING" } },
+    { qaVerifiedQuantity: { gt: 0 } },
+    { packageItems: { some: {} } },
+    { voids: { some: {} } },
+    { qualityIssues: { some: {} } },
+    { notes: { some: {} } },
+  ],
+} satisfies Prisma.OrderItemWhereInput;
 
 /**
- * The order's sold-as line ids whose order is `PENDING` with no live claim, and none of whose
- * components has been picked, packed, QA-verified, voided (even undone), or given a quality issue
- * or note.
+ * The order's store lines that may be (re-)resolved now: the order is `PENDING` with no live
+ * claim, and neither the line nor any of its components has been picked, packed, QA-verified,
+ * voided, or given a quality issue or note. A plain line counts too, since it may become a sold-as
+ * line. Call it under the order's lock.
  */
 export async function resolvableLineIds(
   tx: DbTx,
@@ -15,35 +29,21 @@ export async function resolvableLineIds(
   now: Date,
 ): Promise<Set<string>> {
   const expiryMinutes = await claimExpiryMinutes(tx);
-  const order = await tx.order.findUniqueOrThrow({
+  const order = await tx.order.findUnique({
     where: { id: orderId },
     select: { status: true, claimedById: true, claimedAt: true },
   });
-  if (order.status !== "PENDING" || isClaimLive(order, expiryMinutes, now)) return new Set();
-
+  if (order?.status !== "PENDING" || isClaimLive(order, expiryMinutes, now)) {
+    return new Set();
+  }
   const lines = await tx.orderItem.findMany({
-    where: { orderId, kitId: { not: null } },
-    select: {
-      id: true,
-      components: {
-        select: {
-          pickedQuantity: true,
-          qaVerifiedQuantity: true,
-          _count: { select: { packageItems: true, voids: true, qualityIssues: true, notes: true } },
-        },
-      },
+    where: {
+      orderId,
+      wooLineItemId: { not: null },
+      NOT: worked,
+      components: { none: worked },
     },
+    select: { id: true },
   });
-  return new Set(
-    lines
-      .filter((line) =>
-        line.components.every(
-          (c) =>
-            c.pickedQuantity === 0 &&
-            c.qaVerifiedQuantity === 0 &&
-            c._count.packageItems + c._count.voids + c._count.qualityIssues + c._count.notes === 0,
-        ),
-      )
-      .map((line) => line.id),
-  );
+  return new Set(lines.map((l) => l.id));
 }

@@ -19,7 +19,7 @@ import { combinedRefs, unitOrderedAt, unitPriority } from "../combine/queries";
 import { AppError, notFound } from "../errors";
 import { issueInclude, toIssueView } from "../exceptions/issues";
 import { toVoidView, voidInclude } from "../exceptions/voids";
-import { kitLineFields, kitLineInclude } from "../kits/lines";
+import { activeKitMatcher, kitLineFields, kitLineInclude } from "../kits/lines";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
 import { lineAndPackageNoteCounts, noteCounts } from "../notes/targets";
@@ -527,6 +527,7 @@ export async function getOrder(
   const externalChange = externalChangeOf(order);
   const names = new Map(order.items.map((i) => [i.id, i.name]));
   const settings = await loadSettings(db);
+  const kitNow = await activeKitMatcher(db, order.items);
   const lotLines = new Set(
     order.items.flatMap((i) =>
       i.product && !isSoldAsLine(i) && needsLot(i.product, settings) ? [i.id] : [],
@@ -555,7 +556,7 @@ export async function getOrder(
       pickedAt: i.pickedAt,
       attributes: toAttributes(i.attributes),
       noteCount: notes.items.get(i.id) ?? 0,
-      ...kitLineFields(i),
+      ...kitLineFields(i, kitNow),
     })),
     packages: order.packages.map((p) => ({
       id: p.id,
