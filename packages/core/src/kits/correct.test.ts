@@ -324,6 +324,32 @@ describe("resetLineKit", () => {
     ).toBeDefined();
   });
 
+  it("audits what the reset resolved to: no kit when none matches", async () => {
+    const { pack, packKit } = await setup();
+    const { order, soldAsId } = await packOrder(pack);
+    await setLineKit(db, admin, {
+      orderId: order.id,
+      orderItemId: soldAsId,
+      kitId: null,
+      reason: "As sold",
+      expectedVersion: order.version,
+    });
+    await archiveKit(db, admin, { id: packKit.id });
+
+    await resetLineKit(db, admin, {
+      orderId: order.id,
+      orderItemId: soldAsId,
+      expectedVersion: order.version + 1,
+    });
+
+    expect(await lineRow(soldAsId)).toEqual({ kitId: null, kitVersion: null, kitResolution: null });
+    const audit = await db.auditEvent.findFirstOrThrow({
+      where: { entityId: soldAsId, action: "orderItem.kitChange" },
+      orderBy: { at: "desc" },
+    });
+    expect(audit.after).toMatchObject({ kitId: null, kitName: null, resolution: null });
+  });
+
   it("is refused once a component was picked, and for non-Admins", async () => {
     const { pack } = await setup();
     const { order, soldAsId } = await packOrder(pack);
