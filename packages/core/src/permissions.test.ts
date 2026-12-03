@@ -136,6 +136,21 @@ describe("permissions", () => {
     }
   });
 
+  it("gives kit.manage to Admin only", () => {
+    expect(can(actor(["ADMIN"]), "kit.manage")).toBe(true);
+    for (const role of [
+      "PICKER",
+      "PACKER",
+      "QA",
+      "SHIPPER",
+      "RATE_LAB",
+      "REPORTS",
+      "SCHEDULER",
+    ] as const) {
+      expect(can(actor([role]), "kit.manage")).toBe(false);
+    }
+  });
+
   it("grants the freight permissions as in SPEC-freight's table", () => {
     const grants = {
       "freight.manage": ["ADMIN"],

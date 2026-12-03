@@ -108,6 +108,8 @@ export const permissions = [
   "ratelab.manage",
   /** Lumexia: test the connection, link products to items, set lot rules (SPEC-lumexia). */
   "lumexia.manage",
+  /** Kits: what a store pack is made of, and an order line's kit (SPEC-kits). */
+  "kit.manage",
   /** Fulfillment zones and zone rules (SPEC-zones). */
   "zone.manage",
   /** Freight carriers, their note templates and the freight settings (SPEC-freight). */

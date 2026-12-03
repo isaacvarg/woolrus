@@ -1,0 +1,121 @@
+import { z } from "zod";
+import { base, Id, IdempotencyKey, QueryBoolean } from "./base";
+import { ExpectedVersion } from "./orders";
+
+// Kits (SPEC-kits "Model", "API"): what a store pack is made of, or a Woolrus-only set of items.
+// Admin only (`kit.manage`). Kits are archived and restored, never deleted.
+
+/** A product, or one of its variations: a kit's source or one of its components. */
+export const KitItemRef = z.object({
+  productId: Id,
+  /** A variation of `productId`; null means the product itself. */
+  variationId: Id.nullable().default(null),
+});
+export type KitItemRef = z.infer<typeof KitItemRef>;
+
+/** A product or variation as the editor shows it. */
+export const KitItem = z.object({
+  productId: Id,
+  variationId: Id.nullable(),
+  name: z.string(),
+  sku: z.string().nullable(),
+});
+export type KitItem = z.infer<typeof KitItem>;
+
+export const KitComponent = KitItem.extend({ quantity: z.int() });
+export type KitComponent = z.infer<typeof KitComponent>;
+
+export const Kit = z.object({
+  id: Id,
+  name: z.string(),
+  /** The store product or variation the kit resolves; null for a Woolrus-only kit. */
+  source: KitItem.nullable(),
+  /** In order. */
+  components: z.array(KitComponent),
+  /** Goes up by one each time the components change; a rename leaves it. */
+  version: z.int(),
+  archived: z.boolean(),
+  /** Open orders with a line on the kit's source. */
+  openOrders: z.int(),
+});
+export type Kit = z.infer<typeof Kit>;
+
+/** Trimmed, 1–120 characters; unique among active kits ignoring case. */
+export const KitName = z.string().trim().min(1).max(120);
+
+export const KitComponentInput = KitItemRef.extend({ quantity: z.int().min(1).max(99) });
+export type KitComponentInput = z.input<typeof KitComponentInput>;
+
+/** 1…20 components, in order. Duplicates and the kit's own source are refused by the service. */
+export const KitComponentsInput = z.array(KitComponentInput).min(1).max(20);
+
+const KitFields = z.object({
+  name: KitName,
+  source: KitItemRef.nullable(),
+  components: KitComponentsInput,
+});
+
+export const CreateKitInput = KitFields.extend({ idempotencyKey: IdempotencyKey });
+export type CreateKitInput = z.input<typeof CreateKitInput>;
+
+export const UpdateKitInput = KitFields.extend({
+  id: Id,
+  /** The kit's version as the editor loaded it. */
+  expectedVersion: ExpectedVersion,
+});
+export type UpdateKitInput = z.input<typeof UpdateKitInput>;
+
+export const ListKitsInput = z.object({ includeArchived: QueryBoolean.default(false) });
+export type ListKitsInput = z.input<typeof ListKitsInput>;
+
+export const SearchKitItemsInput = z.object({ search: z.string().trim().max(80) });
+export type SearchKitItemsInput = z.input<typeof SearchKitItemsInput>;
+
+const tags = ["Kits"];
+
+export const kits = {
+  list: base
+    .route({ method: "GET", path: "/kits", tags, summary: "List kits by name" })
+    .input(ListKitsInput)
+    .output(z.array(Kit)),
+
+  get: base
+    .route({ method: "GET", path: "/kits/{id}", tags, summary: "Get a kit" })
+    .input(z.object({ id: Id }))
+    .output(Kit),
+
+  create: base
+    .route({ method: "POST", path: "/kits", tags, summary: "Create a kit" })
+    .input(CreateKitInput)
+    .output(Kit),
+
+  update: base
+    .route({
+      method: "PATCH",
+      path: "/kits/{id}",
+      tags,
+      summary: "Rename a kit or change its source or components",
+    })
+    .input(UpdateKitInput)
+    .output(Kit),
+
+  archive: base
+    .route({ method: "POST", path: "/kits/{id}/archive", tags, summary: "Archive a kit" })
+    .input(z.object({ id: Id }))
+    .output(Kit),
+
+  restore: base
+    .route({ method: "POST", path: "/kits/{id}/restore", tags, summary: "Restore an archived kit" })
+    .input(z.object({ id: Id }))
+    .output(Kit),
+
+  items: base
+    .route({
+      method: "GET",
+      path: "/kit-items",
+      tags,
+      summary: "Products and variations matching a name or SKU, for the kit editor",
+    })
+    .input(SearchKitItemsInput)
+    .output(z.array(KitItem)),
+};
