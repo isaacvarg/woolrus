@@ -80,6 +80,14 @@ export type DismissExternalChangeInput = z.infer<typeof DismissExternalChangeInp
 export const ForceStatusInput = OrderReasonInput.extend({ to: WorkflowStatus });
 export type ForceStatusInput = z.infer<typeof ForceStatusInput>;
 
+/** A store line's kit, set by an Admin: `kitId` null is **Ship as sold** (SPEC-kits "Per-order correction"). */
+export const SetLineKitInput = OrderReasonInput.extend({ lineId: Id, kitId: Id.nullable() });
+export type SetLineKitInput = z.infer<typeof SetLineKitInput>;
+
+/** Back to the kit rules: the line resolves as at import. */
+export const ResetLineKitInput = OrderVersionInput.extend({ lineId: Id });
+export type ResetLineKitInput = z.infer<typeof ResetLineKitInput>;
+
 /** The zone to move the order to (SPEC-zones "Moving an order"). */
 export const MoveZoneInput = OrderReasonInput.extend({ zoneId: Id });
 export type MoveZoneInput = z.infer<typeof MoveZoneInput>;
@@ -342,6 +350,42 @@ export type PickStatus = z.infer<typeof PickStatus>;
 export const LineAttribute = z.object({ name: z.string(), option: z.string() });
 export type LineAttribute = z.infer<typeof LineAttribute>;
 
+/** How a line matched a kit: by its source (`AUTO`) or by an Admin's correction (`MANUAL`). */
+export const KitResolution = z.enum(["AUTO", "MANUAL"]);
+export type KitResolution = z.infer<typeof KitResolution>;
+
+/**
+ * Why a store line no longer matches what kits say now (SPEC-kits "Which lines can change"): its
+ * kit has a new version (`newVersion`) or was archived (`archived`), another kit now matches its
+ * source (`newKit`, plain lines too), or no kit matches it any more (`noKit`). Resolvable lines are
+ * brought up to date by the re-resolution job; the rest stay as they were.
+ */
+export const KitOutOfDate = z.enum(["newVersion", "archived", "newKit", "noKit"]);
+export type KitOutOfDate = z.infer<typeof KitOutOfDate>;
+
+/**
+ * The kit a sold-as line was resolved with (SPEC-kits "API"). `outOfDate`: the line's
+ * `kitOutOfDate` is set.
+ */
+export const OrderLineKit = z.object({
+  id: Id,
+  name: z.string(),
+  version: z.number().int(),
+  outOfDate: z.boolean(),
+});
+export type OrderLineKit = z.infer<typeof OrderLineKit>;
+
+/** Where a line sits in a kit (SPEC-kits "Model"): every order line DTO carries these. */
+export const KitLineFields = {
+  /** On a component line: its sold-as line. */
+  soldAsId: Id.nullable(),
+  /** On a sold-as line ("bought as a pack"): the kit that built its components. */
+  kit: OrderLineKit.nullable(),
+  resolution: KitResolution.nullable(),
+  /** On a store line whose kit changed since it was resolved; null when it is up to date. */
+  kitOutOfDate: KitOutOfDate.nullable(),
+};
+
 export const OrderLine = z.object({
   id: Id,
   name: z.string(),
@@ -350,8 +394,10 @@ export const OrderLine = z.object({
   quantity: z.number().int(),
   /** Quantity minus voids that aren't undone. */
   activeQuantity: z.number().int(),
-  /** False for lines nobody handles on the floor (Rush Order). */
+  /** The line's product is physical (a missing product counts as physical). */
   physical: z.boolean(),
+  /** Worked on the floor (picked, packed, QA-verified); false for lines like Rush Order. */
+  floor: z.boolean(),
   pickStatus: PickStatus,
   pickedQuantity: z.number().int(),
   substitutionNote: z.string().nullable(),
@@ -362,6 +408,7 @@ export const OrderLine = z.object({
   attributes: z.array(LineAttribute),
   /** Notes on this line. */
   noteCount: z.number().int(),
+  ...KitLineFields,
 });
 export type OrderLine = z.infer<typeof OrderLine>;
 
@@ -539,6 +586,8 @@ export const OrderView = OrderDetail.extend({
   /** Every quality issue on the order, open first, then newest. */
   issues: z.array(QualityIssueView),
   allowedActions: z.array(OrderAction),
+  /** Store lines the caller may change the kit of (SPEC-kits "Per-order correction"); [] without kit.manage. */
+  kitCorrectableLineIds: z.array(Id),
   wooPush: WooPushView,
   zone: OrderZone,
   combined: OrderCombined,
@@ -723,6 +772,26 @@ export const orders = {
       .input(DismissExternalChangeInput)
       .output(OrderDetail),
   },
+
+  setLineKit: base
+    .route({
+      method: "POST",
+      path: "/orders/{id}/lines/{lineId}/kit",
+      tags,
+      summary:
+        "Change a store line's kit, or ship it as sold, with a reason; before it's worked (admin)",
+    })
+    .input(SetLineKitInput)
+    .output(OrderDetail),
+  resetLineKit: base
+    .route({
+      method: "POST",
+      path: "/orders/{id}/lines/{lineId}/kit/reset",
+      tags,
+      summary: "Return a corrected store line to the kit rules; before it's worked (admin)",
+    })
+    .input(ResetLineKitInput)
+    .output(OrderDetail),
 
   claim: move("claim", "Claim an order"),
   release: base

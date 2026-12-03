@@ -5,6 +5,7 @@ import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
 import { queues } from "../jobs";
 import type { UserActor } from "../permissions";
 import { getOrder } from "../workflow/queries";
+import { storeLines } from "./changes";
 import { syncOrders } from "./orders";
 import { applyExternalChange, dismissExternalChange } from "./review";
 
@@ -63,7 +64,7 @@ async function flagged(
     data: { status: "PICKING" },
     include: { items: true },
   });
-  await floor(new Map(order.items.map((i) => [i.wooLineItemId, i.id])), order.id);
+  await floor(new Map(storeLines(order.items).map((i) => [i.wooLineItemId, i.id])), order.id);
   store.editOrder(woo.id, edit);
   await poll();
   const after = await reload(order.id);

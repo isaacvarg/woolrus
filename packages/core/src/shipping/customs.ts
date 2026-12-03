@@ -12,6 +12,7 @@ import { recordAudit } from "../audit";
 import { notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { toNumber } from "../units";
+import { isFloorLine } from "../workflow/floor-lines";
 
 // Customs (SPEC-shipping "Customs", FR-SHIP-13): the editor's data side and the declaration
 // (`buildCustoms`). Store-sync's product upsert never writes these columns, so an edit here
@@ -43,7 +44,10 @@ function countryOf(address: Prisma.JsonValue | null): string | null {
   return typeof country === "string" && country !== "" ? country.toUpperCase() : null;
 }
 
-/** Products on a line of an open order whose ship-to (else Woo shipping address) is abroad. */
+/**
+ * Products on a line of an open order whose ship-to (else Woo shipping address) is abroad. A kit's
+ * sold-as line is left out: its components are what's declared.
+ */
 async function internationalProductIds(db: Db, only?: string): Promise<Set<string>> {
   const settings = await db.settings.findUnique({
     where: { id: 1 },
@@ -53,9 +57,13 @@ async function internationalProductIds(db: Db, only?: string): Promise<Set<strin
   const orders = await db.order.findMany({
     where: {
       status: { notIn: [...FINISHED] },
-      ...(only && { items: { some: { productId: only } } }),
+      ...(only && { items: { some: { productId: only, kitId: null } } }),
     },
-    select: { shipTo: true, shippingAddress: true, items: { select: { productId: true } } },
+    select: {
+      shipTo: true,
+      shippingAddress: true,
+      items: { where: { kitId: null }, select: { productId: true } },
+    },
   });
   const ids = new Set<string>();
   for (const order of orders) {
@@ -129,6 +137,8 @@ export type CustomsLineProduct = Pick<
 
 /** One package row: its order line's identity and price, the units in this package, and the product. */
 export type CustomsLine = {
+  /** Set on a kit's sold-as line, which never appears in customs (its components do). */
+  kitId: string | null;
   sku: string | null;
   name: string;
   quantity: number;
@@ -141,16 +151,16 @@ export type CustomsResult =
   | { complete: false; missing: string[] };
 
 /**
- * The declaration for an international package, one item per row; lines whose product isn't
- * physical are skipped. A row without an HS code or origin (or without a product) makes it
- * incomplete, naming each such product once.
+ * The declaration for an international package, one item per row; lines the floor doesn't work
+ * (`isFloorLine`) are skipped. A row without an HS code or origin (or without a product) makes
+ * it incomplete, naming each such product once.
  */
 export function buildCustoms(lines: readonly CustomsLine[]): CustomsResult {
   const items: CustomsDeclaration["items"] = [];
   const missing = new Set<string>();
   for (const line of lines) {
+    if (!isFloorLine(line)) continue;
     const { product } = line;
-    if (product && !product.physical) continue;
     if (!product?.hsCode || !product.countryOfOrigin) {
       missing.add(product?.name ?? line.name);
       continue;
@@ -206,7 +216,7 @@ export async function missingCustomsByPackage(
             select: {
               quantity: true,
               orderItem: {
-                select: { sku: true, name: true, unitPriceCents: true, product: true },
+                select: { kitId: true, sku: true, name: true, unitPriceCents: true, product: true },
               },
             },
           },
@@ -248,6 +258,7 @@ export function customsLines(
   items: readonly {
     quantity: number;
     orderItem: {
+      kitId: string | null;
       sku: string | null;
       name: string;
       unitPriceCents: number;
@@ -256,6 +267,7 @@ export function customsLines(
   }[],
 ): CustomsLine[] {
   return items.map(({ quantity, orderItem }) => ({
+    kitId: orderItem.kitId,
     sku: orderItem.sku,
     name: orderItem.name,
     quantity,

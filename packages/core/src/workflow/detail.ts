@@ -7,13 +7,17 @@ import type {
   OrderDetail,
   OrderReasonInput,
   OrderVersionInput,
+  ResetLineKitInput,
+  SetLineKitInput,
   TakeOverInput,
 } from "@woolrus/contracts";
 import type { Db, DbTx, Order } from "@woolrus/db";
+import { resetLineKit, setLineKit } from "../kits/correct";
 import type { Actor } from "../permissions";
 import { applyExternalChange, dismissExternalChange } from "../sync/review";
 import { moveOrderToZone } from "../zones/move";
 import { claim, claimExpiryMinutes, claimMany, isClaimLive, release, takeOver } from "./claims";
+import { isSoldAsLine } from "./floor-lines";
 import { isAllVoided } from "./gates";
 import { displayName, nameFields } from "./people";
 import {
@@ -26,7 +30,7 @@ import {
   resume,
 } from "./service";
 
-type VoidableLine = { quantity: number; voidedQuantity: number };
+type VoidableLine = { quantity: number; voidedQuantity: number; soldAs?: boolean };
 
 /**
  * Orders as the API returns them. The claim shows only while it's live, with the holder's name.
@@ -60,6 +64,7 @@ export async function toOrderDetails(
       select: {
         orderId: true,
         quantity: true,
+        kitId: true,
         voids: { where: { undoneAt: null }, select: { quantity: true } },
       },
     });
@@ -68,6 +73,7 @@ export async function toOrderDetails(
       lines.push({
         quantity: it.quantity,
         voidedQuantity: it.voids.reduce((sum, v) => sum + v.quantity, 0),
+        soldAs: isSoldAsLine(it),
       });
       linesByOrder.set(it.orderId, lines);
     }
@@ -138,6 +144,10 @@ export const orderMutations = {
     detailOf(db, applyExternalChange(db, actor, { orderId: id, expectedVersion })),
   dismissExternalChange: (db: Db, actor: Actor, { id, ...input }: DismissExternalChangeInput) =>
     detailOf(db, dismissExternalChange(db, actor, { orderId: id, ...input })),
+  setLineKit: (db: Db, actor: Actor, { id, lineId, ...input }: SetLineKitInput) =>
+    detailOf(db, setLineKit(db, actor, { orderId: id, orderItemId: lineId, ...input })),
+  resetLineKit: (db: Db, actor: Actor, { id, lineId, expectedVersion }: ResetLineKitInput) =>
+    detailOf(db, resetLineKit(db, actor, { orderId: id, orderItemId: lineId, expectedVersion })),
   claimMany: async (db: Db, actor: Actor, input: ClaimManyInput) =>
     toOrderDetails(db, await claimMany(db, actor, input)),
 };

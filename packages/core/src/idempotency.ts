@@ -45,3 +45,17 @@ export async function withIdempotency<T>(
   });
   return result;
 }
+
+/**
+ * For a call that failed: the result a concurrent call with the same key stored first (a double
+ * submit that lost the race to a unique index or a check), else undefined. Read on `db`, outside
+ * the failed transaction, so it sees what the winner committed.
+ */
+export async function raceWinner<T>(
+  db: DbTx,
+  key: string,
+  procedure: string,
+  actor: Actor,
+): Promise<T | undefined> {
+  return storedResult<T>(db, key, procedure, actor).catch(() => undefined);
+}

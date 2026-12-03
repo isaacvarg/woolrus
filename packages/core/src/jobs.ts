@@ -44,6 +44,8 @@ export const queues = {
   lumexiaValidateLots: "lumexia.validateLots",
   /** Every 10 minutes: re-queue lots left unverified, and not-found lots due their daily re-check. */
   lumexiaSweepLots: "lumexia.sweepLots",
+  /** Re-resolve the untouched orders' lines after a kit change (SPEC-kits "Re-resolution"). */
+  kitsReresolve: "kits.reresolve",
 } as const;
 export type QueueName = (typeof queues)[keyof typeof queues];
 
@@ -79,6 +81,8 @@ export type JobPayloads = {
   [queues.lumexiaRefreshItems]: Record<string, never>;
   [queues.lumexiaValidateLots]: { packageItemLotIds: string[] };
   [queues.lumexiaSweepLots]: Record<string, never>;
+  /** The kit created, edited, archived or restored. Idempotent, so a duplicate or retry is harmless. */
+  [queues.kitsReresolve]: { kitId: string };
 };
 
 /** What can cause an order's rate fetch (Rate Lab runs have their own trigger). */
@@ -136,6 +140,8 @@ export const queueOptions: Record<QueueName, QueueSettings> = {
   // Lumexia down: 5 attempts, exponentially from 30 s; the sweep picks up whatever is left after that.
   // A refused key ends the retries at once (`runValidateLotsJob`).
   [queues.lumexiaValidateLots]: { ...keep, retryLimit: 4, retryDelay: 30, retryBackoff: true },
+  // An order that failed (a combine raced the lock) is retried; the orders already done write nothing.
+  [queues.kitsReresolve]: { ...keep, retryLimit: 3, retryDelay: 30, retryBackoff: true },
 };
 
 /** pg-boss keeps its tables in their own schema, separate from Prisma's. */

@@ -9,8 +9,8 @@ export type RuleLine = {
   name: string;
   /** Ordered minus live voids. */
   activeQuantity: number;
-  /** Lines without a product row count as physical, as on the floor. */
-  physical: boolean;
+  /** Worked on the floor (`isFloorLine`): item quantity and order weight count only these. */
+  floor: boolean;
   /** The variation's stored weight, else the product's; null when neither has one. */
   unitWeightOz: number | null;
 };
@@ -29,16 +29,16 @@ const OZ_PER_LB = 16;
 
 function matchesCondition(condition: ZoneRuleCondition, order: RuleOrder): boolean {
   const active = order.lines.filter((line) => line.activeQuantity > 0);
-  const physical = active.filter((line) => line.physical);
+  const floor = active.filter((line) => line.floor);
   switch (condition.type) {
     case "lineItem":
       return matchesLineItem(condition, active);
     case "shippingMethod":
       return matchesShippingMethod(condition, order.shippingMethod);
     case "itemQuantity":
-      return physical.reduce((sum, line) => sum + line.activeQuantity, 0) >= condition.min;
+      return floor.reduce((sum, line) => sum + line.activeQuantity, 0) >= condition.min;
     case "orderWeight": {
-      const oz = physical.reduce(
+      const oz = floor.reduce(
         (sum, line) => sum + line.activeQuantity * (line.unitWeightOz ?? 0),
         0,
       );

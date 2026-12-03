@@ -4,6 +4,7 @@ import { z } from "zod";
 import { notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { loadSettings } from "../settings/service";
+import { storeLines } from "../sync/changes";
 import { toCents, toNumber } from "../units";
 
 // The customer invoice (SPEC-freight "Pallet paperwork"), laid out like the WooCommerce invoice
@@ -23,7 +24,8 @@ export type InvoiceOrder = {
   piiRedactedAt: Date | null;
   rawPayload: unknown;
   items: {
-    wooLineItemId: number;
+    /** Null on a kit's component lines, which the store payload doesn't list. */
+    wooLineItemId: number | null;
     name: string;
     sku: string | null;
     quantity: number;
@@ -116,7 +118,8 @@ export function toInvoice(order: InvoiceOrder, storeName: string | null): Invoic
           // Before coupons: the coupons get their own row, so the column adds up to the subtotal.
           totalCents: cents(l.subtotal) ?? cents(l.total) ?? 0,
         }))
-      : order.items.map((i) => ({
+      : // Store lines only: a kit's components are what the floor works, not what was bought.
+        storeLines(order.items).map((i) => ({
           name: i.name,
           sku: i.sku,
           weightOz: i.weightOz,

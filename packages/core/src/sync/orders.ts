@@ -298,7 +298,7 @@ async function createOrder(
       addressKey: orderAddressKey({ shipTo: null, shippingAddress: fields.shippingAddress }),
     },
   });
-  await createLines(tx, created.id, items);
+  await createLines(tx, created.id, items, now);
   // SPEC-zones "Placing orders": zone rules place the order once, here, from its lines as stored.
   // Re-syncs, external changes and rule edits never move it.
   const lines = await tx.orderItem.findMany({

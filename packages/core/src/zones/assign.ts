@@ -1,5 +1,6 @@
 import { ZoneRuleConditions } from "@woolrus/contracts";
 import type { DbTx, Prisma, ZoneSource } from "@woolrus/db";
+import { isFloorLine } from "../workflow/floor-lines";
 import { placeOrder, type RuleLine, type RuleOrder, type ZoneRuleInput } from "./rules";
 import { defaultZone } from "./service";
 
@@ -11,6 +12,7 @@ export const ruleLineSelect = {
   sku: true,
   name: true,
   quantity: true,
+  kitId: true,
   voids: { where: { undoneAt: null }, select: { quantity: true } },
   product: { select: { physical: true, weightOz: true } },
   variation: { select: { weightOz: true } },
@@ -24,7 +26,7 @@ export function toRuleLine(row: RuleLineRow): RuleLine {
     sku: row.sku,
     name: row.name,
     activeQuantity: Math.max(row.quantity - voided, 0),
-    physical: row.product?.physical ?? true,
+    floor: isFloorLine(row),
     unitWeightOz: row.variation?.weightOz?.toNumber() ?? row.product?.weightOz?.toNumber() ?? null,
   };
 }

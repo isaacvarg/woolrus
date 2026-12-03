@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { type CsvCell, csvStream } from "../csv";
+import { resolveLines } from "../kits/resolve";
 import type { CsvExport } from "../rate-lab/exports";
 import {
   capRows,
@@ -293,6 +294,102 @@ describe("voidsCsv", () => {
 });
 
 describe("orderItemsCsv", () => {
+  it("names the kit on a sold-as line, its component lines following (SPEC-kits)", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const built = await createOrder(db, {
+      number: "5003",
+      lines: [{ sku: "BASE1548F", name: "4 Pack", quantity: 2, pickStatus: "PENDING" }],
+    });
+    await db.order.update({
+      where: { id: built.order.id },
+      data: { createdAt: new Date("2026-11-02T12:00:00Z") },
+    });
+    const [pack] = built.items;
+    if (!pack?.productId) throw new Error("missing line");
+    const gallon = await db.product.create({
+      data: {
+        wooProductId: 990_001,
+        type: "simple",
+        name: "Gallon",
+        sku: "BASE1548G",
+        rawPayload: {},
+        syncedAt: new Date(),
+      },
+    });
+    await db.kit.create({
+      data: {
+        name: "4 Pack 8lb Gallons",
+        sourceProductId: pack.productId,
+        components: { create: [{ productId: gallon.id, quantity: 4, position: 0 }] },
+      },
+    });
+    await db.$transaction((tx) => resolveLines(tx, built.order.id, { now }));
+
+    const csv = await orderItemsCsv(
+      db,
+      admin,
+      { from: "2026-11-01", to: "2026-11-03", timeZone: en.timeZone },
+      { locale: "en", now },
+    );
+
+    expect((await lines(csv)).slice(1)).toEqual([
+      "5003,BASE1548F,4 Pack,2,0,PENDING,,,,,,,0,4 Pack 8lb Gallons,",
+      "5003,BASE1548G,Gallon,8,0,PENDING,,,,,,,0,,BASE1548F",
+    ]);
+  });
+
+  it("follows each pack with its own components, and says which pack each is part of", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const built = await createOrder(db, {
+      number: "5004",
+      lines: [
+        { sku: "BASE1548F", name: "4 Pack", quantity: 1, pickStatus: "PENDING" },
+        { sku: "MP-004P3", name: "3 Pack", quantity: 1, pickStatus: "PENDING" },
+      ],
+    });
+    await db.order.update({
+      where: { id: built.order.id },
+      data: { createdAt: new Date("2026-11-02T12:00:00Z") },
+    });
+    const [fourPack, threePack] = built.items;
+    if (!fourPack?.productId || !threePack?.productId) throw new Error("missing line");
+    const component = (wooProductId: number, name: string, sku: string) =>
+      db.product.create({
+        data: { wooProductId, type: "simple", name, sku, rawPayload: {}, syncedAt: new Date() },
+      });
+    const gallon = await component(990_011, "Gallon", "BASE1548G");
+    const block = await component(990_012, "Block", "MP-004B");
+    for (const [name, source, item, quantity] of [
+      ["4 Pack 8lb Gallons", fourPack.productId, gallon.id, 4],
+      ["3 Pack 20lb Blocks", threePack.productId, block.id, 3],
+    ] as const) {
+      await db.kit.create({
+        data: {
+          name,
+          sourceProductId: source,
+          components: { create: [{ productId: item, quantity, position: 0 }] },
+        },
+      });
+    }
+    await db.$transaction((tx) => resolveLines(tx, built.order.id, { now }));
+
+    const csv = await orderItemsCsv(
+      db,
+      admin,
+      { from: "2026-11-01", to: "2026-11-03", timeZone: en.timeZone },
+      { locale: "en", now },
+    );
+
+    const [header, ...rows] = await lines(csv);
+    expect(header?.endsWith(",Kit,Part of")).toBe(true);
+    expect(rows).toEqual([
+      "5004,BASE1548F,4 Pack,1,0,PENDING,,,,,,,0,4 Pack 8lb Gallons,",
+      "5004,BASE1548G,Gallon,4,0,PENDING,,,,,,,0,,BASE1548F",
+      "5004,MP-004P3,3 Pack,1,0,PENDING,,,,,,,0,3 Pack 20lb Blocks,",
+      "5004,MP-004B,Block,3,0,PENDING,,,,,,,0,,MP-004P3",
+    ]);
+  });
+
   it("writes one row per line on orders imported in the range, in the zone", async () => {
     const admin = await createActor(db, ["ADMIN"]);
     const picker = await user("Pia");
@@ -342,9 +439,9 @@ describe("orderItemsCsv", () => {
     );
     expect(csv.filename).toBe("woolrus-order-items-2026-11-01-2026-11-03.csv");
     expect(await lines(csv)).toEqual([
-      "Order,SKU,Product,Ordered qty,Picked qty,Pick status,Picked by,Picked at,Packed by,Packed at,QA by,QA at,Voided qty",
-      "5001,MUG-1,Mug,3,3,PICKED,Pia,2026-11-02T08:00:00-06:00,Paco,2026-11-02T09:00:00-06:00,Quinn,2026-11-02T10:00:00-06:00,1",
-      "5001,CAP-1,Cap,1,0,PENDING,,,,,,,0",
+      "Order,SKU,Product,Ordered qty,Picked qty,Pick status,Picked by,Picked at,Packed by,Packed at,QA by,QA at,Voided qty,Kit,Part of",
+      "5001,MUG-1,Mug,3,3,PICKED,Pia,2026-11-02T08:00:00-06:00,Paco,2026-11-02T09:00:00-06:00,Quinn,2026-11-02T10:00:00-06:00,1,,",
+      "5001,CAP-1,Cap,1,0,PENDING,,,,,,,0,,",
     ]);
   });
 

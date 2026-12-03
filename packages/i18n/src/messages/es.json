@@ -49,7 +49,8 @@
     "zones": "Zonas",
     "freightSettings": "Flete",
     "freightBoard": "Tablero de carga",
-    "palletPaperwork": "Documentos de tarimas"
+    "palletPaperwork": "Documentos de tarimas",
+    "kits": "Kits"
   },
   "navFooter": {
     "preferences": "Preferencias",
@@ -496,6 +497,69 @@
     "manage": "Grupos de surtido",
     "manageHint": "Agrupa la cola de Pendientes por tipos de producto."
   },
+  "kits": {
+    "title": "Kits",
+    "intro": "Un kit indica de qué está hecho un paquete. Cuando un pedido tenga el origen de un kit, el almacén surtirá, empacará y controlará sus componentes. Un kit sin origen existe solo en Woolrus.",
+    "manage": "Kits",
+    "manageHint": "Indica de qué está hecho cada paquete de la tienda.",
+    "add": "Agregar kit",
+    "edit": "Editar",
+    "editKit": "Editar kit “{name}”",
+    "archive": "Archivar",
+    "archiveKit": "Archivar kit “{name}”",
+    "archiveBody": "Los pedidos nuevos dejan de usar este kit. Los pedidos que ya tienen sus componentes los conservan. Puedes restaurarlo después.",
+    "archivedToast": "Kit “{name}” archivado",
+    "restore": "Restaurar",
+    "restoreKit": "Restaurar kit “{name}”",
+    "restored": "Kit “{name}” restaurado",
+    "created": "Kit “{name}” agregado",
+    "updated": "Kit “{name}” guardado",
+    "impact": "{willUpdate, plural, one {Se actualizará # pedido sin empezar} other {Se actualizarán # pedidos sin empezar}}; {markedOutOfDate, plural, one {# pedido en curso quedará desactualizado} other {# pedidos en curso quedarán desactualizados}}.",
+    "showArchived": "Mostrar kits archivados",
+    "archived": "Archivado",
+    "kit": "Kit",
+    "name": "Nombre",
+    "source": "Origen",
+    "sourceHint": "El producto o variación de la tienda que compran los clientes. Déjalo vacío para un kit que existe solo en Woolrus.",
+    "noSource": "Solo Woolrus",
+    "findSource": "Buscar el producto de origen",
+    "useAsSource": "Usar {name} como origen",
+    "clearSource": "Quitar el origen",
+    "components": "Componentes",
+    "componentsHint": "De 1 a 20 artículos, de 1 a 99 de cada uno por kit.",
+    "findComponent": "Buscar un componente",
+    "addComponent": "Agregar {name}",
+    "quantity": "Cantidad de {name}",
+    "removeComponent": "Quitar {name}",
+    "moveUp": "Subir {name}",
+    "moveDown": "Bajar {name}",
+    "noItems": "Ningún producto o variación coincide.",
+    "componentLine": "{quantity} × {name}",
+    "openOrders": "Pedidos abiertos",
+    "actions": "Acciones",
+    "empty": "Aún no hay kits."
+  },
+  "kitSuggestions": {
+    "title": "Paquetes sin kit",
+    "intro": "Productos de la tienda con nombres como “4 Pack” que aún no tienen kit. La sugerencia es el producto con la misma raíz de SKU cuyo peso mejor encaja con el paquete. No se crea nada hasta que confirmes.",
+    "empty": "Todos los paquetes tienen kit.",
+    "pack": "Paquete",
+    "suggestion": "Kit sugerido",
+    "openOrders": "Pedidos abiertos: {count}",
+    "noSuggestion": "Sin sugerencia. Elige tú el componente.",
+    "weight": "{weight} oz",
+    "create": "Crear kit",
+    "createFor": "Crear un kit para {name}",
+    "createAll": "Crear todos los kits sugeridos",
+    "reviewIntro": "Cada paquete marcado se convierte en un kit con su nombre. Desmarca los que parezcan incorrectos: quedan en la lista para corregirlos uno por uno.",
+    "include": "Crear un kit para {name}",
+    "untickAll": "Desmarcar todos",
+    "tickAll": "Marcar todos",
+    "confirm": "{count, plural, one {Crear # kit} other {Crear # kits}}",
+    "result": "{created, plural, one {# kit creado} other {# kits creados}}, {skipped, plural, one {# omitido} other {# omitidos}}",
+    "skippedLine": "{name}: {reason}",
+    "close": "Cerrar"
+  },
   "queue": {
     "labelState": {
       "purchasing": "Comprando etiquetas",
@@ -620,6 +684,28 @@
       "SUBSTITUTED": "Sustituido"
     },
     "picked": "{picked} de {expected}",
+    "boughtAsPack": "Comprado como paquete",
+    "kitOutOfDate": {
+      "badge": "Desactualizado",
+      "newVersion": "El kit {kit} cambió después de fijar los componentes de esta línea. El trabajo ya había empezado, así que se quedan como están.",
+      "archived": "El kit {kit} se archivó después de fijar los componentes de esta línea. El trabajo ya había empezado, así que se quedan como están.",
+      "newKit": "Ahora un kit coincide con este producto, pero el trabajo en el pedido ya había empezado, así que la línea se queda como está.",
+      "noKit": "Ya ningún kit coincide con este producto, pero el trabajo ya había empezado, así que la línea conserva sus componentes."
+    },
+    "kitCorrection": {
+      "menu": "Opciones del paquete {name}",
+      "change": "Cambiar resolución…",
+      "reset": "Restablecer a automático",
+      "title": "Cambiar cómo se surte {name}",
+      "hint": "Elige el kit cuyos artículos surte el almacén, o envía el paquete como se vendió. La tienda conserva su línea tal como está.",
+      "resolveAs": "Surtir como",
+      "shipAsSold": "Enviar como se vendió",
+      "kitOption": "{name}: {components}",
+      "save": "Cambiar resolución",
+      "changed": "{name} cambió",
+      "resetDone": "{name} vuelve a seguir las reglas de kits",
+      "manualKit": "Kit fijado a mano"
+    },
     "notPhysical": "No se maneja en el almacén",
     "packages": "Paquetes",
     "package": "Paquete {number}",
@@ -1532,6 +1618,8 @@
       "qaBy": "QA por",
       "qaAt": "QA",
       "voidedQty": "Cant. anulada",
+      "kit": "Kit",
+      "partOf": "Parte de",
       "day": "Día",
       "person": "Persona",
       "orders": "Pedidos",
@@ -1790,6 +1878,7 @@
         "lineVoided": "{line} tiene unidades anuladas. Resuelve la anulación antes de bajar la cantidad.",
         "removedStarted": "{line} se eliminó en la tienda, pero ya está recogido o empacado. Desempácalo o deshaz la recogida primero.",
         "removedHasRecords": "{line} se eliminó en la tienda, pero tiene notas, incidencias o anulaciones.",
+        "componentHasRecords": "{line}, que forma parte de {pack}, tiene notas, incidencias, anulaciones o devoluciones. Resuélvelas antes de aplicar el cambio de la tienda en {pack}.",
         "pastPacking": "{line}: el pedido ya pasó Empaque, así que una línea nueva o mayor se enviaría sin surtir ni empacar. Regrésalo a Empaque primero, o descarta el cambio."
       }
     },
@@ -1989,6 +2078,17 @@
       "labelBought": "El pedido #{number} tiene una etiqueta de envío. Anúlala primero con un reempaque.",
       "tooMany": "Un pedido combinado tiene como máximo 10 pedidos.",
       "splitFirst": "El pedido #{number} está en un pedido combinado. Sepáralo del grupo antes de cancelarlo."
+    },
+    "kits": {
+      "nameTaken": "Ya existe otro kit activo con este nombre.",
+      "sourceTaken": "Otro kit activo ya tiene este origen. Archívalo o elige otro origen.",
+      "componentIsSource": "Un componente no puede ser el origen del propio kit.",
+      "duplicateComponent": "Este artículo ya está en el kit. Cambia su cantidad.",
+      "itemNotFound": "Este producto o variación ya no existe.",
+      "archived": "Este kit está archivado. Restáuralo primero.",
+      "stale": "Alguien más cambió este kit. Cierra el editor y vuelve a abrirlo.",
+      "soldAsLine": "Es un paquete comprado como kit. Elige uno de sus artículos.",
+      "lineStarted": "El trabajo en esta línea ya empezó, o el pedido ya no está pendiente y libre. Su kit ya no puede cambiar."
     }
   },
   "emails": {

@@ -1,6 +1,8 @@
 import { type DbTx, Prisma } from "@woolrus/db";
 import { type OrderScopedAction, recordAudit } from "../audit";
 import { forgetShipTo } from "../carriers/ship-to";
+import { resolvableLineIds } from "../kits/resolvable";
+import { resolveLines } from "../kits/resolve";
 import { systemActor } from "../permissions";
 import { toCents } from "../units";
 import { claimExpiryMinutes } from "../workflow/claims";
@@ -14,6 +16,7 @@ import {
   diffOrder,
   hasChanges,
   isUntouched,
+  storeLines,
 } from "./changes";
 import { createLines } from "./lines";
 import type { MappedOrder } from "./mapping";
@@ -100,7 +103,7 @@ export async function reconcileKnownOrder(
     billingAddress: order.billingAddress as DiffableOrder["billingAddress"],
     customerNote: order.customerNote,
     shippingMethod: order.shippingMethod,
-    items: order.items,
+    items: storeLines(order.items),
     ...baseline,
   };
   const diff = withoutOwnEnd(diffOrder(stored, incoming), order.status);
@@ -237,7 +240,7 @@ async function applyInPlace(
     data: { ...fromStore, ...headerFields(incoming), version: { increment: 1 } },
   });
   // Untouched means nothing hangs off these lines (no picks, packages, voids, notes, issues).
-  await writeLineChanges(tx, orderId, incoming, diff.lines);
+  await writeLineChanges(tx, orderId, incoming, diff.lines, now);
   if (addressChanged(diff)) await forgetShipTo(tx, updated);
 
   await audit(tx, orderId, "order.externalChange.applied", diff, now);
@@ -260,12 +263,18 @@ export function headerFields(incoming: IncomingOrder) {
   } satisfies Prisma.OrderUpdateInput;
 }
 
-/** Removes, re-quantifies and adds lines as `lines` says. The caller has checked they can take it. */
+/**
+ * Removes, re-quantifies and adds lines as `lines` says. The caller has checked they can take it.
+ * A removed sold-as line takes its components with it (cascade). A re-quantified one is rebuilt
+ * when it's resolvable, and otherwise has each component scaled by the same ratio, keeping the
+ * floor's work on it (SPEC-kits "Store changes"). Added lines resolve as at import.
+ */
 export async function writeLineChanges(
   tx: DbTx,
   orderId: string,
   incoming: IncomingOrder,
   lines: ChangeSummary["lines"],
+  now: Date,
 ): Promise<void> {
   const removed = lines.removed.map((line) => line.wooLineItemId);
   if (removed.length > 0) {
@@ -274,12 +283,60 @@ export async function writeLineChanges(
   for (const { wooLineItemId, to } of lines.quantity) {
     await tx.orderItem.update({ where: { wooLineItemId }, data: { quantity: to } });
   }
+  await requantifyKitLines(tx, orderId, lines.quantity, now);
   const added = new Set(lines.added.map((line) => line.wooLineItemId));
   await createLines(
     tx,
     orderId,
     incoming.items.filter((item) => added.has(item.wooLineItemId)),
+    now,
   );
+}
+
+async function requantifyKitLines(
+  tx: DbTx,
+  orderId: string,
+  changes: ChangeSummary["lines"]["quantity"],
+  now: Date,
+): Promise<void> {
+  if (changes.length === 0) return;
+  const soldAs = await tx.orderItem.findMany({
+    where: {
+      orderId,
+      kitId: { not: null },
+      wooLineItemId: { in: changes.map((c) => c.wooLineItemId) },
+    },
+    select: {
+      id: true,
+      wooLineItemId: true,
+      kitResolution: true,
+      components: { select: { id: true, quantity: true } },
+    },
+  });
+  if (soldAs.length === 0) return;
+
+  const resolvable = await resolvableLineIds(tx, orderId, now);
+  const rebuild: string[] = [];
+  for (const line of soldAs) {
+    if (resolvable.has(line.id) && line.kitResolution !== "MANUAL") {
+      rebuild.push(line.id);
+      continue;
+    }
+    const change = changes.find((c) => c.wooLineItemId === line.wooLineItemId);
+    if (!change) continue;
+    for (const component of line.components) {
+      await tx.orderItem.update({
+        where: { id: component.id },
+        data: { quantity: scaledQuantity(component.quantity, change) },
+      });
+    }
+  }
+  if (rebuild.length > 0) await resolveLines(tx, orderId, { lineIds: rebuild, now });
+}
+
+/** A component's quantity once its sold-as line goes `from` → `to`: the same units per pack. */
+export function scaledQuantity(quantity: number, { from, to }: { from: number; to: number }) {
+  return Math.round((quantity * to) / from);
 }
 
 async function audit(

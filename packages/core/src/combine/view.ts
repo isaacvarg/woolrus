@@ -1,8 +1,10 @@
 import type { CombinedOrderView, CombinedPackage, OrderAction } from "@woolrus/contracts";
 import type { DbTx } from "@woolrus/db";
 import { notFound } from "../errors";
+import { activeKitMatcher, kitLineFields, kitLineInclude } from "../kits/lines";
 import { type Actor, assertCan } from "../permissions";
 import { allowedActions } from "../workflow/actions";
+import { isFloorLine, isPhysicalLine } from "../workflow/floor-lines";
 import { liveLabelStatuses } from "../workflow/gates";
 import { displayName, nameFields } from "../workflow/people";
 import { combinedHistory } from "./history";
@@ -80,6 +82,7 @@ export async function getCombinedOrder(
         include: {
           product: { select: { physical: true } },
           voids: { where: { undoneAt: null }, select: { quantity: true } },
+          ...kitLineInclude,
         },
       },
     },
@@ -89,6 +92,10 @@ export async function getCombinedOrder(
     select: { orderId: true, severity: true },
   });
 
+  const kitNow = await activeKitMatcher(
+    db,
+    orders.flatMap((o) => o.items),
+  );
   const members = orders.map((order) => {
     const issues = openIssues.filter((i) => i.orderId === order.id);
     const lines = order.items.map((item) => ({
@@ -98,8 +105,9 @@ export async function getCombinedOrder(
       imageUrl: item.imageUrl,
       quantity: item.quantity,
       activeQuantity: Math.max(item.quantity - item.voids.reduce((s, v) => s + v.quantity, 0), 0),
-      // A line whose product row is gone counts as physical (SPEC-workflow "Schema additions").
-      physical: item.product?.physical ?? true,
+      physical: isPhysicalLine(item),
+      floor: isFloorLine(item),
+      ...kitLineFields(item, kitNow),
     }));
     return {
       id: order.id,
@@ -108,7 +116,7 @@ export async function getCombinedOrder(
       piiRedacted: order.piiRedactedAt !== null,
       status: order.status,
       orderedAt: order.orderedAt,
-      itemCount: lines.filter((l) => l.physical).reduce((s, l) => s + l.activeQuantity, 0),
+      itemCount: lines.filter((l) => l.floor).reduce((s, l) => s + l.activeQuantity, 0),
       version: order.version,
       lines,
       issues: {
