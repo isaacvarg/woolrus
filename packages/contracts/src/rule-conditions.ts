@@ -24,6 +24,20 @@ export const ShippingMethodCondition = z.object({
 });
 export type ShippingMethodCondition = z.infer<typeof ShippingMethodCondition>;
 
+/** The active units across floor lines total at least this many. */
+export const ItemQuantityCondition = z.object({
+  type: z.literal("itemQuantity"),
+  min: z.int().min(1).max(100_000),
+});
+export type ItemQuantityCondition = z.infer<typeof ItemQuantityCondition>;
+
+/** The floor lines weigh at least this many pounds, from stored product weights (none counts as 0). */
+export const OrderWeightCondition = z.object({
+  type: z.literal("orderWeight"),
+  minLb: z.number().positive().max(100_000),
+});
+export type OrderWeightCondition = z.infer<typeof OrderWeightCondition>;
+
 /** Up to $1,000,000, in cents: well past any real order, and far inside `Order.totalCents`'s Int. */
 const Cents = z.int().min(0).max(100_000_000);
 

@@ -139,7 +139,7 @@ export function ItemLabel({ item }: { item: KitItem }) {
 }
 
 /** Products and variations matching `search`, minus `exclude`; each one a button that picks it. */
-function ItemSearch({
+export function ItemSearch({
   label,
   actionLabel,
   exclude,

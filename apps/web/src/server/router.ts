@@ -6,6 +6,7 @@ import {
   addUserEmail,
   archiveBox,
   archiveFreightCarrier,
+  archiveInsertRule,
   archiveKit,
   archiveLabAddress,
   archiveLabGroup,
@@ -28,6 +29,7 @@ import {
   createBox,
   createBoxGroup,
   createFreightCarrier,
+  createInsertRule,
   createInvitation,
   createKit,
   createLabAddress,
@@ -66,6 +68,7 @@ import {
   getBatchSuggestions,
   getCombinedOrder,
   getEmailSender,
+  getInsertRule,
   getInvoice,
   getIssue,
   getKit,
@@ -99,6 +102,7 @@ import {
   listBoxGroups,
   listFailedJobs,
   listFreightCarriers,
+  listInsertRules,
   listInvitations,
   listIssues,
   listKitSuggestions,
@@ -167,6 +171,7 @@ import {
   renameLabGroup,
   renameStation,
   reopenIssue,
+  reorderInsertRules,
   reorderPriorityRules,
   reorderZoneRules,
   reorderZones,
@@ -179,6 +184,7 @@ import {
   resolveIssue,
   resolveVoids,
   restoreBox,
+  restoreInsertRule,
   restoreKit,
   retryFailedJob,
   retryVoid,
@@ -243,6 +249,7 @@ import {
   unpickLine,
   updateBox,
   updateFreightCarrier,
+  updateInsertRule,
   updateIssue,
   updateKit,
   updateLabAddress,
@@ -745,6 +752,27 @@ export const router = implementer.router({
     }),
     markPrinted: api.freightPaperwork.markPrinted.handler(({ input, context }) =>
       markPaperworkPrinted(db, context.actor, input),
+    ),
+  },
+  inserts: {
+    list: api.inserts.list.handler(({ input, context }) =>
+      listInsertRules(db, context.actor, input),
+    ),
+    get: api.inserts.get.handler(({ input, context }) => getInsertRule(db, context.actor, input)),
+    create: api.inserts.create.handler(({ input, context }) =>
+      createInsertRule(db, context.actor, input),
+    ),
+    update: api.inserts.update.handler(({ input, context }) =>
+      updateInsertRule(db, context.actor, input),
+    ),
+    reorder: api.inserts.reorder.handler(({ input, context }) =>
+      reorderInsertRules(db, context.actor, input),
+    ),
+    archive: api.inserts.archive.handler(({ input, context }) =>
+      archiveInsertRule(db, context.actor, input),
+    ),
+    restore: api.inserts.restore.handler(({ input, context }) =>
+      restoreInsertRule(db, context.actor, input),
     ),
   },
   kits: {
