@@ -192,6 +192,41 @@ describe("resolveLines", () => {
     expect(await db.auditEvent.count({ where: { orderId: order.id } })).toBe(audits);
   });
 
+  it("writes nothing when re-run on a two-component kit whose lines read back in another order", async () => {
+    const { wooPack, pack, gallon } = await storePack({ withKit: false });
+    const quart = await db.product.create({
+      data: {
+        wooProductId: 990_001,
+        type: "simple",
+        name: "Quart",
+        sku: "BASE1548Q",
+        rawPayload: {},
+        syncedAt: new Date(),
+      },
+    });
+    await kit("Gallons and a quart", pack.id, [
+      { productId: gallon.id, quantity: 4 },
+      { productId: quart.id, quantity: 1 },
+    ]);
+    const woo = store.addOrder({ lines: [{ product: wooPack.id, quantity: 1 }] });
+    await poll();
+    const { order, items } = await lines(woo.id);
+    // Lines built in one transaction can share a millisecond, so `createdAt` may not keep the
+    // kit's order: here the quart reads back first.
+    const quartLine = items.find((i) => i.productId === quart.id);
+    await db.orderItem.update({
+      where: { id: quartLine?.id },
+      data: { createdAt: new Date(Date.now() - 60_000) },
+    });
+    const before = (await lines(woo.id)).items;
+    const audits = await db.auditEvent.count({ where: { orderId: order.id } });
+
+    await db.$transaction((tx) => resolveLines(tx, order.id, { now: new Date() }));
+
+    expect((await lines(woo.id)).items).toEqual(before);
+    expect(await db.auditEvent.count({ where: { orderId: order.id } })).toBe(audits);
+  });
+
   it("skips a line marked MANUAL (Ship as sold)", async () => {
     const { wooPack } = await storePack({ withKit: false });
     const woo = store.addOrder({ lines: [{ product: wooPack.id, quantity: 2 }] });
@@ -430,7 +465,7 @@ describe("lots (SC 10)", () => {
 
     const snap = await snapshotOf(order.id);
 
-    expect(snap.lines.map((l) => [l.name, l.physical, l.needsLot])).toEqual([
+    expect(snap.lines.map((l) => [l.name, l.floor, l.needsLot])).toEqual([
       ["4 Pack", false, false],
       ["Gallon", true, true],
     ]);

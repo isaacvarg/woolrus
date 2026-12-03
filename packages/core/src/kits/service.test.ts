@@ -11,6 +11,7 @@ import {
   listKits,
   restoreKit,
   searchKitItems,
+  uniqueRefusal,
   updateKit,
 } from "./service";
 
@@ -100,7 +101,9 @@ describe("kits", () => {
     });
     expect(kit.source).toBeNull();
     expect(kit.components.map((c) => c.name)).toEqual(scents.map((v) => v.name));
-    expect(await getKit(db, admin, { id: kit.id })).toEqual(kit);
+    const { impact, ...saved } = kit;
+    expect(impact).toEqual({ willUpdate: 0, markedOutOfDate: 0 });
+    expect(await getKit(db, admin, { id: kit.id })).toEqual(saved);
   });
 
   it("returns the first result when a create is replayed", async () => {
@@ -208,27 +211,28 @@ describe("kits", () => {
     expect(await db.kit.count()).toBe(1);
   });
 
-  it("bumps the version when the components change, not on a rename", async () => {
+  it("bumps the version when the components change, not on a rename; every save bumps the revision", async () => {
     const { gallon, input } = await fourPack();
     const kit = await createKit(db, admin, input);
+    expect(kit).toMatchObject({ version: 1, revision: 1 });
     const { idempotencyKey: _, ...fields } = input;
 
     const renamed = await updateKit(db, admin, {
       ...fields,
       id: kit.id,
-      expectedVersion: 1,
+      expectedRevision: 1,
       name: "Gel base 4-pack",
     });
-    expect(renamed).toMatchObject({ name: "Gel base 4-pack", version: 1 });
+    expect(renamed).toMatchObject({ name: "Gel base 4-pack", version: 1, revision: 2 });
 
     const changed = await updateKit(db, admin, {
       ...fields,
       id: kit.id,
-      expectedVersion: 1,
+      expectedRevision: 2,
       name: "Gel base 4-pack",
       components: [{ productId: gallon.id, variationId: null, quantity: 5 }],
     });
-    expect(changed).toMatchObject({ version: 2, components: [{ quantity: 5 }] });
+    expect(changed).toMatchObject({ version: 2, revision: 3, components: [{ quantity: 5 }] });
 
     const audit = await db.auditEvent.findMany({
       where: { entityId: kit.id },
@@ -248,11 +252,41 @@ describe("kits", () => {
       id: kit.id,
       components: [{ productId: gallon.id, variationId: null, quantity: 6 }],
     };
-    await updateKit(db, admin, { ...update, expectedVersion: 1 });
-    await expect(updateKit(db, admin, { ...update, expectedVersion: 1 })).rejects.toMatchObject({
+    await updateKit(db, admin, { ...update, expectedRevision: 1 });
+    await expect(updateKit(db, admin, { ...update, expectedRevision: 1 })).rejects.toMatchObject({
       kind: "CONFLICT",
       messageKey: "errors.kits.stale",
     });
+  });
+
+  it("refuses a stale save after another Admin only renamed the kit", async () => {
+    const { input } = await fourPack();
+    const kit = await createKit(db, admin, input);
+    const { idempotencyKey: _, ...fields } = input;
+    await updateKit(db, admin, { ...fields, id: kit.id, expectedRevision: 1, name: "Renamed" });
+    // The stale editor still has the old name and would put it back.
+    await expect(
+      updateKit(db, admin, { ...fields, id: kit.id, expectedRevision: 1 }),
+    ).rejects.toMatchObject({ kind: "CONFLICT", messageKey: "errors.kits.stale" });
+    expect((await getKit(db, admin, { id: kit.id })).name).toBe("Renamed");
+  });
+
+  it("refuses a stale save after another Admin only changed the source", async () => {
+    const { input } = await fourPack();
+    const kit = await createKit(db, admin, input);
+    const other = await product("Gel Base | 4 Pack (new SKU)", "BASE1548F-2");
+    const { idempotencyKey: _, ...fields } = input;
+    await updateKit(db, admin, {
+      ...fields,
+      id: kit.id,
+      expectedRevision: 1,
+      source: { productId: other.id, variationId: null },
+    });
+    await expect(
+      updateKit(db, admin, { ...fields, id: kit.id, expectedRevision: 1, name: "Stale rename" }),
+    ).rejects.toMatchObject({ kind: "CONFLICT", messageKey: "errors.kits.stale" });
+    const saved = await getKit(db, admin, { id: kit.id });
+    expect(saved).toMatchObject({ source: { productId: other.id }, version: 1, revision: 2 });
   });
 
   it("archives and restores, audited, and lists archived kits only when asked", async () => {
@@ -261,11 +295,12 @@ describe("kits", () => {
     const archived = await archiveKit(db, admin, { id: kit.id });
     expect(archived.archived).toBe(true);
     expect(await listKits(db, admin, { includeArchived: false })).toEqual([]);
-    expect(await listKits(db, admin, { includeArchived: true })).toEqual([archived]);
+    const { impact: _impact, ...listed } = archived;
+    expect(await listKits(db, admin, { includeArchived: true })).toEqual([listed]);
 
     const { idempotencyKey: _, ...fields } = input;
     await expect(
-      updateKit(db, admin, { ...fields, id: kit.id, expectedVersion: 1 }),
+      updateKit(db, admin, { ...fields, id: kit.id, expectedRevision: 1 }),
     ).rejects.toMatchObject({ messageKey: "errors.kits.archived" });
 
     expect((await restoreKit(db, admin, { id: kit.id })).archived).toBe(false);
@@ -309,6 +344,33 @@ describe("kits", () => {
   });
 });
 
+describe("duplicate submits", () => {
+  it("answers a double-submitted create with the one kit, not a name conflict", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const { input } = await fourPack();
+    const results = await Promise.all([1, 2, 3].map(() => createKit(db, admin, input)));
+    expect(new Set(results.map((k) => k.id)).size).toBe(1);
+    expect(await db.kit.count()).toBe(1);
+  });
+
+  it("maps each kit index to its refusal, and leaves any other unique violation alone", async () => {
+    await db.kit.create({ data: { name: "Taken" } });
+    const nameError = await db.kit.create({ data: { name: "taken" } }).catch((e: unknown) => e);
+    expect(uniqueRefusal(nameError)).toMatchObject({ messageKey: "errors.kits.nameTaken" });
+
+    const admin = await createActor(db, ["ADMIN"]);
+    const request = {
+      key: "dup-key",
+      procedure: "kits.create",
+      userId: admin.userId,
+      response: {},
+    };
+    await db.idempotentRequest.create({ data: request });
+    const keyError = await db.idempotentRequest.create({ data: request }).catch((e: unknown) => e);
+    expect(uniqueRefusal(keyError)).toBe(keyError);
+  });
+});
+
 describe("kit.manage", () => {
   it("refuses every kits procedure to non-Admins", async () => {
     const admin = await createActor(db, ["ADMIN"]);
@@ -321,7 +383,7 @@ describe("kit.manage", () => {
         () => listKits(db, actor, { includeArchived: false }),
         () => getKit(db, actor, { id: kit.id }),
         () => createKit(db, actor, { ...input, idempotencyKey: nextKey() }),
-        () => updateKit(db, actor, { ...fields, id: kit.id, expectedVersion: 1 }),
+        () => updateKit(db, actor, { ...fields, id: kit.id, expectedRevision: 1 }),
         () => archiveKit(db, actor, { id: kit.id }),
         () => restoreKit(db, actor, { id: kit.id }),
         () => searchKitItems(db, actor, { search: "BASE" }),

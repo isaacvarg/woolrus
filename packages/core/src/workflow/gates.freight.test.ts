@@ -32,7 +32,7 @@ const snapshot = (overrides: Partial<GateSnapshot> = {}): GateSnapshot => ({
       name: "Drum",
       quantity: 2,
       voidedQuantity: 0,
-      physical: true,
+      floor: true,
       pickStatus: "PICKED",
       pickedQuantity: 2,
       needsLot: false,
@@ -175,7 +175,7 @@ describe("itemsVerified gate (QA before packing)", () => {
   });
 
   it("skips lines with nothing to handle and fails a fully voided order", () => {
-    const service = { ...line, id: "line-2", physical: false, qaVerifiedQuantity: 0 };
+    const service = { ...line, id: "line-2", floor: false, qaVerifiedQuantity: 0 };
     const voided = { ...line, id: "line-3", voidedQuantity: 2, qaVerifiedQuantity: 0 };
     expect(
       evaluateGate(

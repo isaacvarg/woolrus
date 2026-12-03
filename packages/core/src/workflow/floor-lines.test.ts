@@ -38,7 +38,13 @@ describe("floorLineSql", () => {
 
 // The guard: the rule lives here only, so the kits ticket changes it in one place.
 const ROOTS = ["packages/core/src", "packages/contracts/src", "apps/web/src"];
-const COPIES = [/physical\s*\?\?\s*true/, /COALESCE\(\s*\w+\.physical\s*,\s*true\s*\)/i];
+const COPIES = [
+  /physical\s*\?\?\s*true/,
+  /physical\s*!==?\s*false/,
+  // A Prisma filter on a line's product, as in `items: { some: { product: { physical: true } } }`.
+  /product\s*:\s*\{\s*physical\s*:\s*true\s*\}/,
+  /COALESCE\(\s*\w+\.physical\s*,\s*true\s*\)/i,
+];
 const repo = join(import.meta.dirname, "../../../..");
 
 function sources(dir: string): string[] {

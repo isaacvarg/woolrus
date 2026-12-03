@@ -9,7 +9,7 @@ import { Button, Checkbox } from "@/components/ui/fields";
 import { useErrorMessage, useMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { randomUUID } from "@/lib/uuid";
-import { ItemLabel, KitDialog } from "./kits-manager";
+import { ItemLabel, KitDialog, useImpactMessage } from "./kits-manager";
 
 // Packs without a kit (SPEC-kits "Suggestions", "UI", ticket #305): store packs no kit covers yet,
 // each with its suggested component. An Admin creates one at a time in the kit editor, or reviews
@@ -24,6 +24,10 @@ export function PackSuggestions() {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const suggestions = useQuery(orpc.kits.suggestions.queryOptions());
+  const suggested = suggestions.data?.filter(hasComponent) ?? [];
+  // Lifted so the dialog outlives the list: creating the last suggestions empties it, and the
+  // result has to stay up until the Admin closes it.
+  const [createAllOpen, setCreateAllOpen] = useState(false);
 
   return (
     <section className="space-y-3" aria-labelledby="packs-without-a-kit">
@@ -31,8 +35,12 @@ export function PackSuggestions() {
         <h2 id="packs-without-a-kit" className="text-2xl font-bold">
           {t("kitSuggestions.title")}
         </h2>
-        {suggestions.data?.some(hasComponent) && (
-          <CreateAllDialog suggestions={suggestions.data.filter(hasComponent)} />
+        {(createAllOpen || suggested.length > 0) && (
+          <CreateAllDialog
+            suggestions={suggested}
+            isOpen={createAllOpen}
+            onOpenChange={setCreateAllOpen}
+          />
         )}
       </div>
       <p className="text-base-content/70">{t("kitSuggestions.intro")}</p>
@@ -123,13 +131,26 @@ function SuggestionLabel({ suggestion }: { suggestion: Suggested }) {
   );
 }
 
-/** The review list: every suggestion ticked; confirming creates the ticked ones in one call. */
-function CreateAllDialog({ suggestions }: { suggestions: Suggested[] }) {
+/**
+ * The review list: every suggestion ticked; confirming creates the ticked ones in one call. It
+ * lists the suggestions as they were when it opened, so a refetch can't change what's reviewed.
+ */
+function CreateAllDialog({
+  suggestions: current,
+  isOpen,
+  onOpenChange,
+}: {
+  suggestions: Suggested[];
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const message = useMessage();
   const queryClient = useQueryClient();
-  const all = () => new Set(suggestions.map(packKey));
+  const withImpact = useImpactMessage();
+  const [suggestions, setSuggestions] = useState(current);
+  const all = (list = suggestions) => new Set(list.map(packKey));
   const [ticked, setTicked] = useState<Set<string>>(all);
   const [idempotencyKey, setIdempotencyKey] = useState(() => randomUUID());
   const [result, setResult] = useState<CreateSuggestedKitsResult | null>(null);
@@ -161,9 +182,12 @@ function CreateAllDialog({ suggestions }: { suggestions: Suggested[] }) {
 
   return (
     <DialogTrigger
+      isOpen={isOpen}
       onOpenChange={(open) => {
+        onOpenChange(open);
         if (!open) return;
-        setTicked(all());
+        setSuggestions(current);
+        setTicked(all(current));
         setIdempotencyKey(randomUUID());
         setResult(null);
         create.reset();
@@ -175,10 +199,13 @@ function CreateAllDialog({ suggestions }: { suggestions: Suggested[] }) {
           result ? (
             <>
               <p role="status" className="font-medium">
-                {t("kitSuggestions.result", {
-                  created: result.created.length,
-                  skipped: result.skipped.length,
-                })}
+                {withImpact(
+                  t("kitSuggestions.result", {
+                    created: result.created.length,
+                    skipped: result.skipped.length,
+                  }),
+                  result.impact,
+                )}
               </p>
               {result.skipped.length > 0 && (
                 <ul className="list-disc ps-6">
@@ -229,7 +256,7 @@ function CreateAllDialog({ suggestions }: { suggestions: Suggested[] }) {
                           })}
                           {s.component.sku && ` · ${s.component.sku}`}
                           {" · "}
-                          {t("kits.openOrders")}: {s.openOrders}
+                          {t("kitSuggestions.openOrders", { count: s.openOrders })}
                         </span>
                       </span>
                     </Checkbox>

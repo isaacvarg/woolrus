@@ -1,9 +1,9 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Kit, KitItem } from "@woolrus/contracts";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Kit, KitItem, KitSaveImpact } from "@woolrus/contracts";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Form } from "react-aria-components";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Button, NumberField, Switch, TextField } from "@/components/ui/fields";
@@ -17,6 +17,9 @@ export type FormState = { name: string; source: KitItem | null; components: Comp
 
 const emptyForm: FormState = { name: "", source: null, components: [] };
 const MAX_COMPONENTS = 20;
+const SEARCH_DEBOUNCE_MS = 250;
+/** `SearchKitItemsInput`'s limit. */
+const SEARCH_MAX = 80;
 
 const sameItem = (a: KitItem, b: KitItem) =>
   a.productId === b.productId && a.variationId === b.variationId;
@@ -27,12 +30,27 @@ function useInvalidate() {
   return () => queryClient.invalidateQueries({ queryKey: orpc.kits.key() });
 }
 
+/** A save's toast, followed by what it does to open orders when it does anything. */
+export function useImpactMessage() {
+  const t = useTranslations();
+  return (saved: string, impact: KitSaveImpact) =>
+    impact.willUpdate + impact.markedOutOfDate === 0
+      ? saved
+      : `${saved}. ${t("kits.impact", impact)}`;
+}
+
 /** Settings → Kits (SPEC-kits "UI"): active kits, archived ones behind a toggle, and the editor. */
 export function KitsManager() {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const [showArchived, setShowArchived] = useState(false);
-  const kits = useQuery(orpc.kits.list.queryOptions({ input: { includeArchived: showArchived } }));
+  // The previous list stays up while the toggled one loads, so the switch keeps its place and focus.
+  const kits = useQuery(
+    orpc.kits.list.queryOptions({
+      input: { includeArchived: showArchived },
+      placeholderData: keepPreviousData,
+    }),
+  );
 
   if (kits.isPending) return <p>{t("common.loading")}</p>;
   if (kits.error) {
@@ -133,14 +151,31 @@ function ItemSearch({
   onPick: (item: KitItem) => void;
 }) {
   const t = useTranslations();
+  const errorMessage = useErrorMessage();
+  const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(typed.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [typed]);
   const items = useQuery({
     ...orpc.kits.items.queryOptions({ input: { search } }),
-    enabled: search.trim() !== "",
+    enabled: search !== "",
   });
   return (
     <div className="space-y-1">
-      <TextField label={label} type="search" value={search} onChange={setSearch} />
+      <TextField
+        label={label}
+        type="search"
+        maxLength={SEARCH_MAX}
+        value={typed}
+        onChange={setTyped}
+      />
+      {items.error && (
+        <p role="alert" className="text-sm text-error">
+          {errorMessage(items.error)}
+        </p>
+      )}
       {items.data?.length === 0 && (
         <p className="text-sm text-base-content/70">{t("kits.noItems")}</p>
       )}
@@ -154,6 +189,7 @@ function ItemSearch({
               aria-label={actionLabel(item.name)}
               onPress={() => {
                 onPick(item);
+                setTyped("");
                 setSearch("");
               }}
             >
@@ -180,11 +216,15 @@ export function KitDialog({
   const errorMessage = useErrorMessage();
   const fieldErrors = useFieldErrors();
   const invalidate = useInvalidate();
+  const withImpact = useImpactMessage();
   const initial = (): FormState =>
     kit
       ? { name: kit.name, source: kit.source, components: kit.components }
       : (preset?.form ?? emptyForm);
   const [form, setForm] = useState(initial);
+  // The revision the form was filled from: a save made since then (a refetch may already show it)
+  // must refuse this one, so it's captured on open, not read from props at save time.
+  const [revision, setRevision] = useState(kit?.revision);
   // One key per dialog opening: a retried submission can't create two kits.
   const [idempotencyKey, setIdempotencyKey] = useState(() => randomUUID());
   const edit = (patch: Partial<FormState>) => setForm((current) => ({ ...current, ...patch }));
@@ -212,11 +252,13 @@ export function KitDialog({
         })),
       };
       return kit
-        ? client.kits.update({ ...fields, id: kit.id, expectedVersion: kit.version })
+        ? client.kits.update({ ...fields, id: kit.id, expectedRevision: revision ?? kit.revision })
         : client.kits.create({ ...fields, idempotencyKey });
     },
     onSuccess: (saved) =>
-      toast.success(t(kit ? "kits.updated" : "kits.created", { name: saved.name })),
+      toast.success(
+        withImpact(t(kit ? "kits.updated" : "kits.created", { name: saved.name }), saved.impact),
+      ),
     onSettled: invalidate,
   });
 
@@ -227,6 +269,7 @@ export function KitDialog({
       onOpenChange={(open) => {
         if (!open) return;
         setForm(initial());
+        setRevision(kit?.revision);
         setIdempotencyKey(randomUUID());
         save.reset();
       }}
@@ -374,9 +417,11 @@ function ArchiveDialog({ kit }: { kit: Kit }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const invalidate = useInvalidate();
+  const withImpact = useImpactMessage();
   const archive = useMutation({
     mutationFn: () => client.kits.archive({ id: kit.id }),
-    onSuccess: () => toast.success(t("kits.archivedToast", { name: kit.name })),
+    onSuccess: ({ impact }) =>
+      toast.success(withImpact(t("kits.archivedToast", { name: kit.name }), impact)),
     onSettled: invalidate,
   });
 
@@ -421,9 +466,11 @@ function RestoreButton({ kit }: { kit: Kit }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const invalidate = useInvalidate();
+  const withImpact = useImpactMessage();
   const restore = useMutation({
     mutationFn: () => client.kits.restore({ id: kit.id }),
-    onSuccess: () => toast.success(t("kits.restored", { name: kit.name })),
+    onSuccess: ({ impact }) =>
+      toast.success(withImpact(t("kits.restored", { name: kit.name }), impact)),
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: invalidate,
   });

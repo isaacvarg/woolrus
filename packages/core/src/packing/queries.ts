@@ -40,9 +40,6 @@ export const packageInclude = {
 
 export type PackageRow = Prisma.PackageGetPayload<{ include: typeof packageInclude }>;
 
-/** A line the floor packs (`isFloorLine`). */
-export const isPhysical = (row: LineRow) => isFloorLine(row);
-
 /**
  * Lines of a combined order that pack as one card: picking's aggregated line (`lineKey`: product,
  * variation, line meta) with the same substitution, across members (SPEC-combined-orders
@@ -188,7 +185,7 @@ async function readPack(
   }
 
   // A fully voided line still shows while units of it sit in a box: they must be unpacked.
-  const shown = rows.filter((row) => isPhysical(row) && (isWorkLine(row) || packedIn.has(row.id)));
+  const shown = rows.filter((row) => isFloorLine(row) && (isWorkLine(row) || packedIn.has(row.id)));
   // Pick order walks the shelves, so it needs each line's bin; the bin isn't part of the line.
   const sorted = pickOrder(
     shown.map((row) => ({

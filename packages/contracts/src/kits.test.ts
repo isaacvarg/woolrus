@@ -51,12 +51,12 @@ describe("CreateKitInput", () => {
 });
 
 describe("UpdateKitInput", () => {
-  it("needs the version the editor loaded", () => {
+  it("needs the revision the editor loaded", () => {
     const { idempotencyKey: _, ...fields } = valid;
     const result = UpdateKitInput.safeParse({ ...fields, id: PRODUCT });
     expect(result.success).toBe(false);
     expect(
-      UpdateKitInput.parse({ ...fields, id: PRODUCT, expectedVersion: 3 }).expectedVersion,
+      UpdateKitInput.parse({ ...fields, id: PRODUCT, expectedRevision: 3 }).expectedRevision,
     ).toBe(3);
   });
 });

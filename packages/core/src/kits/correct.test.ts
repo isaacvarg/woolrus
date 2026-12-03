@@ -258,14 +258,14 @@ describe("setLineKit", () => {
     // The pack kit now holds 2 gallons, and the quart kit 6 quarts: both re-resolve.
     const editedPack = await updateKit(db, admin, {
       id: packKit.id,
-      expectedVersion: packKit.version,
+      expectedRevision: packKit.revision,
       name: packKit.name,
       source: { productId: pack.id, variationId: null },
       components: [{ productId: gallon.id, variationId: null, quantity: 2 }],
     });
     const editedQuart = await updateKit(db, admin, {
       id: quartKit.id,
-      expectedVersion: quartKit.version,
+      expectedRevision: quartKit.revision,
       name: quartKit.name,
       source: null,
       components: [{ productId: quart.id, variationId: null, quantity: 6 }],
@@ -322,6 +322,32 @@ describe("resetLineKit", () => {
     expect(
       entries.find((e) => e.action === "orderItem.kitChange" && e.params?.change === "auto"),
     ).toBeDefined();
+  });
+
+  it("audits what the reset resolved to: no kit when none matches", async () => {
+    const { pack, packKit } = await setup();
+    const { order, soldAsId } = await packOrder(pack);
+    await setLineKit(db, admin, {
+      orderId: order.id,
+      orderItemId: soldAsId,
+      kitId: null,
+      reason: "As sold",
+      expectedVersion: order.version,
+    });
+    await archiveKit(db, admin, { id: packKit.id });
+
+    await resetLineKit(db, admin, {
+      orderId: order.id,
+      orderItemId: soldAsId,
+      expectedVersion: order.version + 1,
+    });
+
+    expect(await lineRow(soldAsId)).toEqual({ kitId: null, kitVersion: null, kitResolution: null });
+    const audit = await db.auditEvent.findFirstOrThrow({
+      where: { entityId: soldAsId, action: "orderItem.kitChange" },
+      orderBy: { at: "desc" },
+    });
+    expect(audit.after).toMatchObject({ kitId: null, kitName: null, resolution: null });
   });
 
   it("is refused once a component was picked, and for non-Admins", async () => {

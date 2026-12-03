@@ -26,7 +26,7 @@ export function toRuleLine(row: RuleLineRow): RuleLine {
     sku: row.sku,
     name: row.name,
     activeQuantity: Math.max(row.quantity - voided, 0),
-    physical: isFloorLine(row),
+    floor: isFloorLine(row),
     unitWeightOz: row.variation?.weightOz?.toNumber() ?? row.product?.weightOz?.toNumber() ?? null,
   };
 }

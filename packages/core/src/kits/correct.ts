@@ -104,7 +104,12 @@ export async function resetLineKit(
     await resolveLines(tx, orderId, { lineIds: [line.id], now });
     const resolved = await tx.orderItem.findUniqueOrThrow({
       where: { id: line.id },
-      select: { kitId: true, kitVersion: true, kit: { select: { name: true } } },
+      select: {
+        kitId: true,
+        kitVersion: true,
+        kitResolution: true,
+        kit: { select: { name: true } },
+      },
     });
     await recordAudit(tx, actor, {
       entityType: "OrderItem",
@@ -116,7 +121,8 @@ export async function resetLineKit(
         kitId: resolved.kitId,
         kitName: resolved.kit?.name ?? null,
         kitVersion: resolved.kitVersion,
-        resolution: "AUTO",
+        // AUTO when a kit matched, null when the line went back to a plain line.
+        resolution: resolved.kitResolution,
       },
       at: now,
     });

@@ -92,6 +92,7 @@ function ChangeKitDialog({
   onSubmit: (input: { kitId: string | null; reason: string }) => void;
 }) {
   const t = useTranslations();
+  const errorMessage = useErrorMessage();
   const [choice, setChoice] = useState<string>(line.kit?.id ?? SHIP_AS_SOLD);
   const [reason, setReason] = useState("");
   const kits = useQuery(orpc.kits.list.queryOptions({ input: { includeArchived: false } }));
@@ -130,6 +131,12 @@ function ChangeKitDialog({
               </Radio>
             ))}
           </RadioGroup>
+          {kits.isPending && <p className="text-sm">{t("common.loading")}</p>}
+          {kits.error && (
+            <p role="alert" className="text-sm text-error">
+              {errorMessage(kits.error)}
+            </p>
+          )}
           <TextField
             label={t("order.reason")}
             name="reason"

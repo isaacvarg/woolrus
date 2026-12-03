@@ -8,9 +8,10 @@ import {
 } from "@woolrus/contracts";
 import type { Db, DbTx } from "@woolrus/db";
 import { AppError } from "../errors";
-import { withIdempotency } from "../idempotency";
+import { raceWinner, withIdempotency } from "../idempotency";
 import { isSample } from "../lumexia/needs-lot";
 import { type Actor, assertCan } from "../permissions";
+import { addImpact, noImpact, saveImpact } from "./impact";
 import { insertKit, uniqueRefusal } from "./service";
 
 // Suggestions (SPEC-kits "Suggestions"): store packs ("4 Pack") with no active kit are listed with a
@@ -205,49 +206,67 @@ export async function createSuggestedKits(
 ): Promise<CreateSuggestedKitsResult> {
   assertCan(actor, "kit.manage");
   const { idempotencyKey, entries } = CreateSuggestedKitsInput.parse(input);
-  return db.$transaction(
-    (tx) =>
-      withIdempotency(tx, idempotencyKey, "kits.createSuggested", actor, async () => {
-        const names = await sourceNames(tx, entries);
-        const created: KitDto[] = [];
-        const skipped: CreateSuggestedKitsResult["skipped"] = [];
-        for (const entry of entries) {
-          const source = { productId: entry.sourceProductId, variationId: entry.sourceVariationId };
-          const name = names.get(itemKey(source))?.trim().slice(0, KIT_NAME_MAX).trim() || null;
-          if (!name) {
-            skipped.push({ entry, name: null, reason: "errors.kits.itemNotFound" });
-            continue;
+  try {
+    return await db.$transaction(
+      (tx) =>
+        withIdempotency(tx, idempotencyKey, "kits.createSuggested", actor, async () => {
+          const names = await sourceNames(tx, entries);
+          const now = new Date();
+          const created: KitDto[] = [];
+          let impact = noImpact;
+          const skipped: CreateSuggestedKitsResult["skipped"] = [];
+          for (const entry of entries) {
+            const source = {
+              productId: entry.sourceProductId,
+              variationId: entry.sourceVariationId,
+            };
+            const name = names.get(itemKey(source))?.trim().slice(0, KIT_NAME_MAX).trim() || null;
+            if (!name) {
+              skipped.push({ entry, name: null, reason: "errors.kits.itemNotFound" });
+              continue;
+            }
+            // A savepoint per entry: a unique index that loses a race fails this entry, not the call.
+            await tx.$executeRaw`SAVEPOINT suggested_kit`;
+            try {
+              const kit = await insertKit(
+                tx,
+                actor,
+                {
+                  name,
+                  source,
+                  components: [
+                    {
+                      productId: entry.componentProductId,
+                      variationId: entry.componentVariationId,
+                      quantity: entry.quantity,
+                    },
+                  ],
+                },
+                { bulk: true },
+              );
+              impact = addImpact(impact, await saveImpact(tx, kit.id, now));
+              await tx.$executeRaw`RELEASE SAVEPOINT suggested_kit`;
+              created.push(kit);
+            } catch (error) {
+              await tx.$executeRaw`ROLLBACK TO SAVEPOINT suggested_kit`;
+              const refusal = uniqueRefusal(error);
+              if (!(refusal instanceof AppError)) throw refusal;
+              skipped.push({ entry, name, reason: refusal.messageKey });
+            }
           }
-          // A savepoint per entry: a unique index that loses a race fails this entry, not the call.
-          await tx.$executeRaw`SAVEPOINT suggested_kit`;
-          try {
-            const kit = await insertKit(
-              tx,
-              actor,
-              {
-                name,
-                source,
-                components: [
-                  {
-                    productId: entry.componentProductId,
-                    variationId: entry.componentVariationId,
-                    quantity: entry.quantity,
-                  },
-                ],
-              },
-              { bulk: true },
-            );
-            await tx.$executeRaw`RELEASE SAVEPOINT suggested_kit`;
-            created.push(kit);
-          } catch (error) {
-            await tx.$executeRaw`ROLLBACK TO SAVEPOINT suggested_kit`;
-            const refusal = uniqueRefusal(error);
-            if (!(refusal instanceof AppError)) throw refusal;
-            skipped.push({ entry, name, reason: refusal.messageKey });
-          }
-        }
-        return { created, skipped };
-      }),
-    { timeout: 60_000 },
-  );
+          return { created, skipped, impact };
+        }),
+      { timeout: 60_000 },
+    );
+  } catch (error) {
+    // A double submit: the other call created the kits, and this one ran into its key.
+    const winner = await raceWinner<CreateSuggestedKitsResult>(
+      db,
+      idempotencyKey,
+      "kits.createSuggested",
+      actor,
+    );
+    if (winner) return winner;
+    throw error;
+  }
 }

@@ -74,7 +74,7 @@ A kit can also exist only in Woolrus, with no store product: the *Autumn sample 
 - **Suggestions:** store products that look like packs and have no kit, with a suggested component and the number
   of open orders containing them. **Create all suggested kits** creates every ticked suggestion in one step.
 - **Display:** the sold-as line with its components nested on the order page and the combined order page. Pick,
-  pack and QA screens show only the components, with no pack hint. A kit column on the order-items CSV.
+  pack and QA screens show only the components, with no pack hint. Kit and Part of columns on the order-items CSV.
 - History entries for resolutions and corrections, and audit for kit changes.
 
 **Out (later or never):**
@@ -86,14 +86,16 @@ A kit can also exist only in Woolrus, with no store product: the *Autumn sample 
 - **Writing anything to WooCommerce.** The store keeps its pack line. Woo push stays tracking and status only.
 - **Stock:** Woolrus doesn't count stock. Resolving a pack doesn't change any product's stock.
 - **Packs sold** as a report. Finance gets the count from WooCommerce, and from the kit column in the order-items
-  CSV.
+  CSV. That CSV lists each sold-as line followed by its own components, whose **Part of** column is the pack's SKU.
 
 ## Design
 
 ### Model (`packages/core/src/kits/`)
 
 - `Kit`: `name` (unique among active kits), `sourceProductId?`, `sourceVariationId?` (at most one of the two; each
-  unique among active kits), `version` (starts at 1, +1 on each component change), `archivedAt?`, timestamps.
+  unique among active kits), `version` (starts at 1, +1 on each component change: what a line records as having
+  built its components), `revision` (starts at 1, +1 on every save, archive and restore: the editor's optimistic
+  check, so a stale editor can't undo another Admin's rename or source), `archivedAt?`, timestamps.
 - `KitComponent`: `kitId`, `productId`, `variationId?`, `quantity` (1…99), `position`. The same product and
   variation appear at most once in a kit. A component can't be the kit's own source.
 - `OrderItem` gains:
@@ -193,7 +195,8 @@ the group's lock, like any other line change.
 `setLineKit(db, actor, { orderItemId, kitId | null, reason, expectedVersion })`: Admin only, on a resolvable
 store line. It sets `kitResolution = MANUAL` and the chosen kit (or none for **Ship as sold**), rebuilds the
 components and bumps the order version. It is audited as `orderItem.kitChange` with the reason. **Reset to
-automatic** clears `MANUAL` and resolves as at import.
+automatic** clears `MANUAL` and resolves as at import; its audit row records what that resolved to (`AUTO` with
+the matching kit, or no kit and no resolution when none matches).
 
 ### Customs, prices and weights
 
@@ -236,7 +239,11 @@ its reason, and the rest are still created. Each created kit is audited as `kit.
 - **Settings → Kits** (Admin): active kits (name, source, components, open orders affected) with archived kits
   behind a toggle, **Packs without a kit** with suggestions, and the kit editor (name, optional source product or
   variation search, components with quantity, reorder). Saving shows how many untouched orders will update and how
-  many in-progress orders will be marked out of date.
+  many in-progress orders will be marked out of date: `kits.create`, `kits.update`, `kits.archive` and
+  `kits.restore` return the kit with `impact { willUpdate, markedOutOfDate }`, counted on the save's transaction.
+  It counts open orders with an automatically resolved store line the save changes (a line the kit built, or one its
+  source now resolves to it): a pending, unclaimed, unworked line will update, any other is marked out of date. A
+  `MANUAL` line counts as neither, and a rename counts nothing. **Create all suggested kits** returns the total.
 - **Order page** (`orders/[id]/order-view.tsx`) and the combined order page: a sold-as line shows "bought as a
   pack", with its components indented beneath it, each with its own pick status. A menu on the sold-as line
   (Admin, resolvable lines only): **Change resolution…** (kit picker plus **Ship as sold**, with a reason) and
@@ -250,7 +257,7 @@ its reason, and the rest are still created. Each created kit is audited as `kit.
 
 ### API (oRPC, `packages/contracts/src/kits.ts`)
 
-`kits.list`, `kits.get`, `kits.create`, `kits.update` (name, source, components; optimistic `version`),
+`kits.list`, `kits.get`, `kits.create`, `kits.update` (name, source, components; optimistic `expectedRevision`),
 `kits.archive`, `kits.restore`, `kits.suggestions`, `kits.createSuggested`, `orders.setLineKit`, `orders.resetLineKit`. The order DTO's line
 gains `floor`, `soldAsId`, `kit { id, name, version, outOfDate }` and `resolution`.
 
@@ -269,7 +276,7 @@ Gallon") and `orderItem.kitChange` ("Isaac changed 4 Pack to Ship as sold: reaso
 
 - New tables `kits` and `kit_components` as above, with a partial unique index on each source column `WHERE
   archived_at IS NULL`, and `CHECK (quantity BETWEEN 1 AND 99)`. Hand-written: `CHECK (source_product_id IS NULL OR
-  source_variation_id IS NULL)`.
+  source_variation_id IS NULL)`. `kits.revision` (int, default 1) came with the review fixes.
 - `order_items`: `woo_line_item_id` becomes nullable. New `sold_as_id` (self FK, cascade), `kit_id` (FK, restrict),
   `kit_version`, `kit_resolution` (enum `kit_resolution`). Hand-written CHECKs: a line with `sold_as_id` has no
   `woo_line_item_id` and no `kit_id`, and a line with no `woo_line_item_id` has a `sold_as_id` (until `inserts`
@@ -350,6 +357,23 @@ Gallon") and `orderItem.kitChange` ("Isaac changed 4 Pack to Ship as sold: reaso
 8. A pack price that doesn't divide into whole cents per component is rounded, so customs values may differ from
    the store total by a few cents. Splitting a component into two lines a cent apart was rejected: pickers would see
    two cards for one item (2026-12-03, #301).
+
+### Review fixes (2026-12-03)
+
+The code review of the built module (#299–#306) led to these, all on the `kits` branch:
+
+9. A kit has a `revision` for the editor's optimistic check, separate from `version`. A rename or new source used
+   to leave `version` alone, so a stale editor could undo it; `version` still means only "what built a line's
+   components", so a rename doesn't mark lines out of date.
+10. Saving, archiving and restoring a kit return its impact (see *UI*), and Create all suggested kits the total.
+11. A double-submitted create (one kit or Create all suggested kits) answers with the first call's stored result.
+    Only the kit indexes map to kit refusals; any other unique violation stays an error.
+12. Re-resolution compares components by product and variation, not row order, so a re-run never rebuilds an
+    unchanged kit whose component lines share a creation time.
+13. Store-facing output stays on store lines: a purged order's invoice bills the pack, not its components, and the
+    customs list of products on international orders leaves sold-as lines out.
+14. The order-items CSV puts each pack's components right after it, with a **Part of** column.
+15. Gate and zone-rule lines name the floor-line flag `floor`, not `physical`.
 
 ## Open questions
 

@@ -25,13 +25,13 @@ import { matchingLines, notOnOrder } from "../picking/scan";
 import { activeQuantity, isWorkLine, type LineRow, lineInclude } from "../picking/service";
 import { toNumber } from "../units";
 import { claimExpiryMinutes, holdsClaim, isClaimLive, touchClaim } from "../workflow/claims";
+import { isFloorLine } from "../workflow/floor-lines";
 import { isFreight, orderFlow } from "../workflow/flow";
 import { liveLabelStatuses } from "../workflow/gates";
 import { type LockedOrder, lockUnit } from "../workflow/lock";
 import { notifyOrdersChanged } from "../workflow/notify";
 import { loadCheckSettings } from "./check-inputs";
 import {
-  isPhysical,
   type PackageRow,
   type PackOptions,
   packageInclude,
@@ -505,7 +505,7 @@ export async function packUnits(
     const { order, pkg } = await lockPackage(tx, actor, packageId, now);
     const lines = await unassignedByLine(tx, order.orderIds);
     const line = lines.find((l) => l.row.id === orderItemId);
-    if (!line || !isPhysical(line.row) || !isWorkLine(line.row)) {
+    if (!line || !isWorkLine(line.row)) {
       throw new AppError("CONFLICT", "errors.packing.lineNotPackable");
     }
     for (const part of fill(lines, line, quantity, order.orderIds.length > 1)) {
@@ -531,7 +531,7 @@ export async function unpackUnits(
       where: { id: orderItemId, orderId: { in: order.orderIds } },
       include: lineInclude,
     });
-    if (!line || !isPhysical(line))
+    if (!line || !isFloorLine(line))
       throw new AppError("CONFLICT", "errors.packing.lineNotPackable");
     const boxLine = pkg.items.find((it) => it.orderItemId === orderItemId);
     const held = boxLine?.quantity ?? 0;
@@ -569,7 +569,7 @@ export async function packRemaining(
   return db.$transaction(async (tx) => {
     const { order, pkg } = await lockPackage(tx, actor, packageId, now);
     const todo = (await unassignedByLine(tx, order.orderIds)).filter(
-      (l) => isPhysical(l.row) && isWorkLine(l.row) && l.unassigned > 0,
+      (l) => isWorkLine(l.row) && l.unassigned > 0,
     );
     if (todo.length === 0) throw new AppError("CONFLICT", "errors.packing.nothingToPack");
 
@@ -666,7 +666,7 @@ export async function scanIntoPackage(
       const lines = await unassignedByLine(tx, order.orderIds);
       const unassigned = new Map(lines.map((l) => [l.row.id, l.unassigned]));
       const matching = byFillOrder(
-        matchingLines(lines.map((l) => l.row).filter(isPhysical), wanted),
+        matchingLines(lines.map((l) => l.row).filter(isFloorLine), wanted),
         order.orderIds,
       );
       if (matching.length === 0) {
