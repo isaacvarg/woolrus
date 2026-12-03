@@ -64,5 +64,18 @@ export function useActivityWording() {
     return t.has(system) ? t(system as never) : t("activity.system.unknown");
   };
 
-  return { message, target, who };
+  /** A collapsed run: "Scanned 12 items", or "12 changes to a line" for an action with no run wording. */
+  const run = (item: ActivityItem, count: number): string => {
+    const key = [`${item.entityType}.${item.action}`, item.action]
+      .map((action) => `activity.run.${action.replaceAll(".", "_")}`)
+      .find((k) => t.has(k));
+    if (key) return t(key as never, { count } as never);
+    const entity = `activity.entity.${item.entityType}`;
+    return t("activity.run.generic", {
+      count,
+      entity: t.has(entity) ? t(entity as never) : t("activity.entity.other"),
+    });
+  };
+
+  return { message, target, who, run };
 }

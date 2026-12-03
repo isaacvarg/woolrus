@@ -75,6 +75,17 @@ export async function packAndFinish(
   await expect(page).toHaveURL(inZone("/queue/packing"), { timeout: 20_000 });
 }
 
+/**
+ * Opens a package's full rates table. With a selected rate the order's Shipping tab shows only that
+ * service and keeps every quote behind this toggle (issue #318); a reload collapses it again.
+ */
+export async function showAllQuotes(page: Page, number = 1) {
+  await page
+    .getByRole("region", { name: `Chosen service for package ${number}` })
+    .getByRole("button", { name: /^Show (all|the) \d+ quotes?$/ })
+    .click();
+}
+
 export function rateRows(page: Page) {
   return page
     .getByRole("table", { name: "Rates for package 1" })

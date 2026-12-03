@@ -27,6 +27,7 @@ import { OrderChip } from "@/components/combined/order-chip";
 import { ReportIssueFlow } from "@/components/exceptions/report-issue-flow";
 import { VoidDialog } from "@/components/exceptions/void-dialog";
 import { LotStatus, useLotText } from "@/components/lots/lot-status";
+import { ItemThumb } from "@/components/products/item-thumb";
 import { CustomsNotice } from "@/components/shipping/customs-notice";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Checkbox } from "@/components/ui/fields";
@@ -995,16 +996,6 @@ function WhereRest({ line }: { line: PackLine }) {
         </span>
       ))}
     </div>
-  );
-}
-
-function ItemThumb({ url, className }: { url: string | null; className: string }) {
-  return url ? (
-    // Store images come from the shop's own domain; next/image would need it configured.
-    // biome-ignore lint/performance/noImgElement: see above
-    <img src={url} alt="" className={`${className} shrink-0 rounded-field object-cover`} />
-  ) : (
-    <div className={`${className} shrink-0 rounded-field bg-base-200`} aria-hidden="true" />
   );
 }
 

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
-import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { chooseOrderAction, createOrder, deleteCreatedOrders } from "./support/orders";
 import { inZone } from "./support/zones";
 
 const db = createDb();
@@ -29,12 +29,15 @@ test("a picker voids 1 of 3 from the order detail, then undoes it", async ({ pag
   await dialog.getByRole("button", { name: "Void", exact: true }).click();
 
   await expect(page.getByText("1 of 3 voided: Out of stock")).toBeVisible();
-  await expect(line.getByRole("cell", { name: "2", exact: true })).toBeVisible();
+  // The Qty column strikes through the ordered 3 and shows the 2 left to ship (#314).
+  await expect(line.getByTestId("line-quantity-active")).toHaveText("2");
+  await expect(line.getByTestId("line-quantity-voided")).toHaveText("1 voided");
 
   await line.getByRole("button", { name: "Undo" }).click();
 
   await expect(page.getByText("1 of 3 voided: Out of stock")).toHaveCount(0);
-  await expect(line.getByRole("cell", { name: "3", exact: true })).toHaveCount(2);
+  await expect(line.getByTestId("line-quantity")).toHaveText("3");
+  await expect(line.getByTestId("line-quantity-voided")).toHaveCount(0);
 });
 
 test("a completed order offers no void", async ({ page }) => {
@@ -93,7 +96,7 @@ test("voiding every line shows the all-voided banner, hides Complete, and the or
   await expect(page.getByTestId("all-voided-banner")).toContainText("Every item is voided");
   await expect(page.getByRole("button", { name: /^Complete/ })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Cancel order" }).click();
+  await chooseOrderAction(page, "Cancel order");
   const cancel = page.getByRole("dialog", { name: "Cancel this order" });
   await cancel.getByRole("textbox", { name: "Reason" }).fill("Nothing left to ship");
   await cancel.getByRole("button", { name: "Cancel order" }).click();

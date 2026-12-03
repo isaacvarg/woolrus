@@ -13,6 +13,9 @@ test.use({
   permissions: ["microphone"],
 });
 
+const CUSTOMER_HINT =
+  "WooCommerce emails it to the customer when the order ships. Leave it off for notes meant for the team.";
+
 test("QA writes a customer-visible note, sees the Customer badge, and edits it", async ({
   page,
   context,
@@ -27,7 +30,19 @@ test("QA writes a customer-visible note, sees the Customer badge, and edits it",
   await expect(other.getByText("No notes on this order yet.")).toBeVisible();
 
   const notes = page.getByRole("region", { name: "Notes" });
-  await notes.getByRole("textbox", { name: "New note" }).fill("Your order ships in two boxes.");
+  // The form is its own card, named by its heading; the customer hint waits behind an info tooltip.
+  const form = notes.getByRole("form", { name: "New note" });
+  await expect(form.getByRole("heading", { name: "New note" })).toBeVisible();
+  const toggle = form.getByRole("switch", { name: "Visible to the customer" });
+  await expect(toggle).toHaveAccessibleDescription(CUSTOMER_HINT);
+  await expect(form.getByRole("tooltip")).toBeHidden();
+  await form.getByRole("button", { name: "About notes the customer sees" }).hover();
+  await expect(form.getByRole("tooltip")).toHaveText(CUSTOMER_HINT);
+  await page.mouse.move(0, 0);
+  await expect(form.getByRole("tooltip")).toBeHidden();
+  await notes
+    .getByRole("textbox", { name: "Note", exact: true })
+    .fill("Your order ships in two boxes.");
   // React Aria's switch input is visually hidden, so it can't be clicked directly.
   await notes.getByRole("switch", { name: "Visible to the customer" }).focus();
   await page.keyboard.press("Space");
@@ -57,9 +72,9 @@ test("a picker writes internal notes only and can't edit someone else's", async 
   await signInAs(page, ["PICKER"]);
   await page.goto(`/orders/${order.id}?tab=notes`);
   const notes = page.getByRole("region", { name: "Notes" });
-  await expect(notes.getByRole("textbox", { name: "New note" })).toBeVisible();
+  await expect(notes.getByRole("textbox", { name: "Note", exact: true })).toBeVisible();
   await expect(notes.getByRole("switch", { name: "Visible to the customer" })).toHaveCount(0);
-  await notes.getByRole("textbox", { name: "New note" }).fill("Jar lid cracked");
+  await notes.getByRole("textbox", { name: "Note", exact: true }).fill("Jar lid cracked");
   await notes.getByRole("button", { name: "Add note" }).click();
   await expect(notes.getByTestId("note")).toContainText("Jar lid cracked");
   await expect(notes.getByTestId("note").getByRole("button", { name: "Edit" })).toBeVisible();
@@ -81,7 +96,7 @@ test("a note sent to WooCommerce is frozen, even for an admin", async ({ page },
   await signInAs(page, ["ADMIN"]);
   await page.goto(`/orders/${order.id}?tab=notes`);
   const notes = page.getByRole("region", { name: "Notes" });
-  await notes.getByRole("textbox", { name: "New note" }).fill("Left at the front desk");
+  await notes.getByRole("textbox", { name: "Note", exact: true }).fill("Left at the front desk");
   await notes.getByRole("button", { name: "Add note" }).click();
   const note = notes.getByTestId("note");
   await expect(note.getByRole("button", { name: "Edit" })).toBeVisible();
@@ -99,6 +114,29 @@ test("a note sent to WooCommerce is frozen, even for an admin", async ({ page },
   await expect(note).toContainText("can't be edited or deleted");
   await expect(note.getByRole("button", { name: "Edit" })).toHaveCount(0);
   await expect(note.getByRole("button", { name: "Delete" })).toHaveCount(0);
+});
+
+test("on a tablet the media buttons share one row and the customer hint opens on tap", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "tablet", "the floor journey");
+  const order = await createOrder({ status: "QA" });
+  await signInAs(page, ["ADMIN"]);
+  await page.goto(`/orders/${order.id}?tab=notes`);
+  const form = page.getByRole("form", { name: "New note" });
+  const tops = await Promise.all(
+    ["Take photo", "Choose photos", "Record voice"].map(async (name) => {
+      const box = await form.getByRole("button", { name }).boundingBox();
+      return box?.y;
+    }),
+  );
+  expect(new Set(tops).size).toBe(1);
+
+  const info = form.getByRole("button", { name: "About notes the customer sees" });
+  await info.tap();
+  await expect(form.getByRole("tooltip")).toHaveText(CUSTOMER_HINT);
+  await info.tap();
+  await expect(form.getByRole("tooltip")).toBeHidden();
 });
 
 test("notes need a signed-in caller", async ({ request }) => {
@@ -121,7 +159,7 @@ test("a picker notes a line with a photo and a voice memo, sees the indicators, 
   const dialog = page.getByRole("dialog", { name: "Add a note on Line: E2E item ×2" });
   // Opened from the line, the picker is preset to it.
   await expect(dialog.getByRole("combobox", { name: "On" })).toHaveValue(/^item:/);
-  await dialog.getByRole("textbox", { name: "New note" }).fill("Jar lid cracked");
+  await dialog.getByRole("textbox", { name: "Note", exact: true }).fill("Jar lid cracked");
   await choosePhotos(page, dialog, PHOTOS.slice(0, 1));
   await dialog.getByRole("button", { name: "Record voice" }).click();
   await expect(dialog.getByRole("timer")).toContainText("Recording 0:01 of 5:00");

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
-import { createOrder, deleteCreatedOrders, markAnonymized } from "./support/orders";
+import { createOrder, deleteCreatedOrders, markAnonymized, openOrderMenu } from "./support/orders";
 import { ensureShipFrom } from "./support/rates";
 
 // The invoice print page (SPEC-freight "Pallet paperwork", #243): any order, `invoice.print`, read
@@ -83,8 +83,9 @@ test("QA prints the invoice from the order page, laid out like the store's", asy
   await signInAs(page, ["QA"]);
 
   await page.goto(`/orders/${order.id}`);
-  const print = page.getByRole("link", { name: "Print invoice" });
-  await expect(print).toBeVisible(slowRender);
+  await page.getByRole("button", { name: "More actions" }).click(slowRender);
+  const print = page.getByRole("menuitem", { name: "Print invoice" });
+  await expect(print).toBeVisible();
   await expect(print).toHaveAttribute("href", `/print/orders/${order.id}/invoice?print=1`);
   await expect(print).toHaveAttribute("target", "_blank");
 
@@ -134,7 +135,8 @@ test("a packer has no Print invoice button and can't open the page", async ({ pa
 
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-customer")).toBeVisible(slowRender);
-  await expect(page.getByRole("link", { name: "Print invoice" })).toHaveCount(0);
+  await openOrderMenu(page);
+  await expect(page.getByRole("menuitem", { name: "Print invoice" })).toHaveCount(0);
 
   await page.goto(`/print/orders/${order.id}/invoice`);
   await expect(

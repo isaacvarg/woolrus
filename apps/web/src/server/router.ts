@@ -11,6 +11,7 @@ import {
   archiveLabGroup,
   archiveLabParcel,
   archiveZone,
+  avatarUrl,
   bookFreight,
   boxPickerColumns,
   cancelLabRun,
@@ -161,6 +162,7 @@ import {
   redeemStationSetupCode,
   refreshRates,
   registerStation,
+  removeAvatar,
   removeFromBatch,
   removeLot,
   renameBoxGroup,
@@ -198,6 +200,7 @@ import {
   selectRate,
   sendNoteEarly,
   sendTestEmail,
+  setAvatar,
   setCarrierEnabled,
   setCarrierLabel,
   setLotOverride,
@@ -293,6 +296,7 @@ export const router = implementer.router({
       name: user.name,
       email: publicEmail(user.email),
       image: user.image,
+      avatarUrl: avatarUrl(user),
       roles: user.roles,
       permissions: permissionsFor(user.roles),
       locale: user.locale,
@@ -309,6 +313,12 @@ export const router = implementer.router({
       context.resHeaders?.append("Set-Cookie", preferenceCookie("theme", preferences.theme));
       return preferences;
     }),
+    setAvatar: api.me.setAvatar.handler(({ input, context }) =>
+      setAvatar(db, storage(), context.actor, { id: context.user.id, file: input.file }),
+    ),
+    removeAvatar: api.me.removeAvatar.handler(({ context }) =>
+      removeAvatar(db, context.actor, { id: context.user.id }),
+    ),
   },
   boxes: {
     list: api.boxes.list.handler(({ input, context }) => listBoxes(db, context.actor, input)),
@@ -826,6 +836,12 @@ export const router = implementer.router({
     }),
     revokeBadge: api.users.revokeBadge.handler(({ input, context }) =>
       revokeBadge(db, context.actor, input),
+    ),
+    setAvatar: api.users.setAvatar.handler(({ input, context }) =>
+      setAvatar(db, storage(), context.actor, input),
+    ),
+    removeAvatar: api.users.removeAvatar.handler(({ input, context }) =>
+      removeAvatar(db, context.actor, input),
     ),
   },
   invitations: {

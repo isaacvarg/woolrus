@@ -3,7 +3,7 @@ import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { RPCHandler } from "@orpc/server/fetch";
 import { ResponseHeadersPlugin } from "@orpc/server/plugins";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
-import { contract, NOTE_REQUEST_MAX_BYTES } from "@woolrus/contracts";
+import { AVATAR_MAX_BYTES, contract, NOTE_REQUEST_MAX_BYTES } from "@woolrus/contracts";
 import { resolveActor } from "./actor";
 import { router } from "./router";
 
@@ -34,7 +34,7 @@ export function generateOpenApiSpec() {
   });
 }
 
-/** Every call but a note upload: JSON inputs are small. */
+/** Every call but an upload: JSON inputs are small. */
 const DEFAULT_MAX_BYTES = 1024 * 1024;
 
 /** The procedures that take files: `notes.create` and `notes.update`, over RPC and REST. */
@@ -43,6 +43,23 @@ function isNoteUpload(request: Request): boolean {
   if (request.method === "POST" && /^\/rpc\/notes\/(create|update)$/.test(pathname)) return true;
   if (request.method === "POST" && /^\/api\/v1\/orders\/[^/]+\/notes$/.test(pathname)) return true;
   return request.method === "PATCH" && /^\/api\/v1\/notes\/[^/]+$/.test(pathname);
+}
+
+/** Profile picture uploads (#315): `me.setAvatar` and `users.setAvatar`, over RPC and REST. */
+function isAvatarUpload(request: Request): boolean {
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST" && /^\/rpc\/(me|users)\/setAvatar$/.test(pathname)) return true;
+  return request.method === "PUT" && /^\/api\/v1\/(me|users\/[^/]+)\/avatar$/.test(pathname);
+}
+
+/** One picture at its limit, plus the multipart envelope. */
+const AVATAR_REQUEST_MAX_BYTES = AVATAR_MAX_BYTES + 64 * 1024;
+
+/** The body cap for an upload, or null for any other request. */
+function uploadLimit(request: Request): number | null {
+  if (isNoteUpload(request)) return NOTE_REQUEST_MAX_BYTES;
+  if (isAvatarUpload(request)) return AVATAR_REQUEST_MAX_BYTES;
+  return null;
 }
 
 /** The same request with no body: oRPC still routes it, and `authed` answers as for any call. */
@@ -56,20 +73,21 @@ function withoutBody(request: Request): Request {
 
 /**
  * Runs an API request with a cap on its body, because oRPC reads and parses the whole body before
- * any middleware, auth included. A note upload gets 160 MB, and only once the caller is known: a
- * signed-out one is answered without reading its body. Everything else gets 1 MB. A declared
+ * any middleware, auth included. A note upload gets 160 MB and a profile picture 10 MB, and only
+ * once the caller is known: a signed-out one is answered without reading its body. Everything
+ * else gets 1 MB. A declared
  * length over the cap is refused at once; a body that streams past it stops there and gets 413.
  */
 export async function withBodyLimit(
   incoming: Request,
   run: (request: Request) => Promise<Response>,
 ): Promise<Response> {
-  const upload = isNoteUpload(incoming);
-  if (upload && !(await resolveActor(incoming.headers))) {
+  const upload = uploadLimit(incoming);
+  if (upload !== null && !(await resolveActor(incoming.headers))) {
     incoming.body?.cancel().catch(() => {});
     return run(withoutBody(incoming));
   }
-  const max = upload ? NOTE_REQUEST_MAX_BYTES : DEFAULT_MAX_BYTES;
+  const max = upload ?? DEFAULT_MAX_BYTES;
   if (Number(incoming.headers.get("content-length") ?? 0) > max) {
     return new Response(null, { status: 413 });
   }

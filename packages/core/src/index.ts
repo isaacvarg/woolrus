@@ -56,6 +56,7 @@ export * from "./freight/pickup";
 export * from "./freight/placards";
 export * from "./idempotency";
 export * from "./identity/approvals";
+export * from "./identity/avatars";
 export * from "./identity/credentials";
 export * from "./identity/email";
 export * from "./identity/emails";

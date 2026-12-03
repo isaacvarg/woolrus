@@ -69,7 +69,13 @@
     "logOut": "Cerrar sesión",
     "lock": "Bloquear",
     "switchUser": "Cambiar de usuario",
-    "station": "Estación: {name}"
+    "station": "Estación: {name}",
+    "profilePicture": "Foto de perfil",
+    "uploadPicture": "Subir foto",
+    "replacePicture": "Cambiar foto",
+    "removePicture": "Quitar foto",
+    "pictureSaved": "Foto de perfil guardada",
+    "pictureRemoved": "Foto de perfil quitada"
   },
   "boxes": {
     "title": "Cajas",
@@ -676,7 +682,17 @@
     "sku": "SKU",
     "quantity": "Pedidos",
     "activeQuantity": "Activos",
-    "pickStatusLabel": "Surtido",
+    "qty": "Cant.",
+    "qtyVoided": "{count, plural, one {# anulada} other {# anuladas}}",
+    "qtySpoken": "{ordered} pedidas, {voided} anuladas, {active} por enviar",
+    "lineActions": "Acciones",
+    "workedBy": "Trabajado por",
+    "workedByLabel": "Quién trabajó en {name}",
+    "workStage": {
+      "PICK": "Surtido",
+      "PACK": "Empacado",
+      "QA": "Revisado en QA"
+    },
     "pickStatus": {
       "PENDING": "Sin surtir",
       "PICKED": "Surtido",
@@ -710,9 +726,11 @@
     "packages": "Paquetes",
     "package": "Paquete {number}",
     "packageDiscarded": "Paquete {number} (descartado)",
-    "noBox": "Sin caja todavía",
-    "units": "{count, plural, one {# unidad} other {# unidades}}",
     "liveLabel": "Etiqueta",
+    "labelCost": "Costo de la etiqueta: {cost}",
+    "packageMenu": "Acciones del paquete {number}",
+    "packageAddNote": "Añadir nota",
+    "packageContents": "Contenido del paquete {number}",
     "actions": {
       "beginPicking": "Comenzar surtido",
       "completePicking": "Terminar surtido",
@@ -774,7 +792,13 @@
     "moveZoneTitle": "Mover a zona",
     "moveZoneHint": "Se conserva lo ya recolectado, empacado y revisado. El pedido pasa a la primera etapa de la nueva zona que aún no ha hecho.",
     "newZone": "Nueva zona",
-    "movedZone": "El pedido {number} pasó a {zone}, en {status}."
+    "movedZone": "El pedido {number} pasó a {zone}, en {status}.",
+    "bar": {
+      "claimedBy": "Tomado por",
+      "unclaimed": "Sin tomar",
+      "more": "Más",
+      "moreLabel": "Más acciones"
+    }
   },
   "pushErrors": {
     "title": "Errores de envío a Woo",
@@ -853,6 +877,9 @@
     "guaranteed": "Garantizada",
     "quoteOnly": "Solo cotización",
     "selected": "Seleccionada",
+    "chosen": "Servicio elegido para el paquete {number}",
+    "showQuotes": "{count, plural, one {Mostrar la # cotización} other {Mostrar las # cotizaciones}}",
+    "hideQuotes": "Ocultar cotizaciones",
     "expired": "Vencida",
     "refresh": "Actualizar tarifas",
     "refreshing": "Obteniendo las tarifas de nuevo.",
@@ -874,6 +901,14 @@
       "CHEAPEST_UNAVAILABLE": "La más barata no estaba disponible o falló",
       "OTHER": "Otro"
     }
+  },
+  "packageSummary": {
+    "custom": "Tamaño personalizado",
+    "pallet": "Tarima",
+    "noBox": "Sin caja todavía",
+    "dimensions": "Dimensiones",
+    "weight": "Peso",
+    "missing": "Sin registrar"
   },
   "pack": {
     "title": "Empacar #{number}",
@@ -1017,7 +1052,6 @@
     "packages": "Paquetes",
     "package": "Paquete {number}",
     "packageTile": "Paquete {number}, {verified} de {total} verificados",
-    "box": "Caja: {name}",
     "customBox": "Tamaño personalizado",
     "checks": "{count, plural, one {# control} other {# controles}}",
     "acknowledge": "Reconocer",
@@ -1085,7 +1119,6 @@
     "drawerOpen": "Vista rápida",
     "openOrder": "Abrir pedido",
     "priorityLabel": "Prioridad: {level}",
-    "noWeight": "Sin peso",
     "drawerTitle": "Pedido {number}",
     "drawerClose": "Cerrar vista rápida",
     "drawerAddress": "Enviar a",
@@ -1128,7 +1161,6 @@
     "lotReplaceHint": "Escanea el código QR de la etiqueta del lote o escribe su número de lote.",
     "lotReplaceSave": "Reemplazar",
     "pallet": "Tarima {number} de {total}",
-    "palletKind": "Tarima",
     "palletTile": "Tarima {number}, {verified} de {total} verificados",
     "lines": "Artículos recolectados",
     "linesHint": "Revisa los artículos recolectados antes de empacarlos."
@@ -1518,6 +1550,7 @@
     "added": "Nota agregada.",
     "customerVisible": "Visible para el cliente",
     "customerVisibleHint": "WooCommerce se la envía por correo al cliente cuando se envía el pedido. Déjala desactivada para notas del equipo.",
+    "customerVisibleInfo": "Sobre las notas que ve el cliente",
     "customerBadge": "Cliente",
     "formerUser": "Usuario anterior",
     "atStation": "en {station}",
@@ -2078,6 +2111,11 @@
       "labelBought": "El pedido #{number} tiene una etiqueta de envío. Anúlala primero con un reempaque.",
       "tooMany": "Un pedido combinado tiene como máximo 10 pedidos.",
       "splitFirst": "El pedido #{number} está en un pedido combinado. Sepáralo del grupo antes de cancelarlo."
+    },
+    "avatar": {
+      "fileTooLarge": "Esa imagen es demasiado grande. Las fotos de perfil pueden tener hasta 10 MB.",
+      "fileType": "Las fotos de perfil deben ser JPEG, PNG o WebP.",
+      "imageTooLarge": "Esa imagen tiene demasiados píxeles (más de 40 megapíxeles). Usa una más pequeña."
     },
     "kits": {
       "nameTaken": "Ya existe otro kit activo con este nombre.",
@@ -3076,18 +3114,6 @@
     "title": "Historial",
     "empty": "Todavía no ha pasado nada con este pedido.",
     "truncated": "Se muestran las últimas {count} entradas. La actividad anterior no aparece.",
-    "filters": "Filtrar por categoría",
-    "all": "Todo",
-    "category": {
-      "status": "Estado",
-      "picking": "Surtido",
-      "packing": "Empaque",
-      "qa": "Control de calidad",
-      "shipping": "Envío",
-      "problems": "Problemas",
-      "notes": "Notas",
-      "store": "Tienda"
-    },
     "system": {
       "store-sync": "Sincronización con la tienda",
       "operations": "Operaciones",
@@ -3096,7 +3122,6 @@
       "unknown": "Sistema"
     },
     "at": "en {station}",
-    "grouped": "{count, plural, one {# vez} other {# veces}}, {from}–{to}",
     "showMembers": "Ver cada una",
     "hideMembers": "Ocultar",
     "showDetails": "Qué cambió",
@@ -3143,6 +3168,36 @@
       "PickBatch": "un lote de surtido",
       "Product": "un producto",
       "other": "algo"
+    },
+    "kinds": {
+      "label": "Mostrar en el registro",
+      "people": "Personas",
+      "issues": "Problemas",
+      "shipping": "Envío",
+      "system": "Sistema"
+    },
+    "filteredEmpty": "No hay nada que mostrar. Activa más filtros arriba.",
+    "stageNone": "Antes de cualquier etapa",
+    "stageCount": "{count, plural, one {# evento} other {# eventos}}",
+    "stageCurrent": "actual",
+    "moreDetails": "Detalles",
+    "lessDetails": "Ocultar detalles",
+    "exactTime": "El {time}",
+    "run": {
+      "generic": "{count, plural, one {# cambio en {entity}} other {# cambios en {entity}}}",
+      "pick_scan": "{count, plural, one {Escaneó # artículo} other {Escaneó # artículos}}",
+      "pick_pickLine": "{count, plural, one {Surtió # línea} other {Surtió # líneas}}",
+      "pick_unpickLine": "{count, plural, one {Deshizo el surtido de # línea} other {Deshizo el surtido de # líneas}}",
+      "package_scan": "{count, plural, one {Escaneó # artículo en una caja} other {Escaneó # artículos en cajas}}",
+      "package_packUnits": "{count, plural, one {Empacó unidades # vez} other {Empacó unidades # veces}}",
+      "package_unpackUnits": "{count, plural, one {Desempacó unidades # vez} other {Desempacó unidades # veces}}",
+      "lot_scan": "{count, plural, one {Escaneó # lote} other {Escaneó # lotes}}",
+      "packageItem_scan": "{count, plural, one {Escaneó # artículo en QA} other {Escaneó # artículos en QA}}",
+      "packageItem_verify": "{count, plural, one {Verificó # línea} other {Verificó # líneas}}",
+      "packageItem_unverify": "{count, plural, one {Quitó # verificación} other {Quitó # verificaciones}}",
+      "orderItem_scan": "{count, plural, one {Escaneó # artículo recolectado} other {Escaneó # artículos recolectados}}",
+      "orderItem_verify": "{count, plural, one {Verificó # línea recolectada} other {Verificó # líneas recolectadas}}",
+      "orderItem_unverify": "{count, plural, one {Quitó # verificación de línea recolectada} other {Quitó # verificaciones de líneas recolectadas}}"
     }
   },
   "zones": {

@@ -2,7 +2,13 @@ import { expect, type Page, test } from "@playwright/test";
 import en from "@woolrus/i18n/messages/en.json" with { type: "json" };
 import { signInAs } from "./support/auth";
 import { openNav } from "./support/nav";
-import { changeOrderQuietly, createOrder, deleteCreatedOrders } from "./support/orders";
+import {
+  changeOrderQuietly,
+  chooseOrderAction,
+  createOrder,
+  deleteCreatedOrders,
+  openOrderMenu,
+} from "./support/orders";
 import { deleteCreatedRules, trackRules } from "./support/priority-rules";
 import { withSettingsLock } from "./support/settings-lock";
 import { inZone } from "./support/zones";
@@ -150,7 +156,7 @@ test("another browser's queue and order page update live when an order moves", a
     // Well inside the 30 s polling fallback, so only the live event can explain it.
     await expect(watchedRow).toHaveCount(0, { timeout: 10_000 });
     await expect(detail.getByTestId("order-status")).toHaveText("Picking", { timeout: 10_000 });
-    await expect(detail.getByText("Claimed by E2E PICKER")).toBeVisible();
+    await expect(detail.getByTestId("claim-chip")).toContainText("Claimed by E2E PICKER");
   } finally {
     await watcher.close();
   }
@@ -250,7 +256,7 @@ test("the detail page shows the header, read-only lines and the history", async 
   // Begin Picking lands on the pick screen (SPEC-picking); this test is about the detail page.
   await expect(page).toHaveURL(inZone(`/pick/${order.id}`));
   await page.goto(`/orders/${order.id}?tab=history`);
-  await expect(page.getByText("Claimed by E2E PICKER")).toBeVisible();
+  await expect(page.getByTestId("claim-chip")).toContainText("Claimed by E2E PICKER");
   await expect(historyPanel(page).locator("li[data-category]").first()).toContainText(
     "Moved from Pending to Picking",
   );
@@ -304,7 +310,8 @@ test("a completion refused by its gate shows what's missing", async ({ page }) =
   // Begin Picking lands on the pick screen (SPEC-picking); this test is about the detail page.
   await expect(page).toHaveURL(inZone(`/pick/${order.id}`));
   await page.goto(`/orders/${order.id}`);
-  await page.getByRole("button", { name: "Complete Picking" }).click();
+  // Picking's primary step is its pick screen; Complete Picking is in the More menu.
+  await chooseOrderAction(page, "Complete Picking");
 
   const refused = page.getByRole("alert").filter({ hasText: "This stage isn't finished yet." });
   await expect(refused.getByRole("listitem")).toHaveText(["E2E item hasn't been picked."]);
@@ -326,8 +333,10 @@ test("a second picker sees the claim and takes the order over after confirming",
   try {
     await signInAs(other, ["PICKER", "PACKER"]);
     await other.goto(`/orders/${order.id}?tab=history`);
-    await expect(other.getByText("Claimed by E2E PICKER")).toBeVisible();
-    await expect(other.getByRole("button", { name: "Complete Picking" })).toHaveCount(0);
+    await expect(other.getByTestId("claim-chip")).toContainText("Claimed by E2E PICKER");
+    await openOrderMenu(other);
+    await expect(other.getByRole("menuitem", { name: "Complete Picking" })).toHaveCount(0);
+    await other.keyboard.press("Escape");
 
     await other.getByRole("button", { name: "Take over" }).click();
     const dialog = other.getByRole("dialog", { name: "Take over this order?" });
@@ -335,8 +344,10 @@ test("a second picker sees the claim and takes the order over after confirming",
     await dialog.getByRole("button", { name: "Take over" }).click();
 
     await expect(toasts(other).getByText(`You took over order ${order.number}.`)).toBeVisible();
-    await expect(other.getByText("Claimed by E2E PICKER+PACKER")).toBeVisible();
-    await expect(other.getByRole("button", { name: "Complete Picking" })).toBeVisible();
+    await expect(other.getByTestId("claim-chip")).toContainText("Claimed by E2E PICKER+PACKER");
+    await openOrderMenu(other);
+    await expect(other.getByRole("menuitem", { name: "Complete Picking" })).toBeVisible();
+    await other.keyboard.press("Escape");
     await expect(historyPanel(other).locator("li[data-category]").first()).toContainText(
       "Took the order over from E2E PICKER",
     );
@@ -356,7 +367,7 @@ test("an order put on hold appears in On Hold and resumes to its stage", async (
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-status")).toHaveText("Picking");
 
-  await page.getByRole("button", { name: "Hold" }).click();
+  await chooseOrderAction(page, "Hold");
   const dialog = page.getByRole("dialog", { name: "Put this order on hold" });
   // A reason is required.
   await dialog.getByRole("button", { name: "Hold" }).click();
@@ -385,15 +396,16 @@ test("an admin cancels an order with a reason; a picker can't", async ({ page, b
     await signInAs(picker, ["PICKER"]);
     await picker.goto(`/orders/${order.id}`);
     await expect(picker.getByRole("button", { name: "Begin Picking" })).toBeVisible();
-    await expect(picker.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
-    await expect(picker.getByRole("button", { name: "Force status" })).toHaveCount(0);
+    await openOrderMenu(picker);
+    await expect(picker.getByRole("menuitem", { name: "Cancel order" })).toHaveCount(0);
+    await expect(picker.getByRole("menuitem", { name: "Force status" })).toHaveCount(0);
   } finally {
     await picker.context().close();
   }
 
   await signInAs(page, ["ADMIN"]);
   await page.goto(`/orders/${order.id}?tab=history`);
-  await page.getByRole("button", { name: "Cancel order" }).click();
+  await chooseOrderAction(page, "Cancel order");
   const dialog = page.getByRole("dialog", { name: "Cancel this order" });
   await dialog.getByRole("textbox", { name: "Reason" }).fill("Customer asked");
   await dialog.getByRole("button", { name: "Cancel order" }).click();
@@ -409,7 +421,7 @@ test("an admin forces an order to another status with a reason", async ({ page }
   const order = await createOrder();
   await signInAs(page, ["ADMIN"]);
   await page.goto(`/orders/${order.id}?tab=history`);
-  await page.getByRole("button", { name: "Force status" }).click();
+  await chooseOrderAction(page, "Force status");
   const dialog = page.getByRole("dialog", { name: "Force status" });
   // React Aria keeps the input visually hidden; people tap the label.
   await dialog.getByText("QA", { exact: true }).click();

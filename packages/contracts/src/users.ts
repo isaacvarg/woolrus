@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { base, Id, IdempotencyKey } from "./base";
-import { Role } from "./me";
+import { AvatarResult, Role } from "./me";
 
 /** A user as admins see them. Has flags for a PIN and badge, never their hashes. */
 export const UserSummary = z.object({
@@ -19,6 +19,8 @@ export const UserSummary = z.object({
   lastActiveAt: z.date().nullable(),
   /** The zones they work in (SPEC-zones "Zone access"). Admins work in every zone whatever this says. */
   zoneIds: z.array(Id),
+  /** Their profile picture, or null for initials. */
+  avatarUrl: z.string().nullable(),
 });
 export type UserSummary = z.infer<typeof UserSummary>;
 
@@ -111,6 +113,9 @@ export const UserListPage = z.object({
   pageSize: z.number().int(),
 });
 export type UserListPage = z.infer<typeof UserListPage>;
+
+export const SetUserAvatarInput = z.object({ id: Id, file: z.file() });
+export type SetUserAvatarInput = z.infer<typeof SetUserAvatarInput>;
 
 export const users = {
   list: base
@@ -217,4 +222,24 @@ export const users = {
     })
     .input(z.object({ id: Id }))
     .output(UserSummary),
+
+  setAvatar: base
+    .route({
+      method: "PUT",
+      path: "/users/{id}/avatar",
+      tags: ["Users"],
+      summary: "Upload or replace a user's profile picture",
+    })
+    .input(SetUserAvatarInput)
+    .output(AvatarResult),
+
+  removeAvatar: base
+    .route({
+      method: "DELETE",
+      path: "/users/{id}/avatar",
+      tags: ["Users"],
+      summary: "Remove a user's profile picture",
+    })
+    .input(z.object({ id: Id }))
+    .output(AvatarResult),
 };

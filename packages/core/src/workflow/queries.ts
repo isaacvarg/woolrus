@@ -24,6 +24,7 @@ import { activeKitMatcher, kitLineFields, kitLineInclude } from "../kits/lines";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
 import { lineAndPackageNoteCounts, noteCounts } from "../notes/targets";
+import { packageMeasuresSelect, toPackageMeasures } from "../packing/measures";
 import { type Actor, assertCan } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { externalChangeOf } from "../sync/review";
@@ -32,7 +33,8 @@ import { allowedActions } from "./actions";
 import { toOrderDetails } from "./detail";
 import { floorLineSql, isFloorLine, isPhysicalLine, isSoldAsLine } from "./floor-lines";
 import { liveLabelStatuses } from "./gates";
-import { displayName, nameFields } from "./people";
+import { lineWorkers } from "./line-workers";
+import { displayName, refFields, userRef } from "./people";
 
 // Read models for the floor (SPEC-workflow "Reads"). Queues are keyset-paged on the
 // (status, priority desc, ordered_at) index, QA and Ready on (zone, status, status_changed_at), and
@@ -469,6 +471,16 @@ export function toAttributes(stored: Prisma.JsonValue): LineAttribute[] {
   return parsed.success ? parsed.data : [];
 }
 
+/** A live label's price: its selected rate's quote, else what the provider billed. */
+function labelCost(
+  label:
+    | { quotedAmountCents: number | null; costCents: number | null; currency: string }
+    | undefined,
+): { amountCents: number; currency: string } | null {
+  const amountCents = label?.quotedAmountCents ?? label?.costCents ?? null;
+  return label && amountCents !== null ? { amountCents, currency: label.currency } : null;
+}
+
 /** One order for its detail page, with the buttons the caller may use. */
 export async function getOrder(
   db: DbTx,
@@ -486,19 +498,33 @@ export async function getOrder(
         include: {
           product: { select: lotRuleProductSelect },
           voids: { where: { undoneAt: null }, select: { quantity: true } },
-          pickedBy: { select: nameFields },
+          pickedBy: { select: refFields },
+          qaVerifiedBy: { select: refFields },
           ...kitLineInclude,
         },
       },
       packages: {
         orderBy: { number: "asc" },
         include: {
-          box: { select: { name: true } },
+          box: packageMeasuresSelect.box,
           items: {
-            select: { orderItemId: true, quantity: true, lots: { orderBy: lotOrder } },
+            select: {
+              orderItemId: true,
+              quantity: true,
+              lots: { orderBy: lotOrder },
+              packedAt: true,
+              packedBy: { select: refFields },
+              qaVerifiedAt: true,
+              qaVerifiedQuantity: true,
+              qaVerifiedBy: { select: refFields },
+            },
             orderBy: [{ packedAt: "asc" }, { id: "asc" }],
           },
-          labels: { where: { status: { in: [...liveLabelStatuses] } }, select: { id: true } },
+          labels: {
+            where: { status: { in: [...liveLabelStatuses] } },
+            select: { quotedAmountCents: true, costCents: true, currency: true },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          },
         },
       },
     },
@@ -526,9 +552,11 @@ export async function getOrder(
   if (!detail) throw notFound();
   const combined = (await combinedRefs(db, [id])).get(id) ?? null;
   const externalChange = externalChangeOf(order);
-  const names = new Map(order.items.map((i) => [i.id, i.name]));
+  const lineById = new Map(order.items.map((i) => [i.id, i]));
   const settings = await loadSettings(db);
   const kitNow = await activeKitMatcher(db, order.items);
+  // Who packed and QA'd each line comes from its live boxes (#316); a discarded box's work is undone.
+  const boxLines = order.packages.flatMap((p) => (p.discardedAt === null ? p.items : []));
   const lotLines = new Set(
     order.items.flatMap((i) =>
       i.product && !isSoldAsLine(i) && needsLot(i.product, settings) ? [i.id] : [],
@@ -553,8 +581,24 @@ export async function getOrder(
       pickStatus: i.pickStatus,
       pickedQuantity: i.pickedQuantity,
       substitutionNote: i.substitutionNote,
-      pickedBy: i.pickedBy ? { name: displayName(i.pickedBy) } : null,
+      pickedBy: i.pickedBy ? userRef(i.pickedBy) : null,
       pickedAt: i.pickedAt,
+      packedBy: lineWorkers(
+        boxLines
+          .filter((b) => b.orderItemId === i.id)
+          .map((b) => ({ user: b.packedBy, at: b.packedAt, quantity: b.quantity })),
+      ),
+      // QA verifies the line itself before packing, or its box lines after (SPEC-zones).
+      qaBy: lineWorkers([
+        { user: i.qaVerifiedBy, at: i.qaVerifiedAt, quantity: i.qaVerifiedQuantity },
+        ...boxLines
+          .filter((b) => b.orderItemId === i.id)
+          .map((b) => ({
+            user: b.qaVerifiedBy,
+            at: b.qaVerifiedAt,
+            quantity: b.qaVerifiedQuantity,
+          })),
+      ]),
       attributes: toAttributes(i.attributes),
       noteCount: notes.items.get(i.id) ?? 0,
       ...kitLineFields(i, kitNow),
@@ -562,25 +606,18 @@ export async function getOrder(
     packages: order.packages.map((p) => ({
       id: p.id,
       number: p.number,
-      boxName: p.box?.name ?? null,
-      dimensions:
-        p.lengthIn && p.widthIn && p.heightIn
-          ? {
-              lengthIn: p.lengthIn.toNumber(),
-              widthIn: p.widthIn.toNumber(),
-              heightIn: p.heightIn.toNumber(),
-            }
-          : null,
-      weightOz: p.weightOz === null ? null : p.weightOz.toNumber(),
+      ...toPackageMeasures(p),
       units: p.items.reduce((sum, it) => sum + it.quantity, 0),
       items: p.items.map((it) => ({
         orderItemId: it.orderItemId,
-        name: names.get(it.orderItemId) ?? "",
+        name: lineById.get(it.orderItemId)?.name ?? "",
+        imageUrl: lineById.get(it.orderItemId)?.imageUrl ?? null,
         quantity: it.quantity,
         needsLot: lotLines.has(it.orderItemId),
         lots: toLotDtos(it.lots),
       })),
       liveLabel: p.labels.length > 0,
+      labelCost: labelCost(p.labels[0]),
       discarded: p.discardedAt !== null,
       noteCount: notes.packages.get(p.id) ?? 0,
     })),

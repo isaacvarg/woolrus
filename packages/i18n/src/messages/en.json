@@ -69,7 +69,13 @@
     "logOut": "Log out",
     "lock": "Lock",
     "switchUser": "Switch user",
-    "station": "Station: {name}"
+    "station": "Station: {name}",
+    "profilePicture": "Profile picture",
+    "uploadPicture": "Upload picture",
+    "replacePicture": "Replace picture",
+    "removePicture": "Remove picture",
+    "pictureSaved": "Profile picture saved",
+    "pictureRemoved": "Profile picture removed"
   },
   "boxes": {
     "title": "Boxes",
@@ -676,7 +682,17 @@
     "sku": "SKU",
     "quantity": "Ordered",
     "activeQuantity": "Active",
-    "pickStatusLabel": "Pick",
+    "qty": "Qty",
+    "qtyVoided": "{count} voided",
+    "qtySpoken": "{ordered} ordered, {voided} voided, {active} to ship",
+    "lineActions": "Actions",
+    "workedBy": "Worked by",
+    "workedByLabel": "Who worked on {name}",
+    "workStage": {
+      "PICK": "Picked",
+      "PACK": "Packed",
+      "QA": "QA'd"
+    },
     "pickStatus": {
       "PENDING": "Not picked",
       "PICKED": "Picked",
@@ -710,9 +726,11 @@
     "packages": "Packages",
     "package": "Package {number}",
     "packageDiscarded": "Package {number} (discarded)",
-    "noBox": "No box yet",
-    "units": "{count, plural, one {# unit} other {# units}}",
     "liveLabel": "Label",
+    "labelCost": "Label cost: {cost}",
+    "packageMenu": "Actions for package {number}",
+    "packageAddNote": "Add note",
+    "packageContents": "Contents of package {number}",
     "actions": {
       "beginPicking": "Begin Picking",
       "completePicking": "Complete Picking",
@@ -774,7 +792,13 @@
     "moveZoneTitle": "Move to zone",
     "moveZoneHint": "Finished picking, packing and QA are kept. The order goes to the first stage of the new zone it hasn't done.",
     "newZone": "New zone",
-    "movedZone": "Order {number} moved to {zone}, in {status}."
+    "movedZone": "Order {number} moved to {zone}, in {status}.",
+    "bar": {
+      "claimedBy": "Claimed by",
+      "unclaimed": "Unclaimed",
+      "more": "More",
+      "moreLabel": "More actions"
+    }
   },
   "pushErrors": {
     "title": "Push errors",
@@ -853,6 +877,9 @@
     "guaranteed": "Guaranteed",
     "quoteOnly": "Quote only",
     "selected": "Selected",
+    "chosen": "Chosen service for package {number}",
+    "showQuotes": "{count, plural, one {Show the # quote} other {Show all # quotes}}",
+    "hideQuotes": "Hide quotes",
     "expired": "Expired",
     "refresh": "Refresh rates",
     "refreshing": "Fetching the rates again.",
@@ -874,6 +901,14 @@
       "CHEAPEST_UNAVAILABLE": "Cheapest unavailable or failed",
       "OTHER": "Other"
     }
+  },
+  "packageSummary": {
+    "custom": "Custom size",
+    "pallet": "Pallet",
+    "noBox": "No box yet",
+    "dimensions": "Dimensions",
+    "weight": "Weight",
+    "missing": "Not recorded"
   },
   "pack": {
     "title": "Pack #{number}",
@@ -1017,7 +1052,6 @@
     "packages": "Packages",
     "package": "Package {number}",
     "packageTile": "Package {number}, {verified} of {total} verified",
-    "box": "Box: {name}",
     "customBox": "Custom size",
     "checks": "{count, plural, one {# check} other {# checks}}",
     "acknowledge": "Acknowledge",
@@ -1085,7 +1119,6 @@
     "drawerOpen": "Quick view",
     "openOrder": "Open order",
     "priorityLabel": "Priority: {level}",
-    "noWeight": "No weight",
     "drawerTitle": "Order {number}",
     "drawerClose": "Close quick view",
     "drawerAddress": "Ship to",
@@ -1128,7 +1161,6 @@
     "lotReplaceHint": "Scan the lot label's QR code or type its lot number.",
     "lotReplaceSave": "Replace",
     "pallet": "Pallet {number} of {total}",
-    "palletKind": "Pallet",
     "palletTile": "Pallet {number}, {verified} of {total} verified",
     "lines": "Picked items",
     "linesHint": "Check the picked items before they are packed."
@@ -1518,6 +1550,7 @@
     "added": "Note added.",
     "customerVisible": "Visible to the customer",
     "customerVisibleHint": "WooCommerce emails it to the customer when the order ships. Leave it off for notes meant for the team.",
+    "customerVisibleInfo": "About notes the customer sees",
     "customerBadge": "Customer",
     "formerUser": "Former user",
     "atStation": "at {station}",
@@ -2078,6 +2111,11 @@
       "labelBought": "Order #{number} has a shipping label. Void it with a repack first.",
       "tooMany": "A combined order holds at most 10 orders.",
       "splitFirst": "Order #{number} is in a combined order. Split it from the group before cancelling it."
+    },
+    "avatar": {
+      "fileTooLarge": "That picture is too big. Profile pictures can be up to 10 MB.",
+      "fileType": "Profile pictures must be JPEG, PNG or WebP.",
+      "imageTooLarge": "That picture has too many pixels (over 40 megapixels). Use a smaller one."
     },
     "kits": {
       "nameTaken": "Another active kit already has this name.",
@@ -3076,18 +3114,6 @@
     "title": "History",
     "empty": "Nothing has happened to this order yet.",
     "truncated": "Showing the latest {count} entries. Older activity is left out.",
-    "filters": "Filter by category",
-    "all": "All",
-    "category": {
-      "status": "Status",
-      "picking": "Picking",
-      "packing": "Packing",
-      "qa": "QA",
-      "shipping": "Shipping",
-      "problems": "Problems",
-      "notes": "Notes",
-      "store": "Store"
-    },
     "system": {
       "store-sync": "Store sync",
       "operations": "Operations",
@@ -3096,7 +3122,6 @@
       "unknown": "System"
     },
     "at": "at {station}",
-    "grouped": "{count, plural, one {# time} other {# times}}, {from}–{to}",
     "showMembers": "Show each",
     "hideMembers": "Hide each",
     "showDetails": "What changed",
@@ -3143,6 +3168,36 @@
       "PickBatch": "a pick batch",
       "Product": "a product",
       "other": "something"
+    },
+    "kinds": {
+      "label": "Show in the log",
+      "people": "People",
+      "issues": "Issues",
+      "shipping": "Shipping",
+      "system": "System"
+    },
+    "filteredEmpty": "Nothing to show. Turn on more filters above.",
+    "stageNone": "Before any stage",
+    "stageCount": "{count, plural, one {# event} other {# events}}",
+    "stageCurrent": "current",
+    "moreDetails": "Details",
+    "lessDetails": "Hide details",
+    "exactTime": "At {time}",
+    "run": {
+      "generic": "{count, plural, one {# change to {entity}} other {# changes to {entity}}}",
+      "pick_scan": "{count, plural, one {Scanned # item} other {Scanned # items}}",
+      "pick_pickLine": "{count, plural, one {Picked # line} other {Picked # lines}}",
+      "pick_unpickLine": "{count, plural, one {Unpicked # line} other {Unpicked # lines}}",
+      "package_scan": "{count, plural, one {Scanned # item into a box} other {Scanned # items into boxes}}",
+      "package_packUnits": "{count, plural, one {Packed units # time} other {Packed units # times}}",
+      "package_unpackUnits": "{count, plural, one {Unpacked units # time} other {Unpacked units # times}}",
+      "lot_scan": "{count, plural, one {Scanned # lot} other {Scanned # lots}}",
+      "packageItem_scan": "{count, plural, one {Scanned # item in QA} other {Scanned # items in QA}}",
+      "packageItem_verify": "{count, plural, one {Verified # line} other {Verified # lines}}",
+      "packageItem_unverify": "{count, plural, one {Cleared # verification} other {Cleared # verifications}}",
+      "orderItem_scan": "{count, plural, one {Scanned # picked item} other {Scanned # picked items}}",
+      "orderItem_verify": "{count, plural, one {Verified # picked line} other {Verified # picked lines}}",
+      "orderItem_unverify": "{count, plural, one {Cleared # picked-line verification} other {Cleared # picked-line verifications}}"
     }
   },
   "zones": {

@@ -1,8 +1,23 @@
+import type { UserRef } from "@woolrus/contracts";
 import type { DbTx } from "@woolrus/db";
+import { avatarUrl } from "../identity/avatars";
 import { publicEmail } from "../identity/station-only";
 
 /** The user fields `displayName` needs, for a Prisma `select`. */
 export const nameFields = { name: true, email: true } as const;
+
+/** The user fields `userRef` needs, for a Prisma `select`. */
+export const refFields = { id: true, name: true, email: true, avatarKey: true } as const;
+
+/** A person in a view: display name and profile picture URL (null for initials). */
+export function userRef(user: {
+  id: string;
+  name: string;
+  email: string;
+  avatarKey: string | null;
+}): UserRef {
+  return { id: user.id, name: displayName(user), avatarUrl: avatarUrl(user) };
+}
 
 /**
  * How workflow shows a person: their name, or their email until they have one (magic-link sign-up

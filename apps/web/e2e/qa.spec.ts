@@ -96,18 +96,17 @@ test("the package shows its box with inside or outside dimensions by setting, se
       try {
         await db.settings.updateMany({ data: { boxDimensionsShown: "INSIDE" } });
         await page.goto(`/qa/${order.id}`);
-        const boxLine = page.getByTestId("qa-package-box");
-        await expect(boxLine).toContainText(`Box: ${box.name}`);
-        await expect(page.getByTestId("qa-package-dimensions")).toHaveText("· 10 × 8 × 6 in");
+        await expect(page.getByTestId("package-box")).toHaveText(box.name);
+        await expect(page.getByTestId("package-dimensions")).toContainText("10 × 8 × 6 in");
         // The box line is the weight's size, not a smaller caption.
         const size = (testId: string) =>
           page.getByTestId(testId).evaluate((el) => getComputedStyle(el).fontSize);
-        expect(await size("qa-package-box")).toBe(await size("qa-package-weight"));
+        expect(await size("package-box")).toBe(await size("package-weight"));
         await page.screenshot({ path: "test-results/qa-package-card.png" });
 
         await db.settings.updateMany({ data: { boxDimensionsShown: "OUTSIDE" } });
         await page.reload();
-        await expect(page.getByTestId("qa-package-dimensions")).toHaveText("· 11 × 9 × 7 in");
+        await expect(page.getByTestId("package-dimensions")).toContainText("11 × 9 × 7 in");
       } finally {
         await db.settings.updateMany({ data: { boxDimensionsShown } });
       }
