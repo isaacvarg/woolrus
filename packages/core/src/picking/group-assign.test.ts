@@ -5,6 +5,7 @@ import {
   assignPickGroups,
   type GroupLine,
   type GroupOrder,
+  pickGroupsOf,
 } from "./group-assign";
 
 // SPEC-picking A2, success criterion 24: assignment is pure, so these need no database.
@@ -340,5 +341,36 @@ describe("assignPickGroups", () => {
     expect(assignPickGroups(orders, groups, limits)).toEqual(
       assignPickGroups(orders, groups, limits),
     );
+  });
+});
+
+describe("pickGroupsOf", () => {
+  it("names the first matching group, or every match when orders may sit in several", () => {
+    const soap = group(name("soap"));
+    const bars = group(name("bar"));
+    const loner = group(name("candle"));
+    const both = order([line({ name: "Soap Bar" })]);
+    const groups = [soap, bars, loner];
+    expect(pickGroupsOf(both, groups, false)).toEqual([soap.id]);
+    expect(pickGroupsOf(both, groups, true)).toEqual([soap.id, bars.id]);
+    expect(pickGroupsOf(order([line({ name: "Lotion" })]), groups, true)).toEqual([]);
+  });
+
+  it("agrees with the cards assignPickGroups builds", () => {
+    const groups = [group(name("soap")), only(sku("BAR")), group(name("bar"))];
+    const orders = [
+      order([line({ name: "Soap Bar", sku: "BAR-1" })]),
+      order([line({ name: "Lotion", sku: "BAR-2" })]),
+      order([line({ name: "Candle" })]),
+    ];
+    for (const allowMultiple of [false, true]) {
+      const cards = assignPickGroups(orders, groups, { ...limits, allowMultiple });
+      for (const o of orders) {
+        const fromCards = groups
+          .filter((_, index) => ids(cards[index])?.includes(o.id))
+          .map((gr) => gr.id);
+        expect(pickGroupsOf(o, groups, allowMultiple)).toEqual(fromCards);
+      }
+    }
   });
 });

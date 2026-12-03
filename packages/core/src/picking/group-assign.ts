@@ -60,6 +60,25 @@ function orderMatches(order: GroupOrder, group: AssignGroup): boolean {
 }
 
 /**
+ * The ids of the groups (in `position` order) an order falls into: the first that matches, or every
+ * one that does when `allowMultiple`. Empty means the catch-all. Insert rules' pick group condition
+ * reads this, so it agrees with the Pending queue.
+ */
+export function pickGroupsOf(
+  order: GroupOrder,
+  groups: readonly AssignGroup[],
+  allowMultiple: boolean,
+): string[] {
+  const ids: string[] = [];
+  for (const group of groups) {
+    if (!orderMatches(order, group)) continue;
+    ids.push(group.id);
+    if (!allowMultiple) break;
+  }
+  return ids;
+}
+
+/**
  * Sorts `orders` (already in queue order: priority desc, oldest, id, and holding only lines a
  * batch walks for) into `groups` (in `position` order), then the catch-all, which holds the orders
  * no group matched. One entry per group, empty ones included, so the screen's layout stays put.
@@ -69,23 +88,18 @@ export function assignPickGroups(
   groups: readonly AssignGroup[],
   { allowMultiple, maxOrders, maxWeightOz }: GroupLimits,
 ): PickGroupCard[] {
-  const members: GroupOrder[][] = groups.map(() => []);
+  const members = new Map<string, GroupOrder[]>(groups.map((group) => [group.id, []]));
   const rest: GroupOrder[] = [];
   for (const order of orders) {
-    let matched = false;
-    for (const [index, group] of groups.entries()) {
-      if (!orderMatches(order, group)) continue;
-      members[index]?.push(order);
-      matched = true;
-      if (!allowMultiple) break;
-    }
-    if (!matched) rest.push(order);
+    const ids = pickGroupsOf(order, groups, allowMultiple);
+    for (const id of ids) members.get(id)?.push(order);
+    if (ids.length === 0) rest.push(order);
   }
 
   const limits = { maxOrders, maxWeightOz };
   return [
-    ...groups.map((group, index) =>
-      toCard({ id: group.id, name: group.name }, members[index] ?? [], limits),
+    ...groups.map((group) =>
+      toCard({ id: group.id, name: group.name }, members.get(group.id) ?? [], limits),
     ),
     toCard(null, rest, limits),
   ];
