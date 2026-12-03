@@ -1,6 +1,7 @@
 import { type ActivityCategory, activityMessageKey } from "@woolrus/contracts";
 import { combineActions } from "./combine";
 import { freightActions } from "./freight";
+import { insertActions } from "./inserts";
 import { noteActions } from "./notes";
 import { packingActions } from "./packing";
 import { pickingActions } from "./picking";
@@ -31,6 +32,7 @@ export const actionRegistry = {
   ...scanMissActions,
   ...noteActions,
   ...storeActions,
+  ...insertActions,
 } satisfies Record<string, ActionSpec>;
 
 export type ActivityAction = keyof typeof actionRegistry;

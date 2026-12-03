@@ -16,6 +16,7 @@ import {
 } from "@/components/exceptions/report-issue-dialog";
 import { VoidDialog } from "@/components/exceptions/void-dialog";
 import { VoidRow } from "@/components/exceptions/void-row";
+import { InsertHeading } from "@/components/inserts/insert-heading";
 import { LotList } from "@/components/lots/lot-list";
 import type { TargetOption } from "@/components/notes/note-composer";
 import { useTargetName } from "@/components/notes/note-list";
@@ -28,7 +29,7 @@ import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { formatAddress } from "@/lib/address";
 import { useErrorMessage } from "@/lib/errors";
-import { isSoldAs, nestKitLines } from "@/lib/kit-lines";
+import { isSoldAs, sectionLines } from "@/lib/kit-lines";
 import { client, orpc } from "@/lib/orpc";
 import { ActivityPanel } from "./activity-panel";
 import { CombinedBanner } from "./combined-banner";
@@ -512,123 +513,138 @@ function OrderLines({
           </tr>
         </thead>
         <tbody>
-          {nestKitLines(order.lines).map(({ line, component }) => (
-            <tr
-              key={line.id}
-              className={line.floor || isSoldAs(line) ? "h-16" : "h-16 opacity-60"}
-              data-testid={component ? "component-line" : "order-line"}
-            >
-              <td className={component ? "ps-10" : undefined}>
-                <div className="font-semibold">{line.name}</div>
-                {line.attributes.length > 0 && (
-                  // Size, pack and checkout options, as the store names them (store data, not UI text).
-                  <dl className="mt-1 space-y-0.5 text-sm">
-                    {line.attributes.map((a, i) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: names can repeat; order is fixed
-                      <div key={i}>
-                        <dt className="inline text-base-content/70">{a.name}:</dt>{" "}
-                        <dd className="inline font-medium">{a.option}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-                {isKitCorrectable(order, line) && (
-                  <div className="float-end">
-                    <KitLineMenu
-                      orderId={order.id}
-                      orderVersion={order.version}
-                      line={line}
-                      onChanged={refresh}
-                    />
-                  </div>
-                )}
-                {line.resolution === "MANUAL" && (
-                  <span className="badge badge-outline badge-sm me-1" data-testid="kit-manual">
-                    {t(
-                      line.kit ? "order.kitCorrection.manualKit" : "order.kitCorrection.shipAsSold",
-                    )}
-                  </span>
-                )}
-                {isSoldAs(line) ? (
-                  <span className="badge badge-info badge-sm">{t("order.boughtAsPack")}</span>
-                ) : (
-                  !line.floor && (
-                    <span className="badge badge-ghost badge-sm">{t("order.notPhysical")}</span>
-                  )
-                )}
-                {canManageKits && line.kitOutOfDate && (
-                  <div className="mt-1" data-testid="kit-out-of-date">
-                    <span className="badge badge-warning badge-sm">
-                      {t("order.kitOutOfDate.badge")}
+          {sectionLines(order.lines).flatMap((section) => [
+            section.insert && (
+              <InsertHeading
+                key={`insert-${section.insert.ruleId}`}
+                insert={section.insert}
+                colSpan={6}
+              />
+            ),
+            ...section.rows.map(({ line, component }) => (
+              <tr
+                key={line.id}
+                className={line.floor || isSoldAs(line) ? "h-16" : "h-16 opacity-60"}
+                data-testid={component ? "component-line" : "order-line"}
+              >
+                <td className={component ? "ps-10" : undefined}>
+                  <div className="font-semibold">{line.name}</div>
+                  {line.attributes.length > 0 && (
+                    // Size, pack and checkout options, as the store names them (store data, not UI text).
+                    <dl className="mt-1 space-y-0.5 text-sm">
+                      {line.attributes.map((a, i) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: names can repeat; order is fixed
+                        <div key={i}>
+                          <dt className="inline text-base-content/70">{a.name}:</dt>{" "}
+                          <dd className="inline font-medium">{a.option}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {isKitCorrectable(order, line) && (
+                    <div className="float-end">
+                      <KitLineMenu
+                        orderId={order.id}
+                        orderVersion={order.version}
+                        line={line}
+                        onChanged={refresh}
+                      />
+                    </div>
+                  )}
+                  {line.resolution === "MANUAL" && (
+                    <span className="badge badge-outline badge-sm me-1" data-testid="kit-manual">
+                      {t(
+                        line.kit
+                          ? "order.kitCorrection.manualKit"
+                          : "order.kitCorrection.shipAsSold",
+                      )}
                     </span>
-                    <p className="text-sm text-base-content/70">
-                      {t(`order.kitOutOfDate.${line.kitOutOfDate}`, { kit: line.kit?.name ?? "" })}
-                    </p>
-                  </div>
-                )}
-                {line.substitutionNote && <div className="text-sm">{line.substitutionNote}</div>}
-                {/* An undone void is history, not state: the line is whole again. */}
-                {order.voids
-                  .filter((v) => v.orderItemId === line.id && v.undoneAt === null)
-                  .map((voided) => (
-                    <VoidRow
-                      key={voided.id}
-                      voided={voided}
-                      lineQuantity={line.quantity}
-                      onUndo={mayVoid ? (v) => undoMutation.mutate(v) : undefined}
-                      isPending={undoMutation.isPending && undoMutation.variables?.id === voided.id}
-                    />
-                  ))}
-                {mayVoid && !isSoldAs(line) && line.activeQuantity > 0 && (
-                  <Button
-                    className="btn-outline btn-error btn-sm mt-1"
-                    onPress={() => setVoidingId(line.id)}
-                  >
-                    {t("voids.button")}
-                  </Button>
-                )}
-              </td>
-              <td className="hidden md:table-cell">{line.sku}</td>
-              <td className="text-end tabular-nums">{line.quantity}</td>
-              <td className="text-end tabular-nums">{line.activeQuantity}</td>
-              <td>
-                {/* Nobody picks an off-floor line, so its pick status means nothing. */}
-                {line.floor && (
-                  <>
-                    {t(`order.pickStatus.${line.pickStatus}`)}
-                    {line.pickStatus !== "PENDING" && (
-                      <span className="ms-2 text-sm tabular-nums opacity-70">
-                        {t("order.picked", {
-                          picked: line.pickedQuantity,
-                          expected: line.activeQuantity,
-                        })}
+                  )}
+                  {isSoldAs(line)
+                    ? line.insert === null && (
+                        <span className="badge badge-info badge-sm">{t("order.boughtAsPack")}</span>
+                      )
+                    : !line.floor && (
+                        <span className="badge badge-ghost badge-sm">{t("order.notPhysical")}</span>
+                      )}
+                  {canManageKits && line.kitOutOfDate && (
+                    <div className="mt-1" data-testid="kit-out-of-date">
+                      <span className="badge badge-warning badge-sm">
+                        {t("order.kitOutOfDate.badge")}
                       </span>
-                    )}
-                    {line.pickedBy && line.pickedAt && (
-                      <div className="text-sm opacity-70">
-                        {t("order.pickedBy", {
-                          name: line.pickedBy.name,
-                          time: format.dateTime(line.pickedAt, {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          }),
+                      <p className="text-sm text-base-content/70">
+                        {t(`order.kitOutOfDate.${line.kitOutOfDate}`, {
+                          kit: line.kit?.name ?? "",
                         })}
-                      </div>
-                    )}
-                  </>
-                )}
-              </td>
-              <td>
-                {!isSoldAs(line) && (
-                  <NoteOn
-                    notes={notes}
-                    option={notes.targets.line(line.id)}
-                    count={line.noteCount}
-                  />
-                )}
-              </td>
-            </tr>
-          ))}
+                      </p>
+                    </div>
+                  )}
+                  {line.substitutionNote && <div className="text-sm">{line.substitutionNote}</div>}
+                  {/* An undone void is history, not state: the line is whole again. */}
+                  {order.voids
+                    .filter((v) => v.orderItemId === line.id && v.undoneAt === null)
+                    .map((voided) => (
+                      <VoidRow
+                        key={voided.id}
+                        voided={voided}
+                        lineQuantity={line.quantity}
+                        onUndo={mayVoid ? (v) => undoMutation.mutate(v) : undefined}
+                        isPending={
+                          undoMutation.isPending && undoMutation.variables?.id === voided.id
+                        }
+                      />
+                    ))}
+                  {mayVoid && !isSoldAs(line) && line.activeQuantity > 0 && (
+                    <Button
+                      className="btn-outline btn-error btn-sm mt-1"
+                      onPress={() => setVoidingId(line.id)}
+                    >
+                      {t("voids.button")}
+                    </Button>
+                  )}
+                </td>
+                <td className="hidden md:table-cell">{line.sku}</td>
+                <td className="text-end tabular-nums">{line.quantity}</td>
+                <td className="text-end tabular-nums">{line.activeQuantity}</td>
+                <td>
+                  {/* Nobody picks an off-floor line, so its pick status means nothing. */}
+                  {line.floor && (
+                    <>
+                      {t(`order.pickStatus.${line.pickStatus}`)}
+                      {line.pickStatus !== "PENDING" && (
+                        <span className="ms-2 text-sm tabular-nums opacity-70">
+                          {t("order.picked", {
+                            picked: line.pickedQuantity,
+                            expected: line.activeQuantity,
+                          })}
+                        </span>
+                      )}
+                      {line.pickedBy && line.pickedAt && (
+                        <div className="text-sm opacity-70">
+                          {t("order.pickedBy", {
+                            name: line.pickedBy.name,
+                            time: format.dateTime(line.pickedAt, {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            }),
+                          })}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </td>
+                <td>
+                  {!isSoldAs(line) && (
+                    <NoteOn
+                      notes={notes}
+                      option={notes.targets.line(line.id)}
+                      count={line.noteCount}
+                    />
+                  )}
+                </td>
+              </tr>
+            )),
+          ])}
         </tbody>
       </table>
     </div>

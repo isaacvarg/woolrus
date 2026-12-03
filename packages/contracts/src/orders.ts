@@ -386,6 +386,19 @@ export const KitLineFields = {
   kitOutOfDate: KitOutOfDate.nullable(),
 };
 
+/** Who added an inserted line (SPEC-inserts "Model"): the rule, by id and name. */
+export const OrderLineInsert = z.object({
+  ruleId: Id.nullable(),
+  ruleName: z.string().nullable(),
+});
+export type OrderLineInsert = z.infer<typeof OrderLineInsert>;
+
+/** Every order line DTO carries this: null on a line the customer bought. */
+export const InsertLineFields = {
+  /** On an inserted line (never on its kit components, which nest under it). */
+  insert: OrderLineInsert.nullable(),
+};
+
 export const OrderLine = z.object({
   id: Id,
   name: z.string(),
@@ -409,6 +422,7 @@ export const OrderLine = z.object({
   /** Notes on this line. */
   noteCount: z.number().int(),
   ...KitLineFields,
+  ...InsertLineFields,
 });
 export type OrderLine = z.infer<typeof OrderLine>;
 

@@ -38,7 +38,8 @@ function toDto(product: Product, onInternational: boolean): CustomsProduct {
   };
 }
 
-function countryOf(address: Prisma.JsonValue | null): string | null {
+/** An address's country, upper-cased; null when it has none. */
+export function countryOf(address: Prisma.JsonValue | null): string | null {
   if (typeof address !== "object" || address === null || Array.isArray(address)) return null;
   const country = address.country;
   return typeof country === "string" && country !== "" ? country.toUpperCase() : null;
