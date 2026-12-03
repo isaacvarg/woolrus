@@ -3,6 +3,7 @@ import { pushToWoo, realOrders, syncOrders, systemActor } from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { crew, openInQueue, storeWithOrder } from "./support/import";
+import { chooseOrderAction } from "./support/orders";
 import { withSettings, withSettingsLock } from "./support/settings-lock";
 import { fakeStoreFor } from "./support/shipping";
 
@@ -209,7 +210,7 @@ test("a freight order goes from import to picked up, booked twice, and is comple
   // repack from). Reopening packing is what re-quotes; then the packer adds a third pallet.
   await signInAs(page, ["ADMIN"]);
   await page.goto(`/orders/${order.id}`);
-  await page.getByRole("button", { name: "Force status" }).click(slowRender);
+  await chooseOrderAction(page, "Force status", slowRender);
   const force = page.getByRole("dialog", { name: "Force status" });
   // React Aria keeps the input visually hidden; people tap the label.
   await force.getByText("Packing", { exact: true }).click();

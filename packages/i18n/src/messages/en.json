@@ -700,7 +700,13 @@
     "moveZoneTitle": "Move to zone",
     "moveZoneHint": "Finished picking, packing and QA are kept. The order goes to the first stage of the new zone it hasn't done.",
     "newZone": "New zone",
-    "movedZone": "Order {number} moved to {zone}, in {status}."
+    "movedZone": "Order {number} moved to {zone}, in {status}.",
+    "bar": {
+      "claimedBy": "Claimed by",
+      "unclaimed": "Unclaimed",
+      "more": "More",
+      "moreLabel": "More actions"
+    }
   },
   "pushErrors": {
     "title": "Push errors",

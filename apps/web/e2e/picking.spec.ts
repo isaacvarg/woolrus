@@ -127,7 +127,7 @@ test("Done, open in Packing claims the order for the picker in Packing", async (
   await expect(page.getByRole("heading", { name: `Pack #${order.number}` })).toBeVisible();
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-status")).toHaveText("Packing");
-  await expect(page.getByText(/Claimed by E2E PICKER\+PACKER/)).toBeVisible();
+  await expect(page.getByTestId("claim-chip")).toContainText("Claimed by E2E PICKER+PACKER");
 });
 
 /** Types `code` the way an HID scanner does: a fast burst of keys, then Enter. */
@@ -405,7 +405,7 @@ test("the batch list picks lines from chips; a takeover elsewhere drops the orde
       .getByRole("dialog", { name: "Take over this order?" })
       .getByRole("button", { name: "Take over" })
       .click();
-    await expect(other.getByText("Claimed by E2E PICKER+PACKER")).toBeVisible();
+    await expect(other.getByTestId("claim-chip")).toContainText("Claimed by E2E PICKER+PACKER");
   } finally {
     await other.context().close();
   }

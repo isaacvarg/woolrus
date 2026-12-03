@@ -2,12 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ItemVoidView, OrderView as Order } from "@woolrus/contracts";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { type Key, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
-import { CombinedBadge } from "@/components/combined/combined-badge";
 import { MemberShipping } from "@/components/combined/member-shipping";
 import { IssueCard } from "@/components/exceptions/issue-card";
 import {
@@ -35,13 +33,11 @@ import { CombinedBanner } from "./combined-banner";
 import { ExternalChangeBanner } from "./external-change-banner";
 import { FreightNote } from "./freight-note";
 import { LineQuantity } from "./line-quantity";
-import { OrderActions } from "./order-actions";
+import { OrderBar } from "./order-actions";
 import { OrderPackageCard } from "./order-package-card";
 import { openIssueSummary, orderTabSearch, parseOrderTab } from "./order-tab";
 
 export type FreightNoteAccess = "none" | "read" | "send";
-
-const priorityBadge: Record<number, string> = { 1: "badge-warning", 2: "badge-error" };
 
 type NoteTargets = {
   all: TargetOption[];
@@ -169,34 +165,14 @@ function OrderLayout({
   const pushFailed = order.wooPush.status === "FAILED";
   return (
     <section className="mx-auto max-w-6xl space-y-6">
-      <OrderHeader order={order} />
+      {/* Pinned while the page scrolls; the details card below scrolls away under it. */}
+      <OrderBar order={order} userId={userId} canPrintInvoice={canPrintInvoice} />
+      <OrderDetails order={order} />
       <CombinedBanner order={order} />
       <ExternalChangeBanner order={order} />
-      {order.status === "PICKING" && (
-        <Link href={`/pick/${order.id}`} className="btn btn-secondary btn-lg">
-          {t("order.openPickScreen")}
-        </Link>
-      )}
-      {order.status === "PACKING" && (
-        <Link href={`/pack/${order.id}`} className="btn btn-secondary btn-lg">
-          {t("order.openPackScreen")}
-        </Link>
-      )}
-      {canPrintInvoice && (
-        // A new tab that opens the print dialog once loaded, like the report pages.
-        <a
-          href={`/print/orders/${order.id}/invoice?print=1`}
-          target="_blank"
-          rel="noopener"
-          className="btn btn-outline"
-        >
-          {t("invoice.printInvoice")}
-        </a>
-      )}
       {freightNote !== "none" && (
         <FreightNote orderId={order.id} canSend={freightNote === "send"} />
       )}
-      <OrderActions order={order} userId={userId} />
       {pushFailed && (
         <WooPushStatus orderId={order.id} push={order.wooPush} canRetry={canRetryPush} />
       )}
@@ -332,85 +308,41 @@ function TabCount({
   );
 }
 
-function OrderHeader({ order }: { order: Order }) {
+/** Who ordered, when, how it ships and where: scrolls away under the sticky bar. */
+function OrderDetails({ order }: { order: Order }) {
   const t = useTranslations();
   const format = useFormatter();
-  const level = Math.min(order.priority, 2) as 0 | 1 | 2;
 
   return (
-    <header className="space-y-4">
-      <h1 className="text-3xl font-bold">
-        {t("order.title", { number: order.number })}
-        {order.externalChange && (
-          <span
-            role="img"
-            aria-label={t("queue.externalChange")}
-            title={t("queue.externalChange")}
-            className="ms-3 text-warning"
-          >
-            ⚠
-          </span>
-        )}
-        {order.combined && (
-          <span className="ms-3 align-middle">
-            <CombinedBadge combined={order.combined} number={order.number} size="lg" />
-          </span>
-        )}
-      </h1>
-      <dl className="grid grid-cols-2 gap-4 rounded-box bg-base-100 p-4 shadow-sm md:grid-cols-4">
-        <div>
-          <dt className="text-sm opacity-70">{t("order.status")}</dt>
-          <dd>
-            <span className="badge badge-lg badge-primary" data-testid="order-status">
-              {t(`status.${order.status}`)}
-            </span>
-          </dd>
+    <dl className="grid grid-cols-2 gap-4 rounded-box bg-base-100 p-4 shadow-sm md:grid-cols-3">
+      <div>
+        <dt className="text-sm opacity-70">{t("order.customer")}</dt>
+        <dd className="font-semibold" data-testid="order-customer">
+          {order.piiRedacted ? t("order.customerRemoved") : order.customerName}
+        </dd>
+        {order.customerEmail && <dd className="text-sm break-all">{order.customerEmail}</dd>}
+      </div>
+      <div>
+        <dt className="text-sm opacity-70">{t("order.orderedAt")}</dt>
+        <dd>{format.dateTime(order.orderedAt, { dateStyle: "medium", timeStyle: "short" })}</dd>
+      </div>
+      <div>
+        <dt className="text-sm opacity-70">{t("order.shippingMethod")}</dt>
+        <dd>{order.shippingMethod ?? "—"}</dd>
+      </div>
+      {!order.piiRedacted && (
+        <div className="col-span-2 md:col-span-3">
+          <dt className="text-sm opacity-70">{t("order.shipTo")}</dt>
+          <dd>{formatAddress(order.shippingAddress)}</dd>
         </div>
-        <div>
-          <dt className="text-sm opacity-70">{t("order.priority")}</dt>
-          <dd>
-            <span className={`badge badge-lg ${priorityBadge[level] ?? "badge-ghost"}`}>
-              {t(`queue.priorityLevel.${level}`)}
-            </span>
-          </dd>
+      )}
+      {order.customerNote && (
+        <div className="col-span-2 md:col-span-3">
+          <dt className="text-sm opacity-70">{t("order.customerNote")}</dt>
+          <dd className="whitespace-pre-line">{order.customerNote}</dd>
         </div>
-        <div>
-          <dt className="text-sm opacity-70">{t("order.zone")}</dt>
-          <dd>
-            <span className="badge badge-lg badge-outline" data-testid="order-zone">
-              {order.zone.name}
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-sm opacity-70">{t("order.customer")}</dt>
-          <dd className="font-semibold" data-testid="order-customer">
-            {order.piiRedacted ? t("order.customerRemoved") : order.customerName}
-          </dd>
-          {order.customerEmail && <dd className="text-sm break-all">{order.customerEmail}</dd>}
-        </div>
-        <div>
-          <dt className="text-sm opacity-70">{t("order.orderedAt")}</dt>
-          <dd>{format.dateTime(order.orderedAt, { dateStyle: "medium", timeStyle: "short" })}</dd>
-        </div>
-        <div>
-          <dt className="text-sm opacity-70">{t("order.shippingMethod")}</dt>
-          <dd>{order.shippingMethod ?? "—"}</dd>
-        </div>
-        {!order.piiRedacted && (
-          <div className="col-span-2 md:col-span-3">
-            <dt className="text-sm opacity-70">{t("order.shipTo")}</dt>
-            <dd>{formatAddress(order.shippingAddress)}</dd>
-          </div>
-        )}
-        {order.customerNote && (
-          <div className="col-span-2 md:col-span-4">
-            <dt className="text-sm opacity-70">{t("order.customerNote")}</dt>
-            <dd className="whitespace-pre-line">{order.customerNote}</dd>
-          </div>
-        )}
-      </dl>
-    </header>
+      )}
+    </dl>
   );
 }
 

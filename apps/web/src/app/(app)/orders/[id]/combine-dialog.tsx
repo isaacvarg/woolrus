@@ -25,24 +25,30 @@ const combinable: WorkflowStatus[] = ["PENDING", "PICKING", "PACKING", "QA", "RE
  * Admin's **Combine with…** on an order, or **Add orders…** to a combined order
  * (SPEC-combined-orders "Combining"): find other open orders that aren't combined, tick them, give
  * a reason. The server checks the address, zone and labels, and refuses with the reason. `order`
- * alone forms a new combined order, unless it is already in one; `group` adds to that one.
+ * alone forms a new combined order, unless it is already in one; `group` adds to that one. With
+ * `onClose` it is the dialog alone, open while mounted (opened from a menu).
  */
 export function CombineDialog({
   order,
   group: target,
+  onClose,
 }: {
   order?: OrderView;
   group?: { id: string; version: number; size: number };
+  /** Renders the open dialog without its button; called when it closes. */
+  onClose?: () => void;
 }) {
   const t = useTranslations();
   const list = useOrderNumbers();
   const errorMessage = useErrorMessage();
   const queryClient = useQueryClient();
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = onClose !== undefined || openState;
+  const setOpen = (next: boolean) => (onClose ? !next && onClose() : setOpenState(next));
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<OrderListRow[]>([]);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(() => t("combined.defaultReason"));
   const [error, setError] = useState<string | null>(null);
 
   // A member's page adds to its combined order, whose version the dialog reads when it opens.
@@ -116,6 +122,89 @@ export function CombineDialog({
   // A combined order that won't load leaves nothing to add to: say why rather than just disable.
   const shownError = error ?? (current.isError ? errorMessage(current.error) : null);
   const label = groupId ? t("order.actions.addOrders") : t("order.actions.combine");
+  const dialog = (
+    <Dialog
+      title={groupId ? t("combined.addTitle") : t("combined.dialogTitle")}
+      {...(onClose && { isOpen: true, onOpenChange: setOpen })}
+    >
+      {(close) => (
+        <Form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (picked.length > 0) combine.mutate();
+          }}
+        >
+          <p className="text-sm">{t("combined.dialogHint")}</p>
+          <SearchField value={search} onChange={setSearch} className="fieldset">
+            <Label className="fieldset-legend">{t("combined.find")}</Label>
+            <Input
+              className="input w-full"
+              placeholder={t("combined.findPlaceholder")}
+              maxLength={100}
+            />
+          </SearchField>
+          <div className="max-h-64 overflow-y-auto rounded-box border border-base-300 px-3">
+            {candidates.isSuccess && shown.length === 0 && (
+              <p className="py-2 opacity-70">{t("combined.noMatches")}</p>
+            )}
+            {shown.map((row) => {
+              const isSelected = picked.some((p) => p.id === row.id);
+              return (
+                <Checkbox
+                  key={row.id}
+                  isSelected={isSelected}
+                  // One more than the group can hold is left for the server to refuse.
+                  isDisabled={!isSelected && picked.length + size >= COMBINE_MAX_ORDERS}
+                  onChange={(on) =>
+                    setPicked((current) =>
+                      on ? [...current, row] : current.filter((p) => p.id !== row.id),
+                    )
+                  }
+                >
+                  <span className="font-semibold">#{row.number}</span>
+                  <span className="opacity-70">
+                    {row.piiRedacted ? t("order.customerRemoved") : row.customerName}
+                  </span>
+                </Checkbox>
+              );
+            })}
+          </div>
+          <p className="text-sm" aria-live="polite">
+            {t("combined.selected", { count: picked.length })}
+          </p>
+          <TextField
+            label={t("order.reason")}
+            name="reason"
+            isRequired
+            maxLength={500}
+            validate={(value) => (value.trim() ? null : t("errors.field.required"))}
+            value={reason}
+            onChange={setReason}
+          />
+          {shownError && (
+            <p role="alert" className="alert alert-error">
+              {shownError}
+            </p>
+          )}
+          <div className="modal-action">
+            <Button className="btn-ghost" onPress={close}>
+              {t("order.back")}
+            </Button>
+            <Button
+              type="submit"
+              className="btn-primary"
+              isPending={combine.isPending}
+              isDisabled={picked.length === 0 || (groupId !== undefined && !group)}
+            >
+              {groupId ? t("combined.addSubmit") : t("combined.submit")}
+            </Button>
+          </div>
+        </Form>
+      )}
+    </Dialog>
+  );
+  if (onClose) return dialog;
   return (
     <DialogTrigger
       isOpen={open}
@@ -129,83 +218,7 @@ export function CombineDialog({
       }}
     >
       <Button className="btn-outline btn-lg">{label}</Button>
-      <Dialog title={groupId ? t("combined.addTitle") : t("combined.dialogTitle")}>
-        {(close) => (
-          <Form
-            className="space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (picked.length > 0) combine.mutate();
-            }}
-          >
-            <p className="text-sm">{t("combined.dialogHint")}</p>
-            <SearchField value={search} onChange={setSearch} className="fieldset">
-              <Label className="fieldset-legend">{t("combined.find")}</Label>
-              <Input
-                className="input w-full"
-                placeholder={t("combined.findPlaceholder")}
-                maxLength={100}
-              />
-            </SearchField>
-            <div className="max-h-64 overflow-y-auto rounded-box border border-base-300 px-3">
-              {candidates.isSuccess && shown.length === 0 && (
-                <p className="py-2 opacity-70">{t("combined.noMatches")}</p>
-              )}
-              {shown.map((row) => {
-                const isSelected = picked.some((p) => p.id === row.id);
-                return (
-                  <Checkbox
-                    key={row.id}
-                    isSelected={isSelected}
-                    // One more than the group can hold is left for the server to refuse.
-                    isDisabled={!isSelected && picked.length + size >= COMBINE_MAX_ORDERS}
-                    onChange={(on) =>
-                      setPicked((current) =>
-                        on ? [...current, row] : current.filter((p) => p.id !== row.id),
-                      )
-                    }
-                  >
-                    <span className="font-semibold">#{row.number}</span>
-                    <span className="opacity-70">
-                      {row.piiRedacted ? t("order.customerRemoved") : row.customerName}
-                    </span>
-                  </Checkbox>
-                );
-              })}
-            </div>
-            <p className="text-sm" aria-live="polite">
-              {t("combined.selected", { count: picked.length })}
-            </p>
-            <TextField
-              label={t("order.reason")}
-              name="reason"
-              isRequired
-              maxLength={500}
-              validate={(value) => (value.trim() ? null : t("errors.field.required"))}
-              value={reason}
-              onChange={setReason}
-            />
-            {shownError && (
-              <p role="alert" className="alert alert-error">
-                {shownError}
-              </p>
-            )}
-            <div className="modal-action">
-              <Button className="btn-ghost" onPress={close}>
-                {t("order.back")}
-              </Button>
-              <Button
-                type="submit"
-                className="btn-primary"
-                isPending={combine.isPending}
-                isDisabled={picked.length === 0 || (groupId !== undefined && !group)}
-              >
-                {groupId ? t("combined.addSubmit") : t("combined.submit")}
-              </Button>
-            </div>
-          </Form>
-        )}
-      </Dialog>
+      {dialog}
     </DialogTrigger>
   );
 }

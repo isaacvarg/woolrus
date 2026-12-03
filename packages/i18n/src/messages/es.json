@@ -700,7 +700,13 @@
     "moveZoneTitle": "Mover a zona",
     "moveZoneHint": "Se conserva lo ya recolectado, empacado y revisado. El pedido pasa a la primera etapa de la nueva zona que aún no ha hecho.",
     "newZone": "Nueva zona",
-    "movedZone": "El pedido {number} pasó a {zone}, en {status}."
+    "movedZone": "El pedido {number} pasó a {zone}, en {status}.",
+    "bar": {
+      "claimedBy": "Tomado por",
+      "unclaimed": "Sin tomar",
+      "more": "Más",
+      "moreLabel": "Más acciones"
+    }
   },
   "pushErrors": {
     "title": "Errores de envío a Woo",

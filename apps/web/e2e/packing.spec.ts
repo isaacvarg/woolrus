@@ -148,7 +148,9 @@ test("a takeover elsewhere disables the pack screen without a reload", async ({
       .getByRole("dialog", { name: "Take over this order?" })
       .getByRole("button", { name: "Take over" })
       .click();
-    await expect(other.getByText("Claimed by E2E PACKER")).toBeVisible();
+    // Both packers are "E2E PACKER": the toast, not the chip, says the takeover went through.
+    await expect(other.getByText(`You took over order ${order.number}.`)).toBeVisible();
+    await expect(other.getByTestId("claim-chip")).toContainText("Claimed by E2E PACKER");
   } finally {
     await other.context().close();
   }
