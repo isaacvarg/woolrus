@@ -10,6 +10,7 @@ import { formatAddress } from "@/lib/address";
 import { useErrorMessage } from "@/lib/errors";
 import { money } from "@/lib/money";
 import { client, orpc } from "@/lib/orpc";
+import { PackageSummary } from "./package-summary";
 
 // An order's ship-to and each package's rates, read-only (SPEC-carriers "UI"). The order detail
 // shows it; `qa` builds its rate choice on the same pieces.
@@ -248,6 +249,7 @@ export function PackageRates({ pkg }: { pkg: PackageShipping }) {
             ` · ${t("orderShipping.fetchedAt", { time: dateTime(pkg.ratesFetchedAt) })}`}
         </span>
       </div>
+      <PackageSummary pkg={pkg} className="text-sm" />
       {pkg.ratesStatus === "STALE" && (
         <p className="alert alert-warning">{t("orderShipping.stale")}</p>
       )}

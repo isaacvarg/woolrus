@@ -3,6 +3,7 @@ import { base, Id, QueryBoolean } from "./base";
 import { LotDto } from "./lumexia";
 import { orderActivityRoute } from "./order-activity";
 import { PackApprovalInput } from "./pack-checks";
+import { PackageMeasures } from "./package-measures";
 import { PrintState } from "./shipping";
 import { OrderZone } from "./zones";
 
@@ -447,12 +448,7 @@ export type QualityIssueView = z.infer<typeof QualityIssueView>;
 export const OrderPackageSummary = z.object({
   id: Id,
   number: z.number().int(),
-  boxName: z.string().nullable(),
-  /** Custom outer dimensions; null when the package has a box. */
-  dimensions: z
-    .object({ lengthIn: z.number(), widthIn: z.number(), heightIn: z.number() })
-    .nullable(),
-  weightOz: z.number().nullable(),
+  ...PackageMeasures.shape,
   units: z.number().int(),
   /** What is in it, per order line: a line split across boxes appears in each. */
   items: z.array(

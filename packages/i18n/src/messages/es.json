@@ -624,8 +624,6 @@
     "packages": "Paquetes",
     "package": "Paquete {number}",
     "packageDiscarded": "Paquete {number} (descartado)",
-    "noBox": "Sin caja todavía",
-    "units": "{count, plural, one {# unidad} other {# unidades}}",
     "liveLabel": "Etiqueta",
     "actions": {
       "beginPicking": "Comenzar surtido",
@@ -789,6 +787,14 @@
       "OTHER": "Otro"
     }
   },
+  "packageSummary": {
+    "custom": "Tamaño personalizado",
+    "pallet": "Tarima",
+    "noBox": "Sin caja todavía",
+    "dimensions": "Dimensiones",
+    "weight": "Peso",
+    "missing": "Sin registrar"
+  },
   "pack": {
     "title": "Empacar #{number}",
     "orderDetails": "Detalles del pedido",
@@ -931,7 +937,6 @@
     "packages": "Paquetes",
     "package": "Paquete {number}",
     "packageTile": "Paquete {number}, {verified} de {total} verificados",
-    "box": "Caja: {name}",
     "customBox": "Tamaño personalizado",
     "checks": "{count, plural, one {# control} other {# controles}}",
     "acknowledge": "Reconocer",
@@ -999,7 +1004,6 @@
     "drawerOpen": "Vista rápida",
     "openOrder": "Abrir pedido",
     "priorityLabel": "Prioridad: {level}",
-    "noWeight": "Sin peso",
     "drawerTitle": "Pedido {number}",
     "drawerClose": "Cerrar vista rápida",
     "drawerAddress": "Enviar a",
@@ -1042,7 +1046,6 @@
     "lotReplaceHint": "Escanea el código QR de la etiqueta del lote o escribe su número de lote.",
     "lotReplaceSave": "Reemplazar",
     "pallet": "Tarima {number} de {total}",
-    "palletKind": "Tarima",
     "palletTile": "Tarima {number}, {verified} de {total} verificados",
     "lines": "Artículos recolectados",
     "linesHint": "Revisa los artículos recolectados antes de empacarlos."

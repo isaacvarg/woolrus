@@ -235,6 +235,10 @@ test("a quote-only rate is badged and can't be selected; the cheapest buyable on
         await expect(rows.nth(1)).toContainText("ShipStation");
         await expect(rows.nth(1)).toContainText("Selected");
         await expect(rows.nth(1)).not.toContainText("Quote only");
+        // Issue #296: the package card shows what was packed, not just the rates.
+        const card = qa.getByTestId("package-rates");
+        await expect(card.getByTestId("package-weight")).toContainText("9 oz");
+        await expect(card.getByTestId("package-dimensions")).toContainText(" in");
       } finally {
         await resetProviders(admin);
       }

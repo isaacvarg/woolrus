@@ -1122,6 +1122,49 @@ describe("getOrderShipping", () => {
     });
   });
 
+  it("gives each package its box, dimensions and weight (issue #296)", async () => {
+    const built = await createOrder(db, {
+      status: "QA",
+      lines: [{ quantity: 2, pickStatus: "PICKED" }],
+      packages: [
+        { items: [{ line: 0, quantity: 1 }], weightOz: 20 },
+        {
+          items: [{ line: 0, quantity: 1 }],
+          dimensions: { lengthIn: 12, widthIn: 9, heightIn: 3 },
+          weightOz: null,
+        },
+      ],
+    });
+    const payload = { orderId: built.order.id };
+    const box = await db.box.findUniqueOrThrow({ where: { id: built.packages[0]?.boxId ?? "" } });
+    await db.box.update({
+      where: { id: box.id },
+      data: { outerLengthIn: 10.5, outerWidthIn: 8.5, outerHeightIn: 4.5 },
+    });
+    const picker = await createActor(db, ["PICKER"]);
+
+    const shipping = await getOrderShipping(db, picker, payload);
+
+    expect(shipping.packages).toMatchObject([
+      {
+        number: 1,
+        kind: "BOX",
+        boxName: box.name,
+        weightOz: 20,
+        dimensions: { lengthIn: 10, widthIn: 8, heightIn: 4 },
+        outerDimensions: { lengthIn: 10.5, widthIn: 8.5, heightIn: 4.5 },
+      },
+      {
+        number: 2,
+        kind: "BOX",
+        boxName: null,
+        weightOz: null,
+        dimensions: { lengthIn: 12, widthIn: 9, heightIn: 3 },
+        outerDimensions: { lengthIn: 12, widthIn: 9, heightIn: 3 },
+      },
+    ]);
+  });
+
   it("names a rate's carrier by the account's label when it has one", async () => {
     await catalog("BRIDGE_SOURCE", ["GND"]);
     const { bridge } = fakes();

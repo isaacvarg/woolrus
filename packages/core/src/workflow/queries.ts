@@ -22,6 +22,7 @@ import { toVoidView, voidInclude } from "../exceptions/voids";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
 import { lineAndPackageNoteCounts, noteCounts } from "../notes/targets";
+import { packageMeasuresSelect, toPackageMeasures } from "../packing/measures";
 import { type Actor, assertCan } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { externalChangeOf } from "../sync/review";
@@ -489,7 +490,7 @@ export async function getOrder(
       packages: {
         orderBy: { number: "asc" },
         include: {
-          box: { select: { name: true } },
+          box: packageMeasuresSelect.box,
           items: {
             select: { orderItemId: true, quantity: true, lots: { orderBy: lotOrder } },
             orderBy: [{ packedAt: "asc" }, { id: "asc" }],
@@ -554,16 +555,7 @@ export async function getOrder(
     packages: order.packages.map((p) => ({
       id: p.id,
       number: p.number,
-      boxName: p.box?.name ?? null,
-      dimensions:
-        p.lengthIn && p.widthIn && p.heightIn
-          ? {
-              lengthIn: p.lengthIn.toNumber(),
-              widthIn: p.widthIn.toNumber(),
-              heightIn: p.heightIn.toNumber(),
-            }
-          : null,
-      weightOz: p.weightOz === null ? null : p.weightOz.toNumber(),
+      ...toPackageMeasures(p),
       units: p.items.reduce((sum, it) => sum + it.quantity, 0),
       items: p.items.map((it) => ({
         orderItemId: it.orderItemId,

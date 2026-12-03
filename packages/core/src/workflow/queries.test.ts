@@ -586,8 +586,11 @@ describe("getOrder", () => {
       expect.objectContaining({ number: 1, weightOz: 12.5, units: 2, liveLabel: true }),
     ]);
     expect(view.packages[0]?.boxName).toMatch(/^Box /);
+    // The box's size; its outer one falls back to the inner one when the box has none (#296).
     expect(view.packages[0]).toMatchObject({
-      dimensions: null,
+      kind: "BOX",
+      dimensions: { lengthIn: 10, widthIn: 8, heightIn: 4 },
+      outerDimensions: { lengthIn: 10, widthIn: 8, heightIn: 4 },
       items: [{ orderItemId: items[0]?.id, name: "Wool", quantity: 2 }],
     });
   });

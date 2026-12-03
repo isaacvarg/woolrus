@@ -4,7 +4,7 @@ import { RateSelectionReason } from "./carriers";
 import { LotDto } from "./lumexia";
 import { LineAttribute, OrderDetail } from "./orders";
 import { Trip } from "./pack-checks";
-import { PackageKind } from "./packing";
+import { PackageMeasures } from "./package-measures";
 import { ShippingMode, StageOrder } from "./zones";
 
 // QA (SPEC-qa "API"). Writes need the order in QA and the caller's live claim.
@@ -82,8 +82,6 @@ export const QaRate = z.object({
 });
 export type QaRate = z.infer<typeof QaRate>;
 
-const Size = z.object({ lengthIn: z.number(), widthIn: z.number(), heightIn: z.number() });
-
 /**
  * A packing check trip saved when the order left Packing (SPEC-packing A1 "QA side"), with how it
  * got through: an approval, or an Admin's force-status. A packer's overweight reason is in the
@@ -102,13 +100,7 @@ export type QaTrip = z.infer<typeof QaTrip>;
 export const QaPackage = z.object({
   id: Id,
   number: z.number().int(),
-  kind: PackageKind,
-  boxName: z.string().nullable(),
-  weightOz: z.number().nullable(),
-  /** The box's inner dimensions, or the custom outer ones without a box, for the Confirm box row. */
-  dimensions: Size.nullable(),
-  /** The box's outer dimensions (its inner ones when unset), or the custom ones without a box. */
-  outerDimensions: Size.nullable(),
+  ...PackageMeasures.shape,
   trips: z.array(QaTrip),
   /** By `Settings.qaBoxConfirm`, read live. */
   boxConfirmRequired: z.boolean(),

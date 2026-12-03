@@ -22,6 +22,7 @@ import { useTargetName } from "@/components/notes/note-list";
 import { NoteOnTarget, NotesPanel } from "@/components/notes/notes-panel";
 import { OrderLabels } from "@/components/shipping/order-labels";
 import { OrderShippingPanel } from "@/components/shipping/order-shipping";
+import { PackageSummary } from "@/components/shipping/package-summary";
 import { StuckLabels } from "@/components/shipping/stuck-labels";
 import { WooPushStatus } from "@/components/shipping/woo-push-status";
 import { Button } from "@/components/ui/fields";
@@ -615,11 +616,7 @@ function OrderPackages({ order, notes }: { order: Order; notes: NotesProps }) {
               </div>
               <NoteOn notes={notes} option={notes.targets.pkg(pkg.id)} count={pkg.noteCount} />
             </div>
-            <div className="text-sm">
-              {/* Weights wait for the weighing ticket, which owns display units. */}
-              {pkg.boxName ?? (pkg.dimensions ? t("pack.custom") : t("order.noBox"))} ·{" "}
-              {t("order.units", { count: pkg.units })}
-            </div>
+            <PackageSummary pkg={pkg} className="mt-1 text-sm" />
             {pkg.items.length > 0 && (
               <ul className="mt-1 text-sm" data-testid="order-package-items">
                 {pkg.items.map((item) => (

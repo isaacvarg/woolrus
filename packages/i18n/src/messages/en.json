@@ -624,8 +624,6 @@
     "packages": "Packages",
     "package": "Package {number}",
     "packageDiscarded": "Package {number} (discarded)",
-    "noBox": "No box yet",
-    "units": "{count, plural, one {# unit} other {# units}}",
     "liveLabel": "Label",
     "actions": {
       "beginPicking": "Begin Picking",
@@ -789,6 +787,14 @@
       "OTHER": "Other"
     }
   },
+  "packageSummary": {
+    "custom": "Custom size",
+    "pallet": "Pallet",
+    "noBox": "No box yet",
+    "dimensions": "Dimensions",
+    "weight": "Weight",
+    "missing": "Not recorded"
+  },
   "pack": {
     "title": "Pack #{number}",
     "orderDetails": "Order details",
@@ -931,7 +937,6 @@
     "packages": "Packages",
     "package": "Package {number}",
     "packageTile": "Package {number}, {verified} of {total} verified",
-    "box": "Box: {name}",
     "customBox": "Custom size",
     "checks": "{count, plural, one {# check} other {# checks}}",
     "acknowledge": "Acknowledge",
@@ -999,7 +1004,6 @@
     "drawerOpen": "Quick view",
     "openOrder": "Open order",
     "priorityLabel": "Priority: {level}",
-    "noWeight": "No weight",
     "drawerTitle": "Order {number}",
     "drawerClose": "Close quick view",
     "drawerAddress": "Ship to",
@@ -1042,7 +1046,6 @@
     "lotReplaceHint": "Scan the lot label's QR code or type its lot number.",
     "lotReplaceSave": "Replace",
     "pallet": "Pallet {number} of {total}",
-    "palletKind": "Pallet",
     "palletTile": "Pallet {number}, {verified} of {total} verified",
     "lines": "Picked items",
     "linesHint": "Check the picked items before they are packed."

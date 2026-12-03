@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { base, Id } from "./base";
 import { OrderAddress } from "./orders";
+import { PackageMeasures } from "./package-measures";
 import { IntegrationUrl, SecretStatus } from "./settings";
 
 // Shipping provider accounts (SPEC-carriers "Provider accounts and settings", "API"). Credentials are
@@ -227,6 +228,7 @@ export type ShippingRateView = z.infer<typeof ShippingRateView>;
 export const PackageShipping = z.object({
   id: z.string(),
   number: z.number().int(),
+  ...PackageMeasures.shape,
   ratesStatus: RatesStatus,
   ratesFetchedAt: z.date().nullable(),
   rateErrors: z.array(RateError),

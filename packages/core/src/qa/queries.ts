@@ -16,6 +16,7 @@ import { notFound } from "../errors";
 import { openCriticalIssues } from "../exceptions/queries";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lineAndPackageNoteCounts } from "../notes/targets";
+import { packageMeasuresSelect, toPackageMeasures } from "../packing/measures";
 import { type Actor, assertCan } from "../permissions";
 import { toNumber } from "../units";
 import { toOrderDetails } from "../workflow/detail";
@@ -31,17 +32,7 @@ import { purchaseConditions } from "./complete";
 export type QaOptions = { now?: Date };
 
 const packageInclude = {
-  box: {
-    select: {
-      name: true,
-      lengthIn: true,
-      widthIn: true,
-      heightIn: true,
-      outerLengthIn: true,
-      outerWidthIn: true,
-      outerHeightIn: true,
-    },
-  },
+  box: packageMeasuresSelect.box,
   boxConfirmedBy: { select: nameFields },
   checkTrips: {
     orderBy: { check: "asc" },
@@ -113,17 +104,6 @@ async function forcedIntoQa(tx: DbTx, orderId: string): Promise<ForcedMove[]> {
     by: e.actor ? displayName(e.actor) : null,
   }));
 }
-
-type Sized = {
-  lengthIn: Prisma.Decimal | null;
-  widthIn: Prisma.Decimal | null;
-  heightIn: Prisma.Decimal | null;
-};
-
-const sizeOf = ({ lengthIn, widthIn, heightIn }: Sized) =>
-  lengthIn && widthIn && heightIn
-    ? { lengthIn: lengthIn.toNumber(), widthIn: widthIn.toNumber(), heightIn: heightIn.toNumber() }
-    : null;
 
 function toQaTrip(row: TripRow, forced: readonly ForcedMove[]): QaTrip {
   // The trip and the stage event were written by the same move, with the same timestamp.
@@ -243,17 +223,7 @@ export async function qaResult(
     return {
       id: pkg.id,
       number: pkg.number,
-      kind: pkg.kind,
-      boxName: pkg.box?.name ?? null,
-      weightOz: toNumber(pkg.weightOz),
-      dimensions: sizeOf(pkg.box ?? pkg),
-      outerDimensions: pkg.box
-        ? sizeOf({
-            lengthIn: pkg.box.outerLengthIn ?? pkg.box.lengthIn,
-            widthIn: pkg.box.outerWidthIn ?? pkg.box.widthIn,
-            heightIn: pkg.box.outerHeightIn ?? pkg.box.heightIn,
-          })
-        : sizeOf(pkg),
+      ...toPackageMeasures(pkg),
       trips: pkg.checkTrips.map((row) => toQaTrip(row, forcedMoves)),
       boxConfirmRequired: gate.packages.find((p) => p.id === pkg.id)?.boxConfirmRequired ?? false,
       boxConfirmed: pkg.boxConfirmedAt
