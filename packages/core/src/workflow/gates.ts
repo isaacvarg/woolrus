@@ -19,6 +19,7 @@ import { type LotRuleSettings, lotRuleProductSelect, needsLot } from "../lumexia
 import { loadCheckSettings } from "../packing/check-inputs";
 import { evaluateOrderTrips } from "../packing/trips";
 import { boxConfirmRequired } from "../qa/box-confirm";
+import { isFloorLine } from "./floor-lines";
 import type { GateKind } from "./machine";
 
 // Stage-exit gates (SPEC-workflow "Gates"). They read only the database, never the client, and say
@@ -38,6 +39,7 @@ export type GateLine = {
   quantity: number;
   /** Σ quantity of the line's voids that aren't undone. */
   voidedQuantity: number;
+  /** Worked on the floor (`isFloorLine`): picked, packed and QA-verified. */
   physical: boolean;
   pickStatus: PickStatus;
   pickedQuantity: number;
@@ -126,7 +128,7 @@ const allVoidedCondition = (snap: GateSnapshot): UnmetCondition[] =>
     ? [{ messageKey: "errors.workflow.allVoided" as ErrorCode, params: {} }]
     : [];
 
-/** Lines the floor handles: physical, with something left after voids. */
+/** Floor lines (`isFloorLine`) with something left after voids. */
 const workLines = (snap: GateSnapshot) =>
   snap.lines.filter((l) => l.physical && activeQuantity(l) > 0);
 
@@ -488,8 +490,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
       name: it.name,
       quantity: it.quantity,
       voidedQuantity: it.voids.reduce((sum, v) => sum + v.quantity, 0),
-      // A line whose product is gone (deleted in the store) is treated as physical: the safe default.
-      physical: it.product?.physical ?? true,
+      physical: isFloorLine(it),
       pickStatus: it.pickStatus,
       pickedQuantity: it.pickedQuantity,
       // Variations use their parent product's link (SPEC-lumexia decision 4).

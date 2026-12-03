@@ -15,6 +15,7 @@ import { lineAndPackageNoteCounts } from "../notes/targets";
 import { type Actor, assertCan } from "../permissions";
 import { claimExpiryMinutes, holdsClaim, isClaimLive, touchClaim } from "../workflow/claims";
 import { toOrderDetails } from "../workflow/detail";
+import { isFloorLine } from "../workflow/floor-lines";
 import { evaluateGate, loadGateSnapshot } from "../workflow/gates";
 import { type LockedOrder, lockUnit } from "../workflow/lock";
 import { notifyOrderChanged, notifyUnitChanged } from "../workflow/notify";
@@ -35,9 +36,8 @@ export { type LineRow, lineInclude };
 export const activeQuantity = (row: LineRow) =>
   Math.max(row.quantity - row.voids.reduce((sum, v) => sum + v.quantity, 0), 0);
 
-// A line whose product row is gone counts as physical (SPEC-workflow "Schema additions").
-export const isWorkLine = (row: LineRow) =>
-  (row.product?.physical ?? true) && activeQuantity(row) > 0;
+/** A floor line (`isFloorLine`) with units left after voids. */
+export const isWorkLine = (row: LineRow) => isFloorLine(row) && activeQuantity(row) > 0;
 
 export const isDone = (status: PickStatus) => status === "PICKED" || status === "SUBSTITUTED";
 
@@ -510,13 +510,13 @@ export async function getPickView(
   const unit = order.groupId === null ? null : await loadPickUnit(db, orderId);
   if (unit && unit.groupId !== null) {
     // A combined order: every member's lines on one screen (SPEC-combined-orders "Picking").
-    const physical = unit.rows.filter((row) => row.product?.physical ?? true);
+    const floor = unit.rows.filter(isFloorLine);
     const { lines, done, total } = await unitPickLines(db, unit);
     return {
       order: detail,
       customerNote: order.customerNote,
       lines,
-      voidedLines: physical.filter((row) => !isWorkLine(row)).length,
+      voidedLines: floor.filter((row) => !isWorkLine(row)).length,
       done,
       total,
       unmet: evaluateGate("picked", snapshot),
@@ -524,14 +524,14 @@ export async function getPickView(
     };
   }
 
-  const physical = order.items.filter((row) => row.product?.physical ?? true);
-  const work = physical.filter(isWorkLine);
+  const floor = order.items.filter(isFloorLine);
+  const work = floor.filter(isWorkLine);
   const lines = pickOrder(work.map((row) => toPickLine(row, notes.items.get(row.id) ?? 0)));
   return {
     order: detail,
     customerNote: order.customerNote,
     lines,
-    voidedLines: physical.length - work.length,
+    voidedLines: floor.length - work.length,
     done: lines.filter((l) => isDone(l.pickStatus)).length,
     total: lines.length,
     unmet: evaluateGate("picked", snapshot),

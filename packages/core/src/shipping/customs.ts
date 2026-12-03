@@ -12,6 +12,7 @@ import { recordAudit } from "../audit";
 import { notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { toNumber } from "../units";
+import { isFloorLine } from "../workflow/floor-lines";
 
 // Customs (SPEC-shipping "Customs", FR-SHIP-13): the editor's data side and the declaration
 // (`buildCustoms`). Store-sync's product upsert never writes these columns, so an edit here
@@ -141,16 +142,16 @@ export type CustomsResult =
   | { complete: false; missing: string[] };
 
 /**
- * The declaration for an international package, one item per row; lines whose product isn't
- * physical are skipped. A row without an HS code or origin (or without a product) makes it
- * incomplete, naming each such product once.
+ * The declaration for an international package, one item per row; lines the floor doesn't work
+ * (`isFloorLine`) are skipped. A row without an HS code or origin (or without a product) makes
+ * it incomplete, naming each such product once.
  */
 export function buildCustoms(lines: readonly CustomsLine[]): CustomsResult {
   const items: CustomsDeclaration["items"] = [];
   const missing = new Set<string>();
   for (const line of lines) {
+    if (!isFloorLine(line)) continue;
     const { product } = line;
-    if (product && !product.physical) continue;
     if (!product?.hsCode || !product.countryOfOrigin) {
       missing.add(product?.name ?? line.name);
       continue;

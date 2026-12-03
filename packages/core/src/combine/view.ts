@@ -3,6 +3,7 @@ import type { DbTx } from "@woolrus/db";
 import { notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { allowedActions } from "../workflow/actions";
+import { isFloorLine, isPhysicalLine } from "../workflow/floor-lines";
 import { liveLabelStatuses } from "../workflow/gates";
 import { displayName, nameFields } from "../workflow/people";
 import { combinedHistory } from "./history";
@@ -98,8 +99,8 @@ export async function getCombinedOrder(
       imageUrl: item.imageUrl,
       quantity: item.quantity,
       activeQuantity: Math.max(item.quantity - item.voids.reduce((s, v) => s + v.quantity, 0), 0),
-      // A line whose product row is gone counts as physical (SPEC-workflow "Schema additions").
-      physical: item.product?.physical ?? true,
+      physical: isPhysicalLine(item),
+      floor: isFloorLine(item),
     }));
     return {
       id: order.id,
@@ -108,7 +109,7 @@ export async function getCombinedOrder(
       piiRedacted: order.piiRedactedAt !== null,
       status: order.status,
       orderedAt: order.orderedAt,
-      itemCount: lines.filter((l) => l.physical).reduce((s, l) => s + l.activeQuantity, 0),
+      itemCount: lines.filter((l) => l.floor).reduce((s, l) => s + l.activeQuantity, 0),
       version: order.version,
       lines,
       issues: {

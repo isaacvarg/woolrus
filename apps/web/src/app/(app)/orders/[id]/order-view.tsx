@@ -489,7 +489,7 @@ function OrderLines({
         </thead>
         <tbody>
           {order.lines.map((line) => (
-            <tr key={line.id} className={line.physical ? "h-16" : "h-16 opacity-60"}>
+            <tr key={line.id} className={line.floor ? "h-16" : "h-16 opacity-60"}>
               <td>
                 <div className="font-semibold">{line.name}</div>
                 {line.attributes.length > 0 && (
@@ -504,7 +504,7 @@ function OrderLines({
                     ))}
                   </dl>
                 )}
-                {!line.physical && (
+                {!line.floor && (
                   <span className="badge badge-ghost badge-sm">{t("order.notPhysical")}</span>
                 )}
                 {line.substitutionNote && <div className="text-sm">{line.substitutionNote}</div>}
@@ -533,8 +533,8 @@ function OrderLines({
               <td className="text-end tabular-nums">{line.quantity}</td>
               <td className="text-end tabular-nums">{line.activeQuantity}</td>
               <td>
-                {/* Nobody picks a non-physical line, so its pick status means nothing. */}
-                {line.physical && (
+                {/* Nobody picks an off-floor line, so its pick status means nothing. */}
+                {line.floor && (
                   <>
                     {t(`order.pickStatus.${line.pickStatus}`)}
                     {line.pickStatus !== "PENDING" && (

@@ -321,7 +321,7 @@ function MemberItems({ member }: { member: CombinedOrderMember }) {
               <tr key={line.id}>
                 <td>
                   {line.name}
-                  {!line.physical && (
+                  {!line.floor && (
                     <span className="ms-2 text-sm opacity-70">{t("order.notPhysical")}</span>
                   )}
                 </td>
