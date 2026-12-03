@@ -635,6 +635,10 @@
     "package": "Paquete {number}",
     "packageDiscarded": "Paquete {number} (descartado)",
     "liveLabel": "Etiqueta",
+    "labelCost": "Costo de la etiqueta: {cost}",
+    "packageMenu": "Acciones del paquete {number}",
+    "packageAddNote": "Añadir nota",
+    "packageContents": "Contenido del paquete {number}",
     "actions": {
       "beginPicking": "Comenzar surtido",
       "completePicking": "Terminar surtido",

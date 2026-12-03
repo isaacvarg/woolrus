@@ -467,6 +467,16 @@ export function toAttributes(stored: Prisma.JsonValue): LineAttribute[] {
   return parsed.success ? parsed.data : [];
 }
 
+/** A live label's price: its selected rate's quote, else what the provider billed. */
+function labelCost(
+  label:
+    | { quotedAmountCents: number | null; costCents: number | null; currency: string }
+    | undefined,
+): { amountCents: number; currency: string } | null {
+  const amountCents = label?.quotedAmountCents ?? label?.costCents ?? null;
+  return label && amountCents !== null ? { amountCents, currency: label.currency } : null;
+}
+
 /** One order for its detail page, with the buttons the caller may use. */
 export async function getOrder(
   db: DbTx,
@@ -495,7 +505,11 @@ export async function getOrder(
             select: { orderItemId: true, quantity: true, lots: { orderBy: lotOrder } },
             orderBy: [{ packedAt: "asc" }, { id: "asc" }],
           },
-          labels: { where: { status: { in: [...liveLabelStatuses] } }, select: { id: true } },
+          labels: {
+            where: { status: { in: [...liveLabelStatuses] } },
+            select: { quotedAmountCents: true, costCents: true, currency: true },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          },
         },
       },
     },
@@ -523,7 +537,7 @@ export async function getOrder(
   if (!detail) throw notFound();
   const combined = (await combinedRefs(db, [id])).get(id) ?? null;
   const externalChange = externalChangeOf(order);
-  const names = new Map(order.items.map((i) => [i.id, i.name]));
+  const lineById = new Map(order.items.map((i) => [i.id, i]));
   const settings = await loadSettings(db);
   const lotLines = new Set(
     order.items.flatMap((i) => (i.product && needsLot(i.product, settings) ? [i.id] : [])),
@@ -559,12 +573,14 @@ export async function getOrder(
       units: p.items.reduce((sum, it) => sum + it.quantity, 0),
       items: p.items.map((it) => ({
         orderItemId: it.orderItemId,
-        name: names.get(it.orderItemId) ?? "",
+        name: lineById.get(it.orderItemId)?.name ?? "",
+        imageUrl: lineById.get(it.orderItemId)?.imageUrl ?? null,
         quantity: it.quantity,
         needsLot: lotLines.has(it.orderItemId),
         lots: toLotDtos(it.lots),
       })),
       liveLabel: p.labels.length > 0,
+      labelCost: labelCost(p.labels[0]),
       discarded: p.discardedAt !== null,
       noteCount: notes.packages.get(p.id) ?? 0,
     })),

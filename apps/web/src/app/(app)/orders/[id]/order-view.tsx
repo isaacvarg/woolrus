@@ -16,8 +16,7 @@ import {
 } from "@/components/exceptions/report-issue-dialog";
 import { VoidDialog } from "@/components/exceptions/void-dialog";
 import { VoidRow } from "@/components/exceptions/void-row";
-import { LotList } from "@/components/lots/lot-list";
-import type { TargetOption } from "@/components/notes/note-composer";
+import { NoteComposer, type TargetOption } from "@/components/notes/note-composer";
 import { useTargetName } from "@/components/notes/note-list";
 import { NoteOnTarget, NotesPanel } from "@/components/notes/notes-panel";
 import { OrderLabels } from "@/components/shipping/order-labels";
@@ -25,6 +24,7 @@ import { OrderShippingPanel } from "@/components/shipping/order-shipping";
 import { PackageSummary } from "@/components/shipping/package-summary";
 import { StuckLabels } from "@/components/shipping/stuck-labels";
 import { WooPushStatus } from "@/components/shipping/woo-push-status";
+import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { formatAddress } from "@/lib/address";
@@ -36,6 +36,7 @@ import { ExternalChangeBanner } from "./external-change-banner";
 import { FreightNote } from "./freight-note";
 import { LineQuantity } from "./line-quantity";
 import { OrderActions } from "./order-actions";
+import { OrderPackageCard } from "./order-package-card";
 import { openIssueSummary, orderTabSearch, parseOrderTab } from "./order-tab";
 
 export type FreightNoteAccess = "none" | "read" | "send";
@@ -602,42 +603,39 @@ function NoteOn({
 
 function OrderPackages({ order, notes }: { order: Order; notes: NotesProps }) {
   const t = useTranslations();
+  // The package whose Add note was chosen from its menu: the composer opens preset to it.
+  const [noteOn, setNoteOn] = useState<TargetOption | null>(null);
   if (order.packages.length === 0) return null;
   return (
     <div className="space-y-2">
       <h2 className="text-xl font-bold">{t("order.packages")}</h2>
       <ul className="grid gap-2 md:grid-cols-2">
         {order.packages.map((pkg) => (
-          <li
+          <OrderPackageCard
             key={pkg.id}
-            className="rounded-box bg-base-100 p-4 shadow-sm"
-            data-testid="order-package"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="font-semibold">
-                {t(pkg.discarded ? "order.packageDiscarded" : "order.package", {
-                  number: pkg.number,
-                })}
-                {pkg.liveLabel && (
-                  <span className="badge badge-info ms-2">{t("order.liveLabel")}</span>
-                )}
-              </div>
-              <NoteOn notes={notes} option={notes.targets.pkg(pkg.id)} count={pkg.noteCount} />
-            </div>
-            <PackageSummary pkg={pkg} className="mt-1 text-sm" />
-            {pkg.items.length > 0 && (
-              <ul className="mt-1 text-sm" data-testid="order-package-items">
-                {pkg.items.map((item) => (
-                  <li key={item.orderItemId}>
-                    {item.name} ×{item.quantity}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <LotList items={pkg.items} />
-          </li>
+            pkg={pkg}
+            summary={<PackageSummary pkg={pkg} className="mt-1 text-sm" />}
+            onAddNote={() => setNoteOn(notes.targets.pkg(pkg.id))}
+          />
         ))}
       </ul>
+      {noteOn && (
+        <Dialog
+          isOpen
+          onOpenChange={(open) => !open && setNoteOn(null)}
+          title={t("notes.addOn", { target: noteOn.label })}
+        >
+          {(close) => (
+            <NoteComposer
+              orderId={notes.orderId}
+              canWriteCustomer={notes.canWriteCustomer}
+              targets={notes.targets.all}
+              initialTarget={noteOn.target}
+              onAdded={close}
+            />
+          )}
+        </Dialog>
+      )}
     </div>
   );
 }
