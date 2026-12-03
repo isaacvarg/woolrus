@@ -60,7 +60,7 @@ export async function createLines(
 
 async function rowIds<T extends { id: string }>(
   rows: Promise<T[]>,
-  key: (row: T) => number,
-): Promise<Map<number, string>> {
+  key: (row: T) => number | null,
+): Promise<Map<number | null, string>> {
   return new Map((await rows).map((row) => [key(row), row.id]));
 }

@@ -65,6 +65,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/stations", label: "nav.stations", show: can(actor, "station.manage") },
     { href: "/settings", label: "nav.settings", show: settings },
     { href: "/settings/zones", label: "nav.zones", show: can(actor, "zone.manage") },
+    { href: "/settings/kits", label: "nav.kits", show: can(actor, "kit.manage") },
     {
       href: "/settings/freight",
       label: "nav.freightSettings",

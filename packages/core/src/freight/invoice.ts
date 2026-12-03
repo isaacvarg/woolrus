@@ -23,7 +23,8 @@ export type InvoiceOrder = {
   piiRedactedAt: Date | null;
   rawPayload: unknown;
   items: {
-    wooLineItemId: number;
+    /** Null on a kit's component lines, which the store payload doesn't list. */
+    wooLineItemId: number | null;
     name: string;
     sku: string | null;
     quantity: number;

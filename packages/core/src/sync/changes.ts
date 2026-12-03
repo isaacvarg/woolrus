@@ -8,6 +8,13 @@ import type { MappedOrder, MappedOrderItem } from "./mapping";
 
 export type DiffableLine = Pick<MappedOrderItem, "wooLineItemId" | "name" | "sku" | "quantity">;
 
+/** The lines the store knows: a kit's component lines have no `wooLineItemId` (SPEC-kits "Model"). */
+export function storeLines<T extends { wooLineItemId: number | null }>(
+  lines: readonly T[],
+): (T & { wooLineItemId: number })[] {
+  return lines.filter((line): line is T & { wooLineItemId: number } => line.wooLineItemId !== null);
+}
+
 /** The tracked fields of an order, stored or incoming. Anything else is noise. */
 export type DiffableOrder = Pick<
   MappedOrder,

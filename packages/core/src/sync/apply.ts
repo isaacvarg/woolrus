@@ -14,6 +14,7 @@ import {
   diffOrder,
   hasChanges,
   isUntouched,
+  storeLines,
 } from "./changes";
 import { createLines } from "./lines";
 import type { MappedOrder } from "./mapping";
@@ -100,7 +101,7 @@ export async function reconcileKnownOrder(
     billingAddress: order.billingAddress as DiffableOrder["billingAddress"],
     customerNote: order.customerNote,
     shippingMethod: order.shippingMethod,
-    items: order.items,
+    items: storeLines(order.items),
     ...baseline,
   };
   const diff = withoutOwnEnd(diffOrder(stored, incoming), order.status);

@@ -49,7 +49,8 @@
     "zones": "Zonas",
     "freightSettings": "Flete",
     "freightBoard": "Tablero de carga",
-    "palletPaperwork": "Documentos de tarimas"
+    "palletPaperwork": "Documentos de tarimas",
+    "kits": "Kits"
   },
   "navFooter": {
     "preferences": "Preferencias",
@@ -488,6 +489,47 @@
     "allowMultipleOff": "Ahora los pedidos entran solo en el primer grupo que coincida",
     "manage": "Grupos de surtido",
     "manageHint": "Agrupa la cola de Pendientes por tipos de producto."
+  },
+  "kits": {
+    "title": "Kits",
+    "intro": "Un kit indica de qué está hecho un paquete. Cuando un pedido tenga el origen de un kit, el almacén surtirá, empacará y controlará sus componentes. Un kit sin origen existe solo en Woolrus.",
+    "manage": "Kits",
+    "manageHint": "Indica de qué está hecho cada paquete de la tienda.",
+    "add": "Agregar kit",
+    "edit": "Editar",
+    "editKit": "Editar kit “{name}”",
+    "archive": "Archivar",
+    "archiveKit": "Archivar kit “{name}”",
+    "archiveBody": "Los pedidos nuevos dejan de usar este kit. Los pedidos que ya tienen sus componentes los conservan. Puedes restaurarlo después.",
+    "archivedToast": "Kit “{name}” archivado",
+    "restore": "Restaurar",
+    "restoreKit": "Restaurar kit “{name}”",
+    "restored": "Kit “{name}” restaurado",
+    "created": "Kit “{name}” agregado",
+    "updated": "Kit “{name}” guardado",
+    "showArchived": "Mostrar kits archivados",
+    "archived": "Archivado",
+    "kit": "Kit",
+    "name": "Nombre",
+    "source": "Origen",
+    "sourceHint": "El producto o variación de la tienda que compran los clientes. Déjalo vacío para un kit que existe solo en Woolrus.",
+    "noSource": "Solo Woolrus",
+    "findSource": "Buscar el producto de origen",
+    "useAsSource": "Usar {name} como origen",
+    "clearSource": "Quitar el origen",
+    "components": "Componentes",
+    "componentsHint": "De 1 a 20 artículos, de 1 a 99 de cada uno por kit.",
+    "findComponent": "Buscar un componente",
+    "addComponent": "Agregar {name}",
+    "quantity": "Cantidad de {name}",
+    "removeComponent": "Quitar {name}",
+    "moveUp": "Subir {name}",
+    "moveDown": "Bajar {name}",
+    "noItems": "Ningún producto o variación coincide.",
+    "componentLine": "{quantity} × {name}",
+    "openOrders": "Pedidos abiertos",
+    "actions": "Acciones",
+    "empty": "Aún no hay kits."
   },
   "queue": {
     "labelState": {
@@ -1982,6 +2024,15 @@
       "labelBought": "El pedido #{number} tiene una etiqueta de envío. Anúlala primero con un reempaque.",
       "tooMany": "Un pedido combinado tiene como máximo 10 pedidos.",
       "splitFirst": "El pedido #{number} está en un pedido combinado. Sepáralo del grupo antes de cancelarlo."
+    },
+    "kits": {
+      "nameTaken": "Ya existe otro kit activo con este nombre.",
+      "sourceTaken": "Otro kit activo ya tiene este origen. Archívalo o elige otro origen.",
+      "componentIsSource": "Un componente no puede ser el origen del propio kit.",
+      "duplicateComponent": "Este artículo ya está en el kit. Cambia su cantidad.",
+      "itemNotFound": "Este producto o variación ya no existe.",
+      "archived": "Este kit está archivado. Restáuralo primero.",
+      "stale": "Alguien más cambió este kit. Cierra el editor y vuelve a abrirlo."
     }
   },
   "emails": {

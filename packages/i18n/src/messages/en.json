@@ -49,7 +49,8 @@
     "zones": "Zones",
     "freightSettings": "Freight",
     "freightBoard": "Freight board",
-    "palletPaperwork": "Pallet paperwork"
+    "palletPaperwork": "Pallet paperwork",
+    "kits": "Kits"
   },
   "navFooter": {
     "preferences": "Preferences",
@@ -488,6 +489,47 @@
     "allowMultipleOff": "Orders now join only the first group they match",
     "manage": "Pick groups",
     "manageHint": "Group the Pending queue by kinds of product."
+  },
+  "kits": {
+    "title": "Kits",
+    "intro": "A kit says what a pack is made of. When an order has a kit's source, the floor will pick, pack and QA its components instead. A kit without a source exists only in Woolrus.",
+    "manage": "Kits",
+    "manageHint": "Say what each store pack is made of.",
+    "add": "Add kit",
+    "edit": "Edit",
+    "editKit": "Edit kit “{name}”",
+    "archive": "Archive",
+    "archiveKit": "Archive kit “{name}”",
+    "archiveBody": "New orders stop using this kit. Orders that already have its components keep them. You can restore it later.",
+    "archivedToast": "Kit “{name}” archived",
+    "restore": "Restore",
+    "restoreKit": "Restore kit “{name}”",
+    "restored": "Kit “{name}” restored",
+    "created": "Kit “{name}” added",
+    "updated": "Kit “{name}” saved",
+    "showArchived": "Show archived kits",
+    "archived": "Archived",
+    "kit": "Kit",
+    "name": "Name",
+    "source": "Source",
+    "sourceHint": "The store product or variation customers buy. Leave it empty for a kit that exists only in Woolrus.",
+    "noSource": "Woolrus only",
+    "findSource": "Find the source product",
+    "useAsSource": "Use {name} as the source",
+    "clearSource": "Remove the source",
+    "components": "Components",
+    "componentsHint": "1 to 20 items, each 1 to 99 per kit.",
+    "findComponent": "Find a component",
+    "addComponent": "Add {name}",
+    "quantity": "Quantity of {name}",
+    "removeComponent": "Remove {name}",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "noItems": "No products or variations match.",
+    "componentLine": "{quantity} × {name}",
+    "openOrders": "Open orders",
+    "actions": "Actions",
+    "empty": "No kits yet."
   },
   "queue": {
     "labelState": {
@@ -1982,6 +2024,15 @@
       "labelBought": "Order #{number} has a shipping label. Void it with a repack first.",
       "tooMany": "A combined order holds at most 10 orders.",
       "splitFirst": "Order #{number} is in a combined order. Split it from the group before cancelling it."
+    },
+    "kits": {
+      "nameTaken": "Another active kit already has this name.",
+      "sourceTaken": "Another active kit already has this source. Archive it or pick another source.",
+      "componentIsSource": "A component can't be the kit's own source.",
+      "duplicateComponent": "This item is already in the kit. Change its quantity instead.",
+      "itemNotFound": "This product or variation no longer exists.",
+      "archived": "This kit is archived. Restore it first.",
+      "stale": "Someone else changed this kit. Close the editor and open it again."
     }
   },
   "emails": {
