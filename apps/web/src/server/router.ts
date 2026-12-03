@@ -204,6 +204,7 @@ import {
   setResponsible,
   setSecret,
   setServiceEnabled,
+  setStationIdleLock,
   setUserZones,
   setVerified,
   setWeight,
@@ -819,6 +820,9 @@ export const router = implementer.router({
     }),
     rename: api.stations.rename.handler(({ input, context }) =>
       renameStation(db, context.actor, input),
+    ),
+    setIdleLock: api.stations.setIdleLock.handler(({ input, context }) =>
+      setStationIdleLock(db, context.actor, input),
     ),
     revoke: api.stations.revoke.handler(({ input, context }) =>
       revokeStation(db, context.actor, input),

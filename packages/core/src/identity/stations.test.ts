@@ -9,6 +9,7 @@ import {
   registerStation,
   renameStation,
   revokeStation,
+  setStationIdleLock,
 } from "./stations";
 
 const db: Db = testDb();
@@ -144,6 +145,67 @@ describe("renameStation", () => {
   it.each(nonAdmins)("is forbidden for %s", async (role) => {
     await expect(
       renameStation(db, await createActor(db, [role]), { id: crypto.randomUUID(), name: "X" }),
+    ).rejects.toMatchObject({ kind: "FORBIDDEN" });
+  });
+});
+
+describe("setStationIdleLock (A4, success criterion 39)", () => {
+  it("sets minutes, Never or the default; the list shows it and the limit in force; audits", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const { station } = await registerStation(db, admin, { name: "Desk" });
+    expect(station).toMatchObject({ idleLock: { kind: "default" }, idleLockLimit: 10 });
+
+    const set = (idleLock: Parameters<typeof setStationIdleLock>[2]["idleLock"]) =>
+      setStationIdleLock(db, admin, { id: station.id, idleLock });
+    expect(await set({ kind: "minutes", minutes: 30 })).toMatchObject({
+      idleLock: { kind: "minutes", minutes: 30 },
+      idleLockLimit: 30,
+    });
+    expect(await set({ kind: "never" })).toMatchObject({
+      idleLock: { kind: "never" },
+      idleLockLimit: null,
+    });
+    expect((await listStations(db, admin))[0]).toMatchObject({ idleLock: { kind: "never" } });
+    expect(await set({ kind: "default" })).toMatchObject({
+      idleLock: { kind: "default" },
+      idleLockLimit: 10,
+    });
+
+    const audits = await db.auditEvent.findMany({
+      where: { entityId: station.id, action: "station.idleLock" },
+      orderBy: [{ at: "asc" }, { id: "asc" }],
+    });
+    expect(audits.map((a) => [a.before, a.after])).toEqual([
+      [{ idleLock: { kind: "default" } }, { idleLock: { kind: "minutes", minutes: 30 } }],
+      [{ idleLock: { kind: "minutes", minutes: 30 } }, { idleLock: { kind: "never" } }],
+      [{ idleLock: { kind: "never" } }, { idleLock: { kind: "default" } }],
+    ]);
+  });
+
+  it.each([0, 121, 1.5])("refuses %s minutes", async (minutes) => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const { station } = await registerStation(db, admin, { name: "Desk" });
+    await expect(
+      setStationIdleLock(db, admin, { id: station.id, idleLock: { kind: "minutes", minutes } }),
+    ).rejects.toMatchObject({ kind: "BAD_REQUEST" });
+  });
+
+  it("the database refuses a limit out of range", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const { station } = await registerStation(db, admin, { name: "Desk" });
+    for (const idleLockMinutes of [-1, 121]) {
+      await expect(
+        db.station.update({ where: { id: station.id }, data: { idleLockMinutes } }),
+      ).rejects.toThrow(/stations_idle_lock_minutes_check/);
+    }
+  });
+
+  it.each(nonAdmins)("is forbidden for %s", async (role) => {
+    await expect(
+      setStationIdleLock(db, await createActor(db, [role]), {
+        id: crypto.randomUUID(),
+        idleLock: { kind: "never" },
+      }),
     ).rejects.toMatchObject({ kind: "FORBIDDEN" });
   });
 });

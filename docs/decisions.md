@@ -72,7 +72,12 @@ Full model in `packages/db/prisma/schema/*.prisma`. Changes from the SRS's secti
   (or `PURCHASE_FAILED`, `VOID_REJECTED`); the `idempotencyKey` is recorded before the purchase call.
 - **Notes** have `visibility` (internal / customer) and remember `wooNoteId` so nothing is posted twice.
 - **Stations, PINs, badges:** `Station`, `StationActivation`, `User.pinHash/badgeCode`. Stations auto-lock after
-  `Settings.stationIdleLockMinutes` (default 10). **Station-only users** (no email, unlock stations only;
+  `Settings.stationIdleLockMinutes` (default 10). **Idle lock per station** (SPEC-identity amendment 4,
+  2026-12-02): `Station.idleLockMinutes` is null (follow the setting), 1–120 (its own limit) or 0 (**Never**),
+  decoded only in core's `identity/idle-lock.ts`; a CHECK keeps the range. Per station, not per user: the risk of an
+  open turn depends on where the device is, and a user exemption would follow the person onto shared tablets.
+  Never is allowed for everyone, Admins included, knowing decision 4 (an Admin's open turn is admin powers).
+  The limit is read on every request, so a change applies to the open turn at once. **Station-only users** (no email, unlock stations only;
   SPEC-identity amendment 1, 2026-11-10) keep `User.email` required and unique, as Better Auth expects, by
   holding a reserved placeholder, `<random uuid>@station.invalid` (`.invalid` can never receive mail, RFC 2606).
   Chosen over a nullable column, which would touch every Better Auth read and its Prisma adapter for users who

@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  StationIdleLock,
   StationSetupCodeIssued,
   StationSetupCodeSummary,
   StationSummary,
@@ -10,7 +11,7 @@ import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
 import { Dialog } from "@/components/ui/dialog";
-import { Button, TextField } from "@/components/ui/fields";
+import { Button, NumberField, Radio, RadioGroup, TextField } from "@/components/ui/fields";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage, useFieldErrors } from "@/lib/errors";
@@ -22,7 +23,14 @@ function useInvalidate() {
   return () => queryClient.invalidateQueries({ queryKey: orpc.stations.key() });
 }
 
-export function StationsManager({ canRegister }: { canRegister: boolean }) {
+export function StationsManager({
+  canRegister,
+  defaultIdleLockMinutes,
+}: {
+  canRegister: boolean;
+  /** `Settings.stationIdleLockMinutes`: what "Use the default" means. */
+  defaultIdleLockMinutes: number;
+}) {
   const t = useTranslations();
   const format = useFormatter();
   const now = useNow({ updateInterval: 60_000 });
@@ -32,7 +40,8 @@ export function StationsManager({ canRegister }: { canRegister: boolean }) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<StationSummary | null>(null);
   const [revoking, setRevoking] = useState<StationSummary | null>(null);
-  const columns = 5;
+  const [idleLocking, setIdleLocking] = useState<StationSummary | null>(null);
+  const columns = 6;
 
   return (
     <div className="space-y-4">
@@ -51,6 +60,7 @@ export function StationsManager({ canRegister }: { canRegister: boolean }) {
               <th>{t("stations.name")}</th>
               <th>{t("stations.currentUser")}</th>
               <th>{t("stations.lastSeen")}</th>
+              <th>{t("stations.idleLock")}</th>
               <th>{t("stations.status")}</th>
               <th>
                 <span className="sr-only">{t("stations.actions")}</span>
@@ -85,6 +95,9 @@ export function StationsManager({ canRegister }: { canRegister: boolean }) {
                     : t("stations.never")}
                 </td>
                 <td>
+                  <IdleLockLabel station={station} />
+                </td>
+                <td>
                   <span
                     className={`badge badge-sm ${station.active ? "badge-success" : "badge-ghost"}`}
                   >
@@ -96,6 +109,9 @@ export function StationsManager({ canRegister }: { canRegister: boolean }) {
                     <Menu label={t("stations.actionsFor", { name: station.name })} trigger="⋯">
                       <MenuItem onAction={() => setRenaming(station)}>
                         {t("stations.rename")}
+                      </MenuItem>
+                      <MenuItem onAction={() => setIdleLocking(station)}>
+                        {t("stations.idleLockAction")}
                       </MenuItem>
                       <MenuItem danger onAction={() => setRevoking(station)}>
                         {t("stations.revoke")}
@@ -113,6 +129,13 @@ export function StationsManager({ canRegister }: { canRegister: boolean }) {
       {adding && <AddStationDialog onClose={() => setAdding(false)} />}
       {renaming && <RenameDialog station={renaming} onClose={() => setRenaming(null)} />}
       {revoking && <RevokeDialog station={revoking} onClose={() => setRevoking(null)} />}
+      {idleLocking && (
+        <IdleLockDialog
+          station={idleLocking}
+          defaultMinutes={defaultIdleLockMinutes}
+          onClose={() => setIdleLocking(null)}
+        />
+      )}
     </div>
   );
 }
@@ -422,6 +445,118 @@ function RevokeDialog({ station, onClose }: { station: StationSummary; onClose: 
             </Button>
           </div>
         </>
+      )}
+    </Dialog>
+  );
+}
+
+/** "Default (10 min)", "30 min" or "Never" (SPEC-identity A4). */
+function IdleLockLabel({ station }: { station: StationSummary }) {
+  const t = useTranslations();
+  const { idleLock, idleLockLimit } = station;
+  if (idleLock.kind === "never") return <>{t("stations.idleLockNever")}</>;
+  if (idleLock.kind === "minutes") {
+    return <>{t("stations.idleLockMinutes", { minutes: idleLock.minutes })}</>;
+  }
+  return (
+    <span className="text-base-content/70">
+      {t("stations.idleLockDefault", { minutes: idleLockLimit ?? 0 })}
+    </span>
+  );
+}
+
+/**
+ * A station's own idle lock (SPEC-identity A4): the default, its own minutes, or Never. Never
+ * warns that whoever unlocked it stays the one acting until someone locks it.
+ */
+function IdleLockDialog({
+  station,
+  defaultMinutes,
+  onClose,
+}: {
+  station: StationSummary;
+  defaultMinutes: number;
+  onClose: () => void;
+}) {
+  const t = useTranslations();
+  const errorMessage = useErrorMessage();
+  const fieldErrors = useFieldErrors();
+  const invalidate = useInvalidate();
+  const [kind, setKind] = useState<StationIdleLock["kind"]>(station.idleLock.kind);
+  const [minutes, setMinutes] = useState(
+    station.idleLock.kind === "minutes" ? station.idleLock.minutes : defaultMinutes,
+  );
+  const save = useMutation({
+    mutationFn: () => {
+      const idleLock: StationIdleLock = kind === "minutes" ? { kind, minutes } : { kind };
+      return client.stations.setIdleLock({ id: station.id, idleLock });
+    },
+    onSuccess: () => {
+      toast.success(t("stations.idleLockSaved", { name: station.name }));
+      onClose();
+    },
+    onSettled: invalidate,
+  });
+  const errors = fieldErrors(save.error);
+
+  return (
+    <Dialog
+      title={t("stations.idleLockTitle", { name: station.name })}
+      isOpen
+      onOpenChange={(open) => !open && onClose()}
+    >
+      {(close) => (
+        <Form
+          validationErrors={errors}
+          onSubmit={(event) => {
+            event.preventDefault();
+            save.mutate();
+          }}
+        >
+          <p className="mb-2">{t("stations.idleLockBody", { name: station.name })}</p>
+          <RadioGroup
+            label={t("stations.idleLockChoice")}
+            value={kind}
+            onChange={(value) => setKind(value as StationIdleLock["kind"])}
+          >
+            <Radio value="default">
+              {t("stations.idleLockUseDefault", { minutes: defaultMinutes })}
+            </Radio>
+            <Radio value="minutes">{t("stations.idleLockCustom")}</Radio>
+            <Radio value="never">{t("stations.idleLockNever")}</Radio>
+          </RadioGroup>
+          {kind === "minutes" && (
+            <NumberField
+              label={t("stations.idleLockCustomMinutes")}
+              name="minutes"
+              isRequired
+              autoFocus
+              minValue={1}
+              maxValue={120}
+              formatOptions={{ maximumFractionDigits: 0 }}
+              value={minutes}
+              onChange={setMinutes}
+            />
+          )}
+          {kind === "never" && (
+            <p role="alert" className="alert alert-warning mt-2">
+              {t("stations.idleLockNeverWarning")}
+            </p>
+          )}
+          {save.error && !errors.minutes && (
+            <p role="alert" className="text-error">
+              {errorMessage(save.error)}
+            </p>
+          )}
+          <div className="modal-action">
+            <Button className="btn-ghost" onPress={close}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" isPending={save.isPending}>
+              {t("common.save")}
+            </Button>
+          </div>
+        </Form>
       )}
     </Dialog>
   );

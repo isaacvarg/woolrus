@@ -3,11 +3,13 @@
 **Milestone:** M2 · **Depends on:** `settings` · **Used by:** every module (the `Actor`), `picking`/`packing`/`qa`
 (station actors on the floor), `operations` (email health) · **State:** done; amendment 1 (station-only users,
 2026-11-10) is **done** (tickets #171–#174); amendment 2 (approvals, approved 2026-11-12) is **done** (tickets #179–#180);
-amendment 3 (station setup codes, approved 2026-11-19) is **done** (tickets #222–#223) · **Issue:**
+amendment 3 (station setup codes, approved 2026-11-19) is **done** (tickets #222–#223); amendment 4
+(idle lock per station, approved 2026-12-02) is **done** (ticket #294) · **Issue:**
 [#21](https://github.com/isaacvarg/woolrus/issues/21); amendment 1:
 [#170](https://github.com/isaacvarg/woolrus/issues/170); amendment 2:
 [#177](https://github.com/isaacvarg/woolrus/issues/177); amendment 3:
-[#221](https://github.com/isaacvarg/woolrus/issues/221)
+[#221](https://github.com/isaacvarg/woolrus/issues/221); amendment 4:
+[#284](https://github.com/isaacvarg/woolrus/issues/284)
 
 > **Amendment 1 (approved 2026-11-10): station-only users.** Some floor staff have no email address, or shouldn't
 > need one to work. An admin can now create a user with just a name, roles and a PIN. That user can only unlock
@@ -27,6 +29,14 @@ amendment 3 (station setup codes, approved 2026-11-19) is **done** (tickets #222
 > redeems it from the sign-in page without anyone signing in on it. The code is single use, expires after 10
 > minutes and is stored only as a hash. An admin still approves every station; there is no standing secret.
 > **Make this device a station** stays. Everything marked *(A3)* below belongs to this amendment.
+
+> **Amendment 4 (approved 2026-12-02, issue [#284](https://github.com/isaacvarg/woolrus/issues/284)): idle lock per
+> station.** Some stations shouldn't make their user enter a PIN again every 10 minutes, for example a desk only one
+> person works at. An admin can now give a station its own idle-lock time, or set it to **Never**. A station without
+> its own time follows `Settings.stationIdleLockMinutes` as before. The setting belongs to the station, not the
+> user: the risk of an open turn depends on where the device is and who can walk up to it. Lock, switching user,
+> revoking the station and deactivating the user still end a turn on every station. Everything marked *(A4)* below
+> belongs to this amendment.
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `identity`.
@@ -104,6 +114,11 @@ or allow-listed users") intact: they can't sign in anywhere, only unlock.
     and I can cancel it. Once used, expired or cancelled, it does nothing.
 17. *(A3)* As someone who found or guessed a code, a wrong, used, expired or cancelled code all give the same
     "That code doesn't work" message, so I can't tell which codes once existed.
+18. *(A4)* As an admin, the shipping desk is only ever used by Ana. I open **Stations**, choose **Idle lock…** on
+    its row and pick **Never**. Ana unlocks it once in the morning and doesn't enter her PIN again until she
+    presses Lock. The packing tablets still lock after the default 10 minutes.
+19. *(A4)* As an admin, I give the QA bench 30 minutes, so long checks don't lock it, and later set it back to
+    **Use the default**.
 
 ## Scope
 
@@ -158,7 +173,8 @@ or allow-listed users") intact: they can't sign in anywhere, only unlock.
    SHA-256 matches an active `Station.tokenHash` → look up the station's open activation:
    - none, or the user is inactive → **locked**;
    - `lastActivityAt + stationIdleLockMinutes < now` → end it (`IDLE`) and return **locked** (lazy, like claims;
-     no job);
+     no job). *(A4)* The limit is the station's own `idleLockMinutes` when it has one; a station set to **Never**
+     skips this step;
    - else → station actor `{ userId, roles, stationId }`, and `Station.lastSeenAt` is updated (at most once a
      minute).
 3. Else → signed out.
@@ -333,6 +349,15 @@ or gets a badge first, through the Users page like anyone else.
 - **Idle lock:** the server enforces it as described above. The client tracks pointer/key/scan input, calls
   `station.touch` at most once a minute while there is input, and shows the lock screen at the deadline it got from
   the last response. Background refetches and SSE don't count as activity.
+- *(A4)* **Idle lock per station:** `Station.idleLockMinutes` is `null` (follow `Settings.stationIdleLockMinutes`),
+  `1`–`120` (this station's own limit, the same range as the setting) or `0` (**Never**). One core module,
+  `identity/idle-lock.ts`, decodes it: `stationIdleLimit(station, settings)` gives minutes or `null` for never, and
+  `toIdleLock`/`fromIdleLock` map it to the contract's `default` / `minutes` / `never`. Nothing else decodes the column.
+  The limit is read on every request, so a change applies at once to the open turn: setting a **Never** station back
+  to 10 minutes ends a turn whose last input is older than that on its next request (`IDLE`, at last input + 10).
+  With **Never**, `idleLockAt` is `null` in `me.get` and `station.touch`, and the client sets no timer, but it still
+  calls `touch` on input, so `lastActivityAt` stays true for that case. `stations.setIdleLock` (`station.manage`)
+  audits `station.idleLock` with before and after.
 - **Manual lock:** a **Lock** button in the nav ends the activation (`MANUAL`). On a station it replaces **Log out**.
 - **Revoke:** `active=false`, ends the open activation (`STATION_REVOKED`). The device's next request finds no
   station, so it clears the cookie and shows the personal sign-in page.
@@ -412,8 +437,9 @@ Exactly 6 digits. Reject all-same (`000000`) and straight runs (`123456`, `65432
 | `users.issueBadge` / `users.revokeBadge` | `POST /users/{id}/badge`, `DELETE /users/{id}/badge` |
 | `invitations.list` / `create` / `resend` / `revoke` | `GET/POST /invitations`, `POST /invitations/{id}/resend`, `DELETE /invitations/{id}` |
 | `stations.list` / `register` / `rename` / `revoke` | `GET/POST /stations`, `PATCH /stations/{id}`, `DELETE /stations/{id}` |
+| *(A4)* `stations.setIdleLock` (input `idleLock`: `{ kind: "default" }`, `{ kind: "minutes", minutes }` or `{ kind: "never" }`) | `PUT /stations/{id}/idle-lock` |
 | `station.status` / `unlockPin` / `unlockBadge` / `lock` / `touch` | `GET /station`, `POST /station/unlock/pin`, `…/unlock/badge`, `POST /station/lock`, `POST /station/touch` |
-| `me.get` (adds `stationName`, `idleLockAt`) / `me.updatePreferences` | `GET /me`, `PATCH /me/preferences` |
+| `me.get` (adds `stationName`, `idleLockAt`; *(A4)* `null` on a **Never** station) / `me.updatePreferences` | `GET /me`, `PATCH /me/preferences` |
 | `settings.sendTestEmail` | `POST /settings/email/test` |
 | *(A2)* `approvers.list` (input `permission`) | `GET /approvers?permission=…` |
 | *(A3)* `stations.setupCodes.list` / `issue` / `cancel` | `GET/POST /stations/setup-codes`, `DELETE /stations/setup-codes/{id}` |
@@ -441,6 +467,11 @@ returns the setup code once; `redeemSetupCode` sets the cookie and never returns
   countdown. The dialog refetches the stations list while open and switches to "<name> is set up" once a station
   with that name appears; at zero it says the code expired and offers a new one. Open codes are listed under the
   stations table (name, time left, issued by) with **Cancel**.
+  *(A4)* An **Idle lock** column: "Default (10 min)" with the setting's current value, "30 min", or "Never". The
+  row menu gets **Idle lock…**, a dialog with three choices: **Use the default**, **Custom** (minutes, 1–120) and
+  **Never**. Choosing Never shows a warning that anyone at the device acts as whoever unlocked it until someone
+  presses Lock or another person unlocks. The idle-lock field in Settings → General gets a hint that stations can
+  override it on the Stations page.
 - *(A3)* `/sign-in`: a quiet **Set up this device as a station** link under the sign-in options.
 - *(A3)* `/station/setup`: full-screen and touch-first like the lock screen. One large code field (pre-filled
   from `?code=`, forgiving of case, spaces and dashes) and a **Set up** button. Shows
@@ -528,7 +559,27 @@ model StationSetupCode {
 
 Rows are kept after use for the audit trail; they're small and few.
 
+*(A4)* One migration in `auth.prisma`, no dependency:
+
+```prisma
+model Station {
+  // …
+  /// Idle lock for this station (SPEC-identity A4): null follows Settings.stationIdleLockMinutes,
+  /// 0 is Never, 1–120 is minutes. Decoded only in core/src/identity/idle-lock.ts.
+  idleLockMinutes Int? @map("idle_lock_minutes")
+}
+```
+
+The migration adds a hand-written `CHECK (idle_lock_minutes IS NULL OR idle_lock_minutes BETWEEN 0 AND 120)`.
+Existing stations get `null`, so nothing changes until an admin sets one.
+
 ### Files expected to change
+
+*(A4)* `packages/core/src/identity/{station-session,stations}.ts` (+ tests), `packages/contracts/src/{stations,me}.ts`,
+`apps/web/src/server/router.ts`, `apps/web/src/app/(app)/{layout,station-idle-lock}.tsx`,
+`apps/web/src/app/(app)/stations/**`, `apps/web/src/app/(app)/settings/general-form.tsx` (the hint),
+`packages/db/prisma/schema/auth.prisma` + one migration, `packages/i18n/src/messages/{en,es}.json`,
+`apps/web/e2e/stations.spec.ts`, `docs/decisions.md`.
 
 *(A3)* `packages/core/src/identity/{station-setup,stations}.ts` (+ tests, and the no-secrets test),
 `packages/core/src/index.ts`, `packages/contracts/src/stations.ts`, `apps/web/src/server/{router,badge}.ts` (the QR
@@ -658,6 +709,26 @@ Original scope: `packages/core/src/identity/**` (+ tests), `packages/core/src/ad
     `/sign-in` to **Set up this device as a station**, enters the code, lands on the lock screen, and a packer
     unlocks with a PIN. The admin's dialog shows "<name> is set up".
 
+*(A4)*
+
+35. **Own limit:** with the setting at 10, a station set to 30 minutes is still unlocked 11 minutes after the last
+    input and locks (`IDLE`) after 30; `me.get` and `station.touch` return its 30-minute deadline. Another station
+    still locks after 10.
+36. **Default follows the setting:** a station with no limit of its own follows a change to
+    `Settings.stationIdleLockMinutes`, as today.
+37. **Never:** a turn on a **Never** station is still open days later (fake clock), with `idleLockAt` `null` in
+    `me.get` and `touch`; `touch` still moves `lastActivityAt`. Lock (`MANUAL`), another user unlocking
+    (`SWITCHED_USER`), revoking the station (`STATION_REVOKED`) and deactivating the user still end it.
+38. **Changes apply at once:** setting a **Never** station to 10 minutes ends, on its next request, a turn whose
+    last input was 11 minutes ago, with `endedAt` at last input + 10. Setting a station from 10 to **Never** keeps a
+    turn open past its old deadline if it hadn't ended yet.
+39. **Rules:** `setIdleLock` with 0, 121 or 1.5 minutes is rejected; Admin allowed, Picker, Packer, QA, Shipper
+    `FORBIDDEN`; one `station.idleLock` audit with before and after. A database write of -1 or 121 fails on the
+    CHECK.
+40. **E2E (tablet):** an admin sets a station to **Never** from `/stations` (the column shows "Never"); a packer
+    unlocks it, the clock moves past the default limit, and the packer is still unlocked and can act. Set back to
+    **Use the default**, the next action after the limit shows the lock screen.
+
 ## Decisions (2026-10-20)
 
 1. **Email provider:** Resend, through its HTTP API (no SDK). Recorded in `docs/decisions.md` when this ships.
@@ -671,6 +742,7 @@ Original scope: `packages/core/src/identity/**` (+ tests), `packages/core/src/ad
    characters (uppercase Crockford base32 + `-`) fit QR's compact alphanumeric mode. The text code is printed
    under the QR as a fallback.
 6. **Idle lock is global** (`Settings.stationIdleLockMinutes`), the same for Admins as for everyone else.
+   *(A4: a station can now have its own limit or Never; see decisions 31–35.)*
 7. **Personal sessions** keep Better Auth's default: 7 days, extended with use.
 8. **Invitation emails are in English.** No language picker.
 
@@ -736,6 +808,21 @@ Original scope: `packages/core/src/identity/**` (+ tests), `packages/core/src/ad
 
 30. **Codes last 10 minutes and Make this device a station stays** (open questions settled at approval,
     2026-11-19). Several tablets get one code each, issued up front.
+
+### Amendment 4 (approved 2026-12-02, issue #284)
+
+31. **Per station, not per user.** How long a turn may stay open depends on where the device is and who can walk
+    up to it, which is a property of the station. A per-user exemption would follow the person onto shared floor
+    tablets, where anyone could then act as them; a per-user and per-station mix would need a rule for which wins.
+    Replaces decision 6 for stations that have their own limit.
+32. **Never is allowed, for everyone.** Chosen over a 12-hour cap (2026-12-02). With decision 4, an Admin who
+    unlocks a **Never** station and walks away leaves an admin terminal open until someone presses Lock or
+    another person unlocks. Accepted knowing that: it's an admin's choice per station, and the dialog says so.
+33. **Custom limits use the setting's range** (1–120 minutes). Longer than two hours is what Never is for.
+34. **One nullable column, `0` for Never, decoded in one module.** No second column that could disagree with
+    the first; the contract exposes `default` / `minutes` / `never` so nothing outside core sees the `0`. A CHECK
+    keeps the range in the database.
+35. Recorded in `docs/decisions.md` (data model, stations bullet) in the same PR as the code.
 
 ## Open questions
 

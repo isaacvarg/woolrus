@@ -243,6 +243,7 @@ function GeneralForm({ settings }: { settings: AdminSettings }) {
           />
           <NumberField
             label={t("settings.stationIdleLock")}
+            description={t("settings.stationIdleLockHint")}
             name="stationIdleLockMinutes"
             isRequired
             minValue={1}

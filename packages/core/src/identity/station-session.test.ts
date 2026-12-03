@@ -403,6 +403,111 @@ describe("idle lock", () => {
   });
 });
 
+// --- Idle lock per station (SPEC-identity A4, success criteria 35–38). A fake clock, no sleeps. ---
+
+describe("idle lock per station", () => {
+  const t0 = new Date("2026-12-02T10:00:00Z");
+  const minutesIn = (minutes: number, seconds = 0) =>
+    new Date(t0.getTime() + minutes * 60_000 + seconds * 1000);
+  const DAY = 24 * 60;
+
+  /** Each request reads the station afresh, as the cookie lookup does. */
+  const fresh = async (id: string) => db.station.findUniqueOrThrow({ where: { id } });
+  const setLimit = (id: string, idleLockMinutes: number | null) =>
+    db.station.update({ where: { id }, data: { idleLockMinutes } });
+
+  async function unlockedOn(name: string, idleLockMinutes: number | null) {
+    const station = await newStation(name);
+    await setLimit(station.id, idleLockMinutes);
+    const ana = await worker(`Ana ${name}`, ["PACKER"], `WRB-${name}`);
+    await unlockWithPin(db, await fresh(station.id), { userId: ana.userId, pin: PIN }, t0);
+    return { id: station.id, ana };
+  }
+
+  it("uses the station's own limit; other stations keep the setting", async () => {
+    const own = await unlockedOn("Desk", 30);
+    const other = await unlockedOn("Pack 9", null);
+
+    const resolved = await stationActor(db, await fresh(own.id), minutesIn(11));
+    expect(resolved?.actor.userId).toBe(own.ana.userId);
+    expect(resolved?.idleLockAt).toEqual(minutesIn(30));
+    expect(await touchStation(db, resolved?.actor ?? never(), minutesIn(11))).toEqual({
+      idleLockAt: minutesIn(41),
+    });
+    expect(await stationActor(db, await fresh(own.id), minutesIn(41, 1))).toBeNull();
+    expect(
+      await db.stationActivation.findFirstOrThrow({ where: { stationId: own.id } }),
+    ).toMatchObject({ endReason: "IDLE", endedAt: minutesIn(41) });
+
+    expect(await stationActor(db, await fresh(other.id), minutesIn(10, 1))).toBeNull();
+  });
+
+  it("a station without its own limit follows the setting", async () => {
+    const { id } = await unlockedOn("Pack 9", null);
+    const settings = await loadSettings(db);
+    await db.settings.update({ where: { id: settings.id }, data: { stationIdleLockMinutes: 3 } });
+    expect((await stationActor(db, await fresh(id), minutesIn(2)))?.idleLockAt).toEqual(
+      minutesIn(3),
+    );
+    expect(await stationActor(db, await fresh(id), minutesIn(3, 1))).toBeNull();
+  });
+
+  it("Never: still open days later with no deadline, and touch still records input", async () => {
+    const { id, ana } = await unlockedOn("Desk", 0);
+
+    const resolved = await stationActor(db, await fresh(id), minutesIn(3 * DAY));
+    expect(resolved).toMatchObject({ actor: { userId: ana.userId }, idleLockAt: null });
+    expect(await touchStation(db, resolved?.actor ?? never(), minutesIn(3 * DAY))).toEqual({
+      idleLockAt: null,
+    });
+    expect((await openActivations(id))[0]?.lastActivityAt).toEqual(minutesIn(3 * DAY));
+    expect((await stationStatus(db, await fresh(id), minutesIn(4 * DAY))).activeUserName).toBe(
+      "Ana Desk",
+    );
+  });
+
+  it("Never: Lock and another user unlocking still end the turn", async () => {
+    const { id, ana } = await unlockedOn("Desk", 0);
+    const bo = await worker("Bo", ["PICKER"]);
+    await unlockWithPin(db, await fresh(id), { userId: bo.userId, pin: PIN }, minutesIn(DAY));
+    const actor = (await stationActor(db, await fresh(id), minutesIn(2 * DAY)))?.actor ?? never();
+    expect(actor.userId).toBe(bo.userId);
+    await lockStation(db, actor, minutesIn(2 * DAY));
+
+    const all = await db.stationActivation.findMany({
+      where: { stationId: id },
+      orderBy: { startedAt: "asc" },
+    });
+    expect(all).toMatchObject([
+      { userId: ana.userId, endReason: "SWITCHED_USER" },
+      { userId: bo.userId, endReason: "MANUAL" },
+    ]);
+  });
+
+  it("a change applies to the open turn at once, from its last input", async () => {
+    const never_ = await unlockedOn("Desk", 0);
+    await setLimit(never_.id, 10);
+    expect(await stationActor(db, await fresh(never_.id), minutesIn(11))).toBeNull();
+    expect(
+      await db.stationActivation.findFirstOrThrow({ where: { stationId: never_.id } }),
+    ).toMatchObject({ endReason: "IDLE", endedAt: minutesIn(10) });
+
+    const ten = await unlockedOn("Pack 9", 10);
+    await setLimit(ten.id, 0);
+    expect((await stationActor(db, await fresh(ten.id), minutesIn(11)))?.actor.userId).toBe(
+      ten.ana.userId,
+    );
+  });
+
+  it("Never: the same user unlocking days later keeps their turn", async () => {
+    const { id, ana } = await unlockedOn("Desk", 0);
+    await unlockWithBadge(db, await fresh(id), { code: "WRB-Desk" }, minutesIn(2 * DAY));
+    const all = await db.stationActivation.findMany({ where: { stationId: id } });
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ userId: ana.userId, endedAt: null });
+  });
+});
+
 // --- Races, forced to overlap (see raceBehindLock). ---
 
 describe("concurrency", () => {

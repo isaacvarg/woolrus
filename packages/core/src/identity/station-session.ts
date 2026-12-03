@@ -10,6 +10,7 @@ import { AppError } from "../errors";
 import type { Actor, UserActor } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { hashBadgeCode, hashPin, verifyPin } from "./credentials";
+import { stationIdleLimit } from "./idle-lock";
 
 // A worker's turn on a station (SPEC-identity "Stations", "Actor resolution"): the lock screen,
 // unlocking by PIN or badge, switching users, idle lock and Lock. Each turn is a
@@ -75,11 +76,22 @@ function openActivation(db: Db | DbTx, stationId: string) {
 
 const MINUTE = 60_000;
 
-/** When an activation locks itself: `Settings.stationIdleLockMinutes` after the last input. */
-async function idleDeadline(db: Db | DbTx, lastActivityAt: Date): Promise<Date> {
-  const { stationIdleLockMinutes } = await loadSettings(db);
-  return new Date(lastActivityAt.getTime() + stationIdleLockMinutes * MINUTE);
+/**
+ * When an activation locks itself: the station's limit after the last input, or null when the
+ * station never locks. Read on every request, so a changed limit applies to the open turn at once.
+ */
+async function idleDeadline(
+  db: Db | DbTx,
+  station: Pick<Station, "idleLockMinutes">,
+  lastActivityAt: Date,
+): Promise<Date | null> {
+  const limit = stationIdleLimit(station, await loadSettings(db));
+  return limit === null ? null : new Date(lastActivityAt.getTime() + limit * MINUTE);
 }
+
+/** Past its deadline: a station that never locks never is. */
+const expired = (deadline: Date | null, now: Date): deadline is Date =>
+  deadline !== null && deadline < now;
 
 /** Ends an activation that went idle, as of its deadline. A no-op if something else ended it. */
 async function endIdle(db: Db | DbTx, id: string, deadline: Date): Promise<void> {
@@ -101,11 +113,11 @@ export async function stationActor(
   db: Db,
   station: Station,
   now: Date = new Date(),
-): Promise<{ user: User; actor: UserActor; idleLockAt: Date } | null> {
+): Promise<{ user: User; actor: UserActor; idleLockAt: Date | null } | null> {
   const activation = await openActivation(db, station.id);
   if (!activation?.user.active) return null;
-  const idleLockAt = await idleDeadline(db, activation.lastActivityAt);
-  if (idleLockAt < now) {
+  const idleLockAt = await idleDeadline(db, station, activation.lastActivityAt);
+  if (expired(idleLockAt, now)) {
     await endIdle(db, activation.id, idleLockAt);
     return null;
   }
@@ -133,24 +145,26 @@ export async function touchStation(
   db: Db,
   actor: Actor,
   now: Date = new Date(),
-): Promise<{ idleLockAt: Date }> {
+): Promise<{ idleLockAt: Date | null }> {
   const { stationId } = actor;
   if (stationId === null) throw new AppError("FORBIDDEN", "errors.station.notStation");
   const outcome = await db.$transaction(async (tx) => {
     const activation = await tx.stationActivation.findFirst({
       where: { stationId, userId: actor.userId, endedAt: null },
+      include: { station: { select: { idleLockMinutes: true } } },
     });
     if (!activation) return null;
-    const deadline = await idleDeadline(tx, activation.lastActivityAt);
-    if (deadline < now) {
+    const deadline = await idleDeadline(tx, activation.station, activation.lastActivityAt);
+    if (expired(deadline, now)) {
       await endIdle(tx, activation.id, deadline);
       return null;
     }
+    // Recorded on a Never station too, so a later limit counts from real input.
     await tx.stationActivation.update({
       where: { id: activation.id },
       data: { lastActivityAt: now },
     });
-    return { idleLockAt: await idleDeadline(tx, now) };
+    return { idleLockAt: await idleDeadline(tx, activation.station, now) };
   });
   // After the commit, so the IDLE end sticks.
   if (!outcome) throw new AppError("UNAUTHORIZED", "errors.station.locked");
@@ -289,14 +303,15 @@ async function activate(
   method: StationUnlockMethod,
   now: Date,
 ): Promise<void> {
-  const [row] = await tx.$queryRaw<{ active: boolean }[]>`
-    SELECT active FROM stations WHERE id = ${station.id}::uuid FOR NO KEY UPDATE`;
+  const [row] = await tx.$queryRaw<{ active: boolean; idleLockMinutes: number | null }[]>`
+    SELECT active, idle_lock_minutes AS "idleLockMinutes"
+    FROM stations WHERE id = ${station.id}::uuid FOR NO KEY UPDATE`;
   if (!row?.active) throw new AppError("UNAUTHORIZED", "errors.station.unknown");
 
   let open = await openActivation(tx, station.id);
   if (open) {
-    const deadline = await idleDeadline(tx, open.lastActivityAt);
-    if (deadline < now) {
+    const deadline = await idleDeadline(tx, row, open.lastActivityAt);
+    if (expired(deadline, now)) {
       await endIdle(tx, open.id, deadline);
       open = null;
     }

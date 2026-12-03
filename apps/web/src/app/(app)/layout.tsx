@@ -83,7 +83,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <ZonesProvider zones={zones} remembered={zoneId} userId={actor.userId}>
       <div className={`drawer ${collapsed ? "" : "lg:drawer-open"}`}>
         <OrderEvents />
-        {idleLockAt && <StationIdleLock idleLockAt={idleLockAt} />}
+        {/* On a station; a Never station has no deadline but still reports input. */}
+        {station && <StationIdleLock idleLockAt={idleLockAt} />}
         <input id="nav" type="checkbox" className="drawer-toggle" />
         <div className="drawer-content flex flex-col">
           <header className={`navbar bg-base-100 shadow-sm ${collapsed ? "" : "lg:hidden"}`}>
