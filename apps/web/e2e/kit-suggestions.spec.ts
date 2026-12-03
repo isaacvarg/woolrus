@@ -156,3 +156,35 @@ test("an admin reviews and creates suggested kits at once; one created since is 
   });
   expect(audit.map((a) => (a.after as { bulk?: boolean }).bulk)).toEqual([true]);
 });
+
+const rpc = (json: unknown) => ({
+  status: 200,
+  contentType: "application/json",
+  body: JSON.stringify({ json }),
+});
+
+test("the result stays up when creating them leaves no suggestion", async ({ page }) => {
+  const tag = tagged();
+  await catalog(tag);
+  await signInAs(page, ["ADMIN"]);
+  await page.goto("/settings/kits");
+  const fourPack = `${tag} Gel Base | 4 Pack 8lb Gallons`;
+  await expect(packRow(page, fourPack)).toBeVisible(slowRender);
+
+  await page.getByRole("button", { name: "Create all suggested kits" }).click();
+  const review = page.getByRole("dialog", { name: "Create all suggested kits" });
+  await review.getByRole("button", { name: "Untick all" }).click();
+  const box = page.getByRole("checkbox", { name: `Create a kit for ${fourPack}` });
+  await review.locator("label", { has: box }).click();
+  // The dev catalog has packs of its own: from here on the list reads as if this was the last one.
+  await page.route(/\/rpc\/kits\/suggestions/, (route) => route.fulfill(rpc([])));
+  await review.getByRole("button", { name: "Create 1 kit" }).click();
+
+  await expect(review.getByRole("status")).toHaveText("1 kit created, 0 skipped");
+  await expect(page.getByText("Every pack has a kit.")).toBeVisible();
+  // Still up after the list emptied.
+  await expect(review.getByRole("status")).toBeVisible();
+  await review.getByRole("button", { name: "Close" }).click();
+  await expect(review).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create all suggested kits" })).toHaveCount(0);
+});
