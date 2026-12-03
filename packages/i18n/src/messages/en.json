@@ -2998,18 +2998,6 @@
     "title": "History",
     "empty": "Nothing has happened to this order yet.",
     "truncated": "Showing the latest {count} entries. Older activity is left out.",
-    "filters": "Filter by category",
-    "all": "All",
-    "category": {
-      "status": "Status",
-      "picking": "Picking",
-      "packing": "Packing",
-      "qa": "QA",
-      "shipping": "Shipping",
-      "problems": "Problems",
-      "notes": "Notes",
-      "store": "Store"
-    },
     "system": {
       "store-sync": "Store sync",
       "operations": "Operations",
@@ -3018,7 +3006,6 @@
       "unknown": "System"
     },
     "at": "at {station}",
-    "grouped": "{count, plural, one {# time} other {# times}}, {from}–{to}",
     "showMembers": "Show each",
     "hideMembers": "Hide each",
     "showDetails": "What changed",
@@ -3065,6 +3052,36 @@
       "PickBatch": "a pick batch",
       "Product": "a product",
       "other": "something"
+    },
+    "kinds": {
+      "label": "Show in the log",
+      "people": "People",
+      "issues": "Issues",
+      "shipping": "Shipping",
+      "system": "System"
+    },
+    "filteredEmpty": "Nothing to show. Turn on more filters above.",
+    "stageNone": "Before any stage",
+    "stageCount": "{count, plural, one {# event} other {# events}}",
+    "stageCurrent": "current",
+    "moreDetails": "Details",
+    "lessDetails": "Hide details",
+    "exactTime": "At {time}",
+    "run": {
+      "generic": "{count, plural, one {# change to {entity}} other {# changes to {entity}}}",
+      "pick_scan": "{count, plural, one {Scanned # item} other {Scanned # items}}",
+      "pick_pickLine": "{count, plural, one {Picked # line} other {Picked # lines}}",
+      "pick_unpickLine": "{count, plural, one {Unpicked # line} other {Unpicked # lines}}",
+      "package_scan": "{count, plural, one {Scanned # item into a box} other {Scanned # items into boxes}}",
+      "package_packUnits": "{count, plural, one {Packed units # time} other {Packed units # times}}",
+      "package_unpackUnits": "{count, plural, one {Unpacked units # time} other {Unpacked units # times}}",
+      "lot_scan": "{count, plural, one {Scanned # lot} other {Scanned # lots}}",
+      "packageItem_scan": "{count, plural, one {Scanned # item in QA} other {Scanned # items in QA}}",
+      "packageItem_verify": "{count, plural, one {Verified # line} other {Verified # lines}}",
+      "packageItem_unverify": "{count, plural, one {Cleared # verification} other {Cleared # verifications}}",
+      "orderItem_scan": "{count, plural, one {Scanned # picked item} other {Scanned # picked items}}",
+      "orderItem_verify": "{count, plural, one {Verified # picked line} other {Verified # picked lines}}",
+      "orderItem_unverify": "{count, plural, one {Cleared # picked-line verification} other {Cleared # picked-line verifications}}"
     }
   },
   "zones": {
