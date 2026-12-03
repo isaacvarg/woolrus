@@ -12,6 +12,7 @@ export const ruleLineSelect = {
   sku: true,
   name: true,
   quantity: true,
+  kitId: true,
   voids: { where: { undoneAt: null }, select: { quantity: true } },
   product: { select: { physical: true, weightOz: true } },
   variation: { select: { weightOz: true } },

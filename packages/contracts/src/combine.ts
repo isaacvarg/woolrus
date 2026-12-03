@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { base, Id } from "./base";
 import { ActivityEntry, ActivityParts } from "./order-activity";
-import { ExpectedVersion, OrderAction, Reason, WooPushView, WorkflowStatus } from "./orders";
+import {
+  ExpectedVersion,
+  KitLineFields,
+  OrderAction,
+  Reason,
+  WooPushView,
+  WorkflowStatus,
+} from "./orders";
 import { LabelState } from "./qa";
 
 // Combined orders (SPEC-combined-orders "API"): orders to the same address picked, packed and
@@ -60,6 +67,7 @@ export const CombinedOrderLine = z.object({
   physical: z.boolean(),
   /** Worked on the floor (picked, packed, QA-verified); false for lines like Rush Order. */
   floor: z.boolean(),
+  ...KitLineFields,
 });
 export type CombinedOrderLine = z.infer<typeof CombinedOrderLine>;
 

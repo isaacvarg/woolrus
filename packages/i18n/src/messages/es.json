@@ -655,6 +655,7 @@
       "SUBSTITUTED": "Sustituido"
     },
     "picked": "{picked} de {expected}",
+    "boughtAsPack": "Comprado como paquete",
     "notPhysical": "No se maneja en el almacén",
     "packages": "Paquetes",
     "package": "Paquete {number}",
@@ -1567,6 +1568,7 @@
       "qaBy": "QA por",
       "qaAt": "QA",
       "voidedQty": "Cant. anulada",
+      "kit": "Kit",
       "day": "Día",
       "person": "Persona",
       "orders": "Pedidos",

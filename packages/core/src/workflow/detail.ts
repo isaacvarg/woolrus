@@ -14,6 +14,7 @@ import type { Actor } from "../permissions";
 import { applyExternalChange, dismissExternalChange } from "../sync/review";
 import { moveOrderToZone } from "../zones/move";
 import { claim, claimExpiryMinutes, claimMany, isClaimLive, release, takeOver } from "./claims";
+import { isSoldAsLine } from "./floor-lines";
 import { isAllVoided } from "./gates";
 import { displayName, nameFields } from "./people";
 import {
@@ -26,7 +27,7 @@ import {
   resume,
 } from "./service";
 
-type VoidableLine = { quantity: number; voidedQuantity: number };
+type VoidableLine = { quantity: number; voidedQuantity: number; soldAs?: boolean };
 
 /**
  * Orders as the API returns them. The claim shows only while it's live, with the holder's name.
@@ -60,6 +61,7 @@ export async function toOrderDetails(
       select: {
         orderId: true,
         quantity: true,
+        kitId: true,
         voids: { where: { undoneAt: null }, select: { quantity: true } },
       },
     });
@@ -68,6 +70,7 @@ export async function toOrderDetails(
       lines.push({
         quantity: it.quantity,
         voidedQuantity: it.voids.reduce((sum, v) => sum + v.quantity, 0),
+        soldAs: isSoldAsLine(it),
       });
       linesByOrder.set(it.orderId, lines);
     }
