@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { Id } from "./base";
 
-// Conditions shared by priority rules and zone rules, so the two kinds of rule can't drift apart.
-// Core evaluates them in `workflow/conditions.ts`.
+// Conditions shared by priority rules, zone rules and insert rules, so the kinds of rule can't drift
+// apart. Each rule composes its own union from these. Core evaluates them in `workflow/conditions.ts`.
 
 const RuleText = z.string().trim().min(1).max(200);
 
@@ -22,3 +23,58 @@ export const ShippingMethodCondition = z.object({
   contains: RuleText,
 });
 export type ShippingMethodCondition = z.infer<typeof ShippingMethodCondition>;
+
+/** Up to $1,000,000, in cents: well past any real order, and far inside `Order.totalCents`'s Int. */
+const Cents = z.int().min(0).max(100_000_000);
+
+/** The store's order total is at least `minCents`, and at most `maxCents` when set (both inclusive). */
+export const OrderTotalCondition = z
+  .object({
+    type: z.literal("orderTotal"),
+    minCents: Cents,
+    maxCents: Cents.optional(),
+  })
+  .refine((c) => c.maxCents === undefined || c.maxCents >= c.minCents, {
+    message: "errors.field.invalid",
+    path: ["maxCents"],
+  });
+export type OrderTotalCondition = z.infer<typeof OrderTotalCondition>;
+
+/** An ISO 3166-1 alpha-2 code, upper-cased (the shape, not checked against the list). */
+const CountryCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{2}$/, "errors.field.country");
+
+/** The ship-to country is one of these; with `not`, it's none of them. No country never matches. */
+export const ShipToCountryCondition = z.object({
+  type: z.literal("shipToCountry"),
+  countries: z.array(CountryCode).min(1).max(20),
+  not: z.boolean().default(false),
+});
+export type ShipToCountryCondition = z.infer<typeof ShipToCountryCondition>;
+
+/**
+ * The order's zone is one of `zoneIds`, or its zone's shipping mode is (`freightMode: true`) or isn't
+ * (`false`, "not freight") FREIGHT. Exactly one of the two. `not` inverts the match.
+ */
+export const ZoneCondition = z
+  .object({
+    type: z.literal("zone"),
+    zoneIds: z.array(Id).min(1).max(20).optional(),
+    freightMode: z.boolean().optional(),
+    not: z.boolean().default(false),
+  })
+  .refine((c) => (c.zoneIds === undefined) !== (c.freightMode === undefined), {
+    message: "errors.field.invalid",
+    path: ["zoneIds"],
+  });
+export type ZoneCondition = z.infer<typeof ZoneCondition>;
+
+/** The order is in this pick group, as the Pending queue sorts it (SPEC-picking A2). */
+export const PickGroupCondition = z.object({
+  type: z.literal("pickGroup"),
+  pickGroupId: Id,
+});
+export type PickGroupCondition = z.infer<typeof PickGroupCondition>;
