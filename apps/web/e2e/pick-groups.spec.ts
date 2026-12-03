@@ -285,7 +285,10 @@ test("a group set to only these items leaves out orders with other items", async
     await page.goto("/settings/pick-groups");
     await row.getByRole("button", { name: `Edit group “${tag}”` }).click();
     dialog = page.getByRole("dialog", { name: `Edit group “${tag}”` });
-    await dialog.getByRole("radio", { name: /^Only these items/ }).click({ force: true });
+    // React Aria hides the native input; people click the label. A forced click on the input can
+    // land outside the dialog and dismiss it.
+    await dialog.getByText("Only these items", { exact: true }).click();
+    await expect(dialog.getByRole("radio", { name: /^Only these items/ })).toBeChecked();
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(toasts(page).getByText(`Group “${tag}” saved`)).toBeVisible();
     await expect(row.getByRole("listitem")).toHaveText([
@@ -303,7 +306,8 @@ test("a group set to only these items leaves out orders with other items", async
     await row.getByRole("button", { name: `Edit group “${tag}”` }).click();
     dialog = page.getByRole("dialog", { name: `Edit group “${tag}”` });
     await expect(dialog.getByRole("radio", { name: /^Only these items/ })).toBeChecked();
-    await dialog.getByRole("radio", { name: /^Any of these items/ }).click({ force: true });
+    await dialog.getByText("Any of these items", { exact: true }).click();
+    await expect(dialog.getByRole("radio", { name: /^Any of these items/ })).toBeChecked();
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(toasts(page).getByText(`Group “${tag}” saved`)).toBeVisible();
     await openGroups();
