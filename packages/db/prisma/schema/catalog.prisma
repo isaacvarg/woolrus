@@ -41,6 +41,8 @@ model Product {
   variations     ProductVariation[]
   orderItems     OrderItem[]
   labParcelItems RateLabParcelItem[]
+  kitSources     Kit[]               @relation("KitSource")
+  kitComponents  KitComponent[]      @relation("KitComponent")
 
   @@index([sku])
   @@index([barcode])
@@ -69,11 +71,58 @@ model ProductVariation {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
-  orderItems OrderItem[]
+  product       Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems    OrderItem[]
+  kitSources    Kit[]          @relation("KitSource")
+  kitComponents KitComponent[] @relation("KitComponent")
 
   @@index([productId])
   @@index([sku])
   @@index([barcode])
   @@map("product_variations")
+}
+
+/// What a pack is made of (SPEC-kits "Model"). A kit with a source resolves that store product or
+/// variation into its components at import; one without is Woolrus-only (`inserts` adds it to orders).
+/// Never deleted: archived kits keep the order lines they built. Hand-written in the migration: at
+/// most one of the two sources, each unique among active kits, and the name unique among active kits
+/// ignoring case.
+model Kit {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  name              String
+  sourceProductId   String?   @map("source_product_id") @db.Uuid
+  sourceVariationId String?   @map("source_variation_id") @db.Uuid
+  /// Starts at 1 and goes up by one on each change to the components; a rename leaves it.
+  version           Int       @default(1)
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sourceProduct   Product?          @relation("KitSource", fields: [sourceProductId], references: [id], onDelete: Restrict)
+  sourceVariation ProductVariation? @relation("KitSource", fields: [sourceVariationId], references: [id], onDelete: Restrict)
+  components      KitComponent[]
+  orderItems      OrderItem[]
+
+  @@map("kits")
+}
+
+/// One item in a kit: a product, or one of its variations, and how many (1…99, hand-written CHECK).
+/// The same product and variation appear once per kit, and never as the kit's own source.
+model KitComponent {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  kitId       String  @map("kit_id") @db.Uuid
+  productId   String  @map("product_id") @db.Uuid
+  variationId String? @map("variation_id") @db.Uuid
+  quantity    Int
+  position    Int
+
+  kit       Kit               @relation(fields: [kitId], references: [id], onDelete: Cascade)
+  // Restrict: store sync never deletes products, and must keep it that way (SPEC-kits "Schema additions").
+  product   Product           @relation("KitComponent", fields: [productId], references: [id], onDelete: Restrict)
+  variation ProductVariation? @relation("KitComponent", fields: [variationId], references: [id], onDelete: Restrict)
+
+  @@index([kitId])
+  @@index([productId])
+  @@index([variationId])
+  @@map("kit_components")
 }
