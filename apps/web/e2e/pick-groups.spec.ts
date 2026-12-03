@@ -138,13 +138,18 @@ test("an admin renames the catch-all and lets orders join several groups", async
 
 const PRIORITY = 1_999_999_998;
 
-/** Pending orders oldest first, each with one line of this name, above the demo orders. */
-async function pendingOrders(lineNames: string[]) {
+/**
+ * Pending orders oldest first, above the demo orders. Each is one line of this name, or a list of
+ * line names for an order with several.
+ */
+async function pendingOrders(lineNames: (string | string[])[]) {
   const orders = [];
-  for (const [index, lineName] of lineNames.entries()) {
+  for (const [index, names] of lineNames.entries()) {
+    const [lineName, ...extraLines] = typeof names === "string" ? [names] : names;
     orders.push(
       await createOrder({
         lineName,
+        extraLines,
         sku: `E2E-GRP-${crypto.randomUUID()}`,
         priority: PRIORITY,
         orderedAt: new Date(2000, 0, 3, 0, index),
@@ -237,5 +242,71 @@ test("an order shows in each group it matches once several groups are on", async
     await expect(groupCard(page, tag)).toContainText(`#${order?.number}`);
     await expect(groupCard(page, `${tag} rest`)).toBeVisible();
     await expect(groupCard(page, "Everything else")).toHaveCount(0);
+  });
+});
+
+// SPEC-picking A3, criterion 31: a group set to "Only these items" turns away an order with other
+// items, which falls to the catch-all. The test uses a group of its own, so the shared "Pails" group
+// other tests read stays as it is, and "tub" lines, which no shared group above it would take first.
+test("a group set to only these items leaves out orders with other items", async ({ page }) => {
+  const tag = `E2E ${crypto.randomUUID().slice(0, 8)}`;
+  tags.push(tag);
+  await signInAs(page, ["ADMIN"]);
+  await withSettings({ pickGroupCatchAllName: null, pickGroupsAllowMultiple: false }, async () => {
+    await page.goto("/settings/pick-groups");
+    await page.getByRole("button", { name: "Add group" }).click();
+    let dialog = page.getByRole("dialog", { name: "Add group" });
+    await dialog.getByRole("textbox", { name: "Name" }).fill(tag);
+    await dialog.getByRole("textbox", { name: "Filter 1 text" }).fill(`${tag} tub`);
+    // New groups start on "Any of these items".
+    await expect(dialog.getByRole("radio", { name: /^Any of these items/ })).toBeChecked();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(toasts(page).getByText(`Group “${tag}” added`)).toBeVisible();
+    const row = page.getByTestId("pick-group-row").filter({ hasText: tag });
+    await expect(row.getByRole("listitem")).toHaveText([`Name contains ${tag} tub`]);
+
+    const [tubsOnly, mixed] = await pendingOrders([
+      `${tag} tub A`,
+      [`${tag} tub B`, `${tag} fragrance oil`],
+    ]);
+    const card = groupCard(page, tag);
+    const catchAll = groupCard(page, "Everything else");
+    const openGroups = async () => {
+      await page.goto("/queue/pending");
+      await viewSwitch(page).getByRole("radio", { name: "Groups" }).click();
+    };
+
+    // Any of these items: both orders have a tub.
+    await openGroups();
+    await expect(card).toContainText(`#${tubsOnly?.number}`);
+    await expect(card).toContainText(`#${mixed?.number}`);
+
+    // Only these items: the mixed order goes to the catch-all.
+    await page.goto("/settings/pick-groups");
+    await row.getByRole("button", { name: `Edit group “${tag}”` }).click();
+    dialog = page.getByRole("dialog", { name: `Edit group “${tag}”` });
+    await dialog.getByRole("radio", { name: /^Only these items/ }).click({ force: true });
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(toasts(page).getByText(`Group “${tag}” saved`)).toBeVisible();
+    await expect(row.getByRole("listitem")).toHaveText([
+      "Only these items",
+      `Name contains ${tag} tub`,
+    ]);
+
+    await openGroups();
+    await expect(card).toContainText(`#${tubsOnly?.number}`);
+    await expect(card).not.toContainText(`#${mixed?.number}`);
+    await expect(catchAll).toContainText(`#${mixed?.number}`);
+
+    // Back to any: the mixed order returns.
+    await page.goto("/settings/pick-groups");
+    await row.getByRole("button", { name: `Edit group “${tag}”` }).click();
+    dialog = page.getByRole("dialog", { name: `Edit group “${tag}”` });
+    await expect(dialog.getByRole("radio", { name: /^Only these items/ })).toBeChecked();
+    await dialog.getByRole("radio", { name: /^Any of these items/ }).click({ force: true });
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(toasts(page).getByText(`Group “${tag}” saved`)).toBeVisible();
+    await openGroups();
+    await expect(card).toContainText(`#${mixed?.number}`);
   });
 });

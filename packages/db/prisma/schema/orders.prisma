@@ -288,10 +288,20 @@ model PickGroup {
   position  Int
   /// 1–10 filters (contracts' `PickGroupFilter`); any one matching is enough.
   filters   Json
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Which orders the group takes (SPEC-picking A3 "Match").
+  match     PickGroupMatch @default(ANY)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("pick_groups")
+}
+
+/// ANY: an order with at least one matching line joins. ALL: every line it has to pick must match a filter.
+enum PickGroupMatch {
+  ANY
+  ALL
+
+  @@map("pick_group_match")
 }
 
 /// One picker's walk through several orders with one cart (SPEC-picking "Pick batches"). Stored so it

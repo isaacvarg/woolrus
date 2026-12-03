@@ -42,8 +42,14 @@ function order(lines: GroupLine[] = [line()]): GroupOrder {
 let g = 0;
 function group(...filters: PickGroupFilter[]): AssignGroup {
   g += 1;
-  return { id: `group-${g}`, name: `Group ${g}`, filters };
+  return { id: `group-${g}`, name: `Group ${g}`, filters, match: "any" };
 }
+
+/** A group set to "Only these items" (SPEC-picking A3). */
+const only = (...filters: PickGroupFilter[]): AssignGroup => ({
+  ...group(...filters),
+  match: "all",
+});
 
 const name = (value: string): PickGroupFilter => ({ type: "nameContains", value });
 const sku = (value: string): PickGroupFilter => ({ type: "skuContains", value });
@@ -224,6 +230,77 @@ describe("assignPickGroups", () => {
 
       expect(ids(rest?.batch)).toEqual([small.id]);
       expect(rest?.batch.overWeight).toBe(false);
+    });
+  });
+
+  // SPEC-picking A3, success criterion 29: "Only these items".
+  describe("match all", () => {
+    it("takes an order whose lines all match some filter, not one with an unmatched line", () => {
+      const pails = order([line({ name: "Wax pail 5 gal" }), line({ name: "Dye pail" })]);
+      const mixed = order([line({ name: "Wax pail 5 gal" }), line({ name: "Fragrance oil" })]);
+
+      const [card, rest] = assignPickGroups([pails, mixed], [only(name("pail"))], limits);
+
+      expect(ids(card)).toEqual([pails.id]);
+      expect(ids(rest)).toEqual([mixed.id]);
+    });
+
+    it("lets each line match a different filter", () => {
+      const pailAndLid = order([line({ name: "Wax pail" }), line({ name: "Pail lid" })]);
+      const lidAndOil = order([line({ name: "Lid" }), line({ name: "Fragrance oil" })]);
+
+      const [card] = assignPickGroups(
+        [pailAndLid, lidAndOil],
+        [only(name("pail"), sku("LID"), name("lid"))],
+        limits,
+      );
+
+      expect(ids(card)).toEqual([pailAndLid.id]);
+    });
+
+    it("ignores a line with nothing left to pick", () => {
+      const pailAndVoided = order([line({ name: "Pail" }), line({ name: "Oil", quantity: 0 })]);
+
+      const [card] = assignPickGroups([pailAndVoided], [only(name("pail"))], limits);
+
+      expect(ids(card)).toEqual([pailAndVoided.id]);
+    });
+
+    it("never takes an order with no line left to pick", () => {
+      const empty = order([line({ name: "Pail", quantity: 0 })]);
+
+      const [card, rest] = assignPickGroups([empty], [only(name("pail"))], limits);
+
+      expect(ids(card)).toEqual([]);
+      expect(ids(rest)).toEqual([empty.id]);
+    });
+
+    it("sends a turned-away order to the next matching group, else the catch-all", () => {
+      const pails = order([line({ name: "Pail" })]);
+      const mixed = order([line({ name: "Pail" }), line({ name: "Oil" })]);
+      const oil = order([line({ name: "Oil" })]);
+      const groups = [only(name("pail")), group(name("pail"))];
+
+      const [onlyPails, anyPail, rest] = assignPickGroups([pails, mixed, oil], groups, limits);
+
+      expect(ids(onlyPails)).toEqual([pails.id]);
+      expect(ids(anyPail)).toEqual([mixed.id]);
+      expect(ids(rest)).toEqual([oil.id]);
+    });
+
+    it("with several groups on, never puts an order in an all group that turns it away", () => {
+      const pails = order([line({ name: "Pail" })]);
+      const mixed = order([line({ name: "Pail" }), line({ name: "Oil" })]);
+      const groups = [only(name("pail")), group(name("pail"))];
+
+      const [onlyPails, anyPail, rest] = assignPickGroups([pails, mixed], groups, {
+        ...limits,
+        allowMultiple: true,
+      });
+
+      expect(ids(onlyPails)).toEqual([pails.id]);
+      expect(ids(anyPail)).toEqual([pails.id, mixed.id]);
+      expect(ids(rest)).toEqual([]);
     });
   });
 

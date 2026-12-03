@@ -43,6 +43,7 @@ export async function createOrder({
   rushOrderLine = false,
   sku = "E2E-SKU",
   lineName = "E2E item",
+  extraLines = [],
   attributes = [],
   ownProduct = false,
   productSize,
@@ -63,6 +64,8 @@ export async function createOrder({
   sku?: string;
   /** The first line's name, e.g. one a pick group's "name contains" filter matches. */
   lineName?: string;
+  /** More physical lines by name, with no product, e.g. to mix an order a pick group matches. */
+  extraLines?: string[];
   /** The first line's size and checkout options, as sync stores them. */
   attributes?: { name: string; option: string }[];
   /** Gives the first line a product of its own (deleted with the order), e.g. to link a barcode to. */
@@ -124,6 +127,13 @@ export async function createOrder({
             unitPriceCents: 500,
             attributes,
           },
+          ...extraLines.map((name, index) => ({
+            wooLineItemId: wooOrderId + 10 + index,
+            sku: `E2E-EXTRA-${wooOrderId}-${index}`,
+            name,
+            quantity: 1,
+            unitPriceCents: 500,
+          })),
           ...(rushOrder
             ? [
                 {

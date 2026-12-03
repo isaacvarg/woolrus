@@ -47,6 +47,7 @@ beforeAll(async () => {
       idempotencyKey: `bench-group-${String(g).padStart(4, "0")}`,
       name: `Group ${g}`,
       filters,
+      match: "any",
     });
   }
 }, 300_000);

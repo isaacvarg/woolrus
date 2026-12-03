@@ -1,12 +1,17 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { PickGroup, PickGroupFilter, PickGroupItemTypes } from "@woolrus/contracts";
+import type {
+  PickGroup,
+  PickGroupFilter,
+  PickGroupItemTypes,
+  PickGroupMatch,
+} from "@woolrus/contracts";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
-import { Button, SelectField, Switch, TextField } from "@/components/ui/fields";
+import { Button, Radio, RadioGroup, SelectField, Switch, TextField } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage, useFieldErrors } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
@@ -15,6 +20,8 @@ import { randomUUID } from "@/lib/uuid";
 type FilterType = PickGroupFilter["type"];
 const filterTypes: FilterType[] = ["nameContains", "skuContains", "itemType"];
 const MAX_FILTERS = 10;
+const matches: PickGroupMatch[] = ["any", "all"];
+const matchLabel = { any: "matchAny", all: "matchAll" } as const;
 
 /** One dialog row: the text and the item type both kept, so switching type keeps what was typed. */
 type FilterRow = { key: string; type: FilterType; value: string; itemTypeId: string };
@@ -64,7 +71,7 @@ function useTypeLabel(types: PickGroupItemTypes | undefined) {
   };
 }
 
-/** Settings → Pick groups (SPEC-picking A2): groups in order, then the catch-all. */
+/** Settings → Pick groups (SPEC-picking A2, A3): groups in order, then the catch-all. */
 export function GroupsManager() {
   const t = useTranslations("pickGroups");
   const tc = useTranslations("common");
@@ -117,6 +124,11 @@ export function GroupsManager() {
                   <td className="break-words">
                     <p className="font-medium">{group.name}</p>
                     <ul className="mt-1 flex flex-wrap gap-1" aria-label={t("filters")}>
+                      {group.match === "all" && (
+                        <li className="badge badge-primary badge-outline h-auto py-1">
+                          {t("onlyChip")}
+                        </li>
+                      )}
                       {group.filters.map((filter, i) => (
                         // biome-ignore lint/suspicious/noArrayIndexKey: filters have no id and may repeat
                         <li key={i} className="badge badge-ghost h-auto py-1">
@@ -235,7 +247,10 @@ function CatchAll({ name, allowMultiple }: { name: string | null; allowMultiple:
   );
 }
 
-/** Add (no `group`) or edit a group: a name and 1–10 filter rows. New groups go last. */
+/**
+ * Add (no `group`) or edit a group: a name, 1–10 filter rows and which orders it takes (A3). New
+ * groups go last and start on "Any of these items".
+ */
 function GroupDialog({ group, types }: { group?: PickGroup; types?: PickGroupItemTypes }) {
   const t = useTranslations("pickGroups");
   const tc = useTranslations("common");
@@ -246,6 +261,7 @@ function GroupDialog({ group, types }: { group?: PickGroup; types?: PickGroupIte
   const initial = () => ({
     name: group?.name ?? "",
     rows: group ? group.filters.map(toRow) : [newRow()],
+    match: group?.match ?? ("any" as PickGroupMatch),
   });
   const [form, setForm] = useState(initial);
   // One key per dialog opening: a retried submission can't create two groups.
@@ -259,7 +275,7 @@ function GroupDialog({ group, types }: { group?: PickGroup; types?: PickGroupIte
 
   const save = useMutation({
     mutationFn: () => {
-      const fields = { name: form.name, filters: form.rows.map(toFilter) };
+      const fields = { name: form.name, filters: form.rows.map(toFilter), match: form.match };
       return group
         ? client.pickGroups.update({ id: group.id, ...fields })
         : client.pickGroups.create({ idempotencyKey, ...fields });
@@ -393,6 +409,25 @@ function GroupDialog({ group, types }: { group?: PickGroup; types?: PickGroupIte
                 {t("addFilter")}
               </Button>
             </fieldset>
+            <RadioGroup
+              label={t("match")}
+              name="match"
+              value={form.match}
+              onChange={(match) =>
+                setForm((current) => ({ ...current, match: match as PickGroupMatch }))
+              }
+            >
+              {matches.map((match) => (
+                <Radio key={match} value={match}>
+                  <span>
+                    <span className="block">{t(matchLabel[match])}</span>
+                    <span className="block text-sm text-base-content/70">
+                      {t(`${matchLabel[match]}Help`)}
+                    </span>
+                  </span>
+                </Radio>
+              ))}
+            </RadioGroup>
             {save.error && (
               <p role="alert" className="text-error">
                 {errorMessage(save.error)}

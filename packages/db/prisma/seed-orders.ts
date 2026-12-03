@@ -239,6 +239,9 @@ const orders: DemoOrder[] = [
   { customer: "Olga Paredes", status: "PENDING", lines: [["WOOL-MER-RED", 2], ["MARKERS-10", 1]], progress: "none", ageHours: 2.5, inStageMinutes: 150 },
   // A sample card on a Pending order, so the seeded "Samples" pick group has an order (SPEC-picking A2).
   { customer: "Inés Serrano", status: "PENDING", lines: [["YARN-SMP", 2], ["WOOL-MER-NAVY", 1]], progress: "none", ageHours: 3.5, inStageMinutes: 210 },
+  // A pail with something else, so switching the seeded "Pails" group to "Only these items" moves this
+  // order to the catch-all while the five pails-only orders above stay (SPEC-picking A3 "Dev data").
+  { customer: "Víctor Lara", status: "PENDING", lines: [["DYE-PAIL-5", 1], ["BOOK-WINTER", 1]], progress: "none", ageHours: 3, inStageMinutes: 180 },
 ];
 
 const flow: WorkflowStatus[] = ["PENDING", "PICKING", "PACKING", "QA", "READY", "COMPLETED"];
