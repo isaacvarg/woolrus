@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { Form } from "react-aria-components";
 import { Button, Switch, TextAreaField } from "@/components/ui/fields";
+import { InfoTip } from "@/components/ui/info-tip";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage, useFieldErrors } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
@@ -27,15 +28,19 @@ export function VisibilitySwitch({
   onChange: (value: NoteVisibility) => void;
 }) {
   const t = useTranslations();
+  const hintId = useId();
   return (
-    <div>
+    <div className="flex items-center gap-1">
       <Switch
         isSelected={value === "CUSTOMER"}
         onChange={(selected) => onChange(selected ? "CUSTOMER" : "INTERNAL")}
+        aria-describedby={hintId}
       >
         {t("notes.customerVisible")}
       </Switch>
-      <p className="text-sm opacity-70">{t("notes.customerVisibleHint")}</p>
+      <InfoTip id={hintId} label={t("notes.customerVisibleInfo")}>
+        {t("notes.customerVisibleHint")}
+      </InfoTip>
     </div>
   );
 }
@@ -62,19 +67,22 @@ export const validateNoteContent = (value: string, fileCount: number) =>
 
 /**
  * Writes a note, with photos and a voice memo, on the order or on one of `targets` (a line, a package…).
- * `initialTarget` presets the picker, e.g. when opened from a line.
+ * `initialTarget` presets the picker, e.g. when opened from a line. With a `heading` (the Notes tab)
+ * it is its own card titled by it; in a dialog, the dialog's title names it instead.
  */
 export function NoteComposer({
   orderId,
   canWriteCustomer,
   targets = [],
   initialTarget = { kind: "order" },
+  heading,
   onAdded,
 }: {
   orderId: string;
   canWriteCustomer: boolean;
   targets?: TargetOption[];
   initialTarget?: NoteTargetInput;
+  heading?: string;
   onAdded?: () => void;
 }) {
   const t = useTranslations();
@@ -82,6 +90,7 @@ export function NoteComposer({
   const fieldErrors = useFieldErrors();
   const refresh = useRefreshNotes(orderId);
   const pickerId = useId();
+  const headingId = useId();
   const [content, setContent] = useState("");
   const [visibility, setVisibility] = useState<NoteVisibility>("INTERNAL");
   // The target itself, not a picker key: opened from a line with no picker, it stays that line.
@@ -128,15 +137,21 @@ export function NoteComposer({
 
   return (
     <Form
-      className="space-y-2 rounded-box bg-base-100 p-4 shadow-sm"
+      className={`space-y-2 ${heading ? "rounded-box border border-base-300 bg-base-100 p-4 shadow-sm" : ""}`}
+      aria-labelledby={heading ? headingId : undefined}
       validationErrors={create.error ? fieldErrors(create.error) : undefined}
       onSubmit={(event) => {
         event.preventDefault();
         create.mutate();
       }}
     >
+      {heading && (
+        <h3 id={headingId} className="text-lg font-semibold">
+          {heading}
+        </h3>
+      )}
       <TextAreaField
-        label={t("notes.newNote")}
+        label={t("notes.content")}
         name="content"
         maxLength={NOTE_MAX_LENGTH}
         validate={(value) => {
@@ -170,8 +185,9 @@ export function NoteComposer({
           </select>
         </div>
       )}
-      <PhotoPicker photos={photos} onChange={setPhotos} />
-      <VoiceRecorder value={voice} onChange={setVoice} onRecordingChange={setRecording} />
+      <PhotoPicker photos={photos} onChange={setPhotos}>
+        <VoiceRecorder value={voice} onChange={setVoice} onRecordingChange={setRecording} />
+      </PhotoPicker>
       {canWriteCustomer && <VisibilitySwitch value={visibility} onChange={setVisibility} />}
       {progress !== null && <UploadProgress value={progress} />}
       <Button
