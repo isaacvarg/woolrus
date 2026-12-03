@@ -94,7 +94,7 @@ States: `not started` → `spec draft` → `spec approved` → `planned` → `in
 | `freight` | M6 | [SPEC-freight](docs/specs/SPEC-freight.md) | [#230](https://github.com/isaacvarg/woolrus/issues/230) | done |
 | `combined-orders` | M7 | [SPEC-combined-orders](docs/specs/SPEC-combined-orders.md) | [#260](https://github.com/isaacvarg/woolrus/issues/260) | done |
 | `kits` | M8 | [SPEC-kits](docs/specs/SPEC-kits.md) | [#297](https://github.com/isaacvarg/woolrus/issues/297) | done |
-| `inserts` | M8 | [SPEC-inserts](docs/specs/SPEC-inserts.md) | [#298](https://github.com/isaacvarg/woolrus/issues/298) | planned |
+| `inserts` | M8 | [SPEC-inserts](docs/specs/SPEC-inserts.md) | [#298](https://github.com/isaacvarg/woolrus/issues/298) | done |
 
 **Next up:** pick the first module in roadmap order whose dependencies are `done` and whose own state isn't `done`.
 
