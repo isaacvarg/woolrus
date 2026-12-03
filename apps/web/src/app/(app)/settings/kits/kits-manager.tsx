@@ -185,6 +185,9 @@ export function KitDialog({
       ? { name: kit.name, source: kit.source, components: kit.components }
       : (preset?.form ?? emptyForm);
   const [form, setForm] = useState(initial);
+  // The revision the form was filled from: a save made since then (a refetch may already show it)
+  // must refuse this one, so it's captured on open, not read from props at save time.
+  const [revision, setRevision] = useState(kit?.revision);
   // One key per dialog opening: a retried submission can't create two kits.
   const [idempotencyKey, setIdempotencyKey] = useState(() => randomUUID());
   const edit = (patch: Partial<FormState>) => setForm((current) => ({ ...current, ...patch }));
@@ -212,7 +215,7 @@ export function KitDialog({
         })),
       };
       return kit
-        ? client.kits.update({ ...fields, id: kit.id, expectedVersion: kit.version })
+        ? client.kits.update({ ...fields, id: kit.id, expectedRevision: revision ?? kit.revision })
         : client.kits.create({ ...fields, idempotencyKey });
     },
     onSuccess: (saved) =>
@@ -227,6 +230,7 @@ export function KitDialog({
       onOpenChange={(open) => {
         if (!open) return;
         setForm(initial());
+        setRevision(kit?.revision);
         setIdempotencyKey(randomUUID());
         save.reset();
       }}

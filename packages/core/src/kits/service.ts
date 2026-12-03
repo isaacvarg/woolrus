@@ -62,6 +62,7 @@ export function toKitDto(kit: KitRow, openOrders: number): KitDto {
       quantity: c.quantity,
     })),
     version: kit.version,
+    revision: kit.revision,
     archived: kit.archivedAt !== null,
     openOrders,
   };
@@ -293,18 +294,21 @@ const sameComponents = (a: KitFields["components"], b: KitRow["components"]) =>
   );
 
 /**
- * Saves the name, source and components of an active kit last loaded at `expectedVersion`. A change
- * to the components (which, how many, their order) bumps the version; a rename or a new source
- * doesn't. New components or a new source re-resolve orders; a rename alone doesn't.
+ * Saves the name, source and components of an active kit last loaded at `expectedRevision`. Every
+ * save bumps the revision, so a stale editor can't undo another Admin's rename or source. A change
+ * to the components (which, how many, their order) also bumps the version, which is what lines
+ * record as having built their components; a rename or a new source doesn't. New components or a
+ * new source re-resolve orders; a rename alone doesn't.
  */
 export async function updateKit(db: Db, actor: Actor, input: UpdateKitInput): Promise<KitDto> {
   assertCan(actor, "kit.manage");
-  const { id, expectedVersion, ...fields } = UpdateKitInput.parse(input);
+  const { id, expectedRevision, ...fields } = UpdateKitInput.parse(input);
   try {
     return await db.$transaction(async (tx) => {
       const existing = await lockKit(tx, id);
       if (existing.archivedAt) throw new AppError("CONFLICT", "errors.kits.archived");
-      if (existing.version !== expectedVersion) throw new AppError("CONFLICT", "errors.kits.stale");
+      if (existing.revision !== expectedRevision)
+        throw new AppError("CONFLICT", "errors.kits.stale");
       await checkKit(tx, fields, id);
 
       const before = await loadKit(tx, id);
@@ -319,6 +323,7 @@ export async function updateKit(db: Db, actor: Actor, input: UpdateKitInput): Pr
         data: {
           name: fields.name,
           ...source,
+          revision: { increment: 1 },
           ...(componentsChanged && {
             version: { increment: 1 },
             components: { create: componentRows(fields.components) },
@@ -347,7 +352,10 @@ export async function archiveKit(db: Db, actor: Actor, { id }: { id: string }): 
   return db.$transaction(async (tx) => {
     const existing = await lockKit(tx, id);
     if (existing.archivedAt) return loadKit(tx, id);
-    await tx.kit.update({ where: { id }, data: { archivedAt: new Date() } });
+    await tx.kit.update({
+      where: { id },
+      data: { archivedAt: new Date(), revision: { increment: 1 } },
+    });
     const kit = await loadKit(tx, id);
     await recordAudit(tx, actor, { entityType: "Kit", entityId: id, action: "archive" });
     await enqueueReresolve(tx, id);
@@ -364,7 +372,10 @@ export async function restoreKit(db: Db, actor: Actor, { id }: { id: string }): 
       if (!existing.archivedAt) return loadKit(tx, id);
       const source = sourceOf(existing);
       await checkActiveUnique(tx, { name: existing.name, source }, id);
-      await tx.kit.update({ where: { id }, data: { archivedAt: null } });
+      await tx.kit.update({
+        where: { id },
+        data: { archivedAt: null, revision: { increment: 1 } },
+      });
       const kit = await loadKit(tx, id);
       await recordAudit(tx, actor, { entityType: "Kit", entityId: id, action: "restore" });
       await enqueueReresolve(tx, id);

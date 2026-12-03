@@ -34,6 +34,8 @@ export const Kit = z.object({
   components: z.array(KitComponent),
   /** Goes up by one each time the components change; a rename leaves it. */
   version: z.int(),
+  /** Goes up by one on every save; the editor sends it back as `expectedRevision`. */
+  revision: z.int(),
   archived: z.boolean(),
   /** Open orders with a line on the kit's source. */
   openOrders: z.int(),
@@ -60,8 +62,8 @@ export type CreateKitInput = z.input<typeof CreateKitInput>;
 
 export const UpdateKitInput = KitFields.extend({
   id: Id,
-  /** The kit's version as the editor loaded it. */
-  expectedVersion: ExpectedVersion,
+  /** The kit's revision as the editor loaded it; any save since then refuses this one. */
+  expectedRevision: ExpectedVersion,
 });
 export type UpdateKitInput = z.input<typeof UpdateKitInput>;
 

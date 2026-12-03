@@ -99,8 +99,11 @@ test("an admin creates the 4-pack kit, renames, archives and restores it", async
   await edit.getByRole("textbox", { name: "Name" }).fill(`${tag} 4-pack`);
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(toasts(page).getByText(`Kit “${tag} 4-pack” saved`)).toBeVisible();
-  // A rename leaves the version alone.
-  expect((await db.kit.findUniqueOrThrow({ where: { id: kit.id } })).version).toBe(1);
+  // A rename leaves the version alone, and bumps the revision the editor checks.
+  expect(await db.kit.findUniqueOrThrow({ where: { id: kit.id } })).toMatchObject({
+    version: 1,
+    revision: 2,
+  });
 
   await page.getByRole("button", { name: `Archive kit “${tag} 4-pack”` }).click();
   await page

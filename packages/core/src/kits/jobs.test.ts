@@ -190,7 +190,7 @@ describe("which lines can change", () => {
 
     const edited = await updateKit(db, admin, {
       id: kit.id,
-      expectedVersion: kit.version,
+      expectedRevision: kit.revision,
       name: kit.name,
       source: { productId: pack.id, variationId: null },
       components: [{ productId: quart.id, variationId: null, quantity: 16 }],
@@ -249,7 +249,7 @@ describe("kit edits that don't change what orders resolve to", () => {
 
     await updateKit(db, admin, {
       id: kit.id,
-      expectedVersion: kit.version,
+      expectedRevision: kit.revision,
       name: "Four gallons",
       source: { productId: pack.id, variationId: null },
       components: [{ productId: gallon.id, variationId: null, quantity: 4 }],

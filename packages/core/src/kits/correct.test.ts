@@ -258,14 +258,14 @@ describe("setLineKit", () => {
     // The pack kit now holds 2 gallons, and the quart kit 6 quarts: both re-resolve.
     const editedPack = await updateKit(db, admin, {
       id: packKit.id,
-      expectedVersion: packKit.version,
+      expectedRevision: packKit.revision,
       name: packKit.name,
       source: { productId: pack.id, variationId: null },
       components: [{ productId: gallon.id, variationId: null, quantity: 2 }],
     });
     const editedQuart = await updateKit(db, admin, {
       id: quartKit.id,
-      expectedVersion: quartKit.version,
+      expectedRevision: quartKit.revision,
       name: quartKit.name,
       source: null,
       components: [{ productId: quart.id, variationId: null, quantity: 6 }],
