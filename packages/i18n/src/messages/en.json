@@ -800,6 +800,7 @@
       "SUBSTITUTED": "Substituted"
     },
     "picked": "{picked} of {expected}",
+    "addedByRule": "Added by {rule}",
     "boughtAsPack": "Bought as a pack",
     "kitOutOfDate": {
       "badge": "Out of date",
