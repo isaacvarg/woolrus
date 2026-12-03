@@ -802,6 +802,21 @@
     },
     "picked": "{picked} de {expected}",
     "addedByRule": "Agregado por {rule}",
+    "addedByPerson": "Agregado por {name}: {reason}",
+    "addedByHand": "Agregado a mano: {reason}",
+    "inserts": {
+      "menu": "Opciones de la inserción {name}",
+      "remove": "Quitar…",
+      "removeTitle": "Quitar {name}",
+      "removeHint": "La inserción sale de este pedido. La inserción de una regla no se vuelve a agregar, aunque la regla cambie.",
+      "removeConfirm": "Quitar inserción",
+      "removed": "Se quitó {name}",
+      "add": "Agregar inserción…",
+      "addTitle": "Agregar una inserción",
+      "addHint": "Agrega un kit o producto que el cliente no compró, sin costo para él. No se aplican las condiciones ni los límites de las reglas, y la tienda no se entera.",
+      "addConfirm": "Agregar inserción",
+      "added": "Inserción agregada"
+    },
     "boughtAsPack": "Comprado como paquete",
     "kitOutOfDate": {
       "badge": "Desactualizado",
@@ -2214,7 +2229,9 @@
       "kitArchived": "Este kit está archivado. Restáuralo o elige otro.",
       "conditionNotFound": "Una zona o grupo de recogida de esta condición ya no existe.",
       "archived": "Esta regla de inserto está archivada. Restáurala primero.",
-      "stale": "Otra persona cambió esta regla de inserto. Cierra el editor y ábrelo de nuevo."
+      "stale": "Otra persona cambió esta regla de inserto. Cierra el editor y ábrelo de nuevo.",
+      "lineStarted": "Ya se empezó a trabajar en esta línea agregada, o el pedido ya no está pendiente y libre. Anúlala en su lugar.",
+      "notPending": "Solo se pueden agregar inserciones a un pedido pendiente."
     }
   },
   "emails": {

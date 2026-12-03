@@ -73,6 +73,7 @@ export * from "./inserts/evaluate";
 export * from "./inserts/impact";
 export * from "./inserts/jobs";
 export * from "./inserts/lines";
+export * from "./inserts/manual";
 export * from "./inserts/service";
 export * from "./install-jobs";
 export * from "./jobs";

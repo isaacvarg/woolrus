@@ -375,30 +375,56 @@ async function pickGroupIdsOf(
   return pickGroupsOf({ ...order, lines }, groups, settings.pickGroupsAllowMultiple);
 }
 
-/**
- * Creates the rule's inserted line at $0: a kit's sold-as line with its components (through the
- * kits component builder), or one product line. Records history and returns the line's id.
- */
+/** Creates the rule's inserted line (`createInsertedLine`), records history and returns its id. */
 async function addInsert(tx: DbTx, orderId: string, rule: RuleRow, now: Date): Promise<string> {
-  const inserted = { orderId, insertRuleId: rule.id, quantity: rule.quantity, unitPriceCents: 0 };
-  if (rule.kitId) {
-    const kit = await tx.kit.findUniqueOrThrow({ where: { id: rule.kitId }, select: kitSelect });
+  const line = await createInsertedLine(tx, orderId, rule, {
+    insertRuleId: rule.id,
+    quantity: rule.quantity,
+  });
+  await audit(tx, orderId, line.id, rule, line.name, line.components, now);
+  return line.id;
+}
+
+/** What an inserted line adds: a kit, or a product (optionally one of its variations). */
+export type InsertedItem = {
+  kitId: string | null;
+  productId: string | null;
+  variationId: string | null;
+};
+
+/**
+ * Creates an inserted line at $0: a kit's sold-as line with its components (through the kits
+ * component builder), or one product line. `fields` says who added it: a rule (`insertRuleId`) or
+ * a person (`insertedById`, with the line's customs value and reason). Returns the line, with a
+ * kit's components for history.
+ */
+export async function createInsertedLine(
+  tx: DbTx,
+  orderId: string,
+  item: InsertedItem,
+  fields: { quantity: number } & Pick<
+    Prisma.OrderItemUncheckedCreateInput,
+    "insertRuleId" | "insertedById" | "insertCustomsValueCents" | "insertReason"
+  >,
+): Promise<{ id: string; name: string; components: { quantity: number; name?: string }[] }> {
+  const inserted = { orderId, ...fields, unitPriceCents: 0 };
+  if (item.kitId) {
+    const kit = await tx.kit.findUniqueOrThrow({ where: { id: item.kitId }, select: kitSelect });
     const line = await tx.orderItem.create({
       select: { id: true, quantity: true, unitPriceCents: true },
       data: { ...inserted, name: kit.name, kitId: kit.id, kitVersion: kit.version },
     });
     await buildComponents(tx, orderId, line, kit);
-    await audit(tx, orderId, line.id, rule, kit.name, componentsFor(line, kit), now);
-    return line.id;
+    return { id: line.id, name: kit.name, components: componentsFor(line, kit) };
   }
 
   const product = await tx.product.findUniqueOrThrow({
-    where: { id: rule.productId ?? "" },
+    where: { id: item.productId ?? "" },
     select: { name: true, sku: true, imageUrl: true },
   });
-  const variation = rule.variationId
+  const variation = item.variationId
     ? await tx.productVariation.findUniqueOrThrow({
-        where: { id: rule.variationId },
+        where: { id: item.variationId },
         select: { name: true, sku: true, imageUrl: true, attributes: true },
       })
     : null;
@@ -407,16 +433,15 @@ async function addInsert(tx: DbTx, orderId: string, rule: RuleRow, now: Date): P
     select: { id: true },
     data: {
       ...inserted,
-      productId: rule.productId,
-      variationId: rule.variationId,
+      productId: item.productId,
+      variationId: item.variationId,
       name,
       sku: variation?.sku ?? product.sku,
       imageUrl: variation?.imageUrl ?? product.imageUrl,
       attributes: (variation?.attributes ?? []) as Prisma.InputJsonValue,
     },
   });
-  await audit(tx, orderId, line.id, rule, name, [], now);
-  return line.id;
+  return { id: line.id, name, components: [] };
 }
 
 async function audit(

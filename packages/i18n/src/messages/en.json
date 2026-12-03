@@ -802,6 +802,21 @@
     },
     "picked": "{picked} of {expected}",
     "addedByRule": "Added by {rule}",
+    "addedByPerson": "Added by {name}: {reason}",
+    "addedByHand": "Added by hand: {reason}",
+    "inserts": {
+      "menu": "Insert options for {name}",
+      "remove": "Remove…",
+      "removeTitle": "Remove {name}",
+      "removeHint": "The insert comes off this order. A rule's insert isn't added again, even if the rule changes.",
+      "removeConfirm": "Remove insert",
+      "removed": "{name} removed",
+      "add": "Add insert…",
+      "addTitle": "Add an insert",
+      "addHint": "Add a kit or product the customer didn't buy, free to them. Rules' conditions and caps don't apply, and the store isn't told.",
+      "addConfirm": "Add insert",
+      "added": "Insert added"
+    },
     "boughtAsPack": "Bought as a pack",
     "kitOutOfDate": {
       "badge": "Out of date",
@@ -2214,7 +2229,9 @@
       "kitArchived": "This kit is archived. Restore it or pick another.",
       "conditionNotFound": "A zone or pick group in this condition no longer exists.",
       "archived": "This insert rule is archived. Restore it first.",
-      "stale": "Someone else changed this insert rule. Close the editor and open it again."
+      "stale": "Someone else changed this insert rule. Close the editor and open it again.",
+      "lineStarted": "Work on this inserted line has started, or the order is no longer pending and unclaimed. Void it instead.",
+      "notPending": "Inserts can only be added to a pending order."
     }
   },
   "emails": {

@@ -35,6 +35,7 @@ import { ActivityPanel } from "./activity-panel";
 import { CombinedBanner } from "./combined-banner";
 import { ExternalChangeBanner } from "./external-change-banner";
 import { FreightNote } from "./freight-note";
+import { InsertLineMenu } from "./insert-actions";
 import { KitLineMenu } from "./kit-correction";
 import { OrderActions } from "./order-actions";
 import { openIssueSummary, orderTabSearch, parseOrderTab } from "./order-tab";
@@ -515,11 +516,7 @@ function OrderLines({
         <tbody>
           {sectionLines(order.lines).flatMap((section) => [
             section.insert && (
-              <InsertHeading
-                key={`insert-${section.insert.ruleId}`}
-                insert={section.insert}
-                colSpan={6}
-              />
+              <InsertHeading key={`insert-${section.key}`} insert={section.insert} colSpan={6} />
             ),
             ...section.rows.map(({ line, component }) => (
               <tr
@@ -540,6 +537,11 @@ function OrderLines({
                         </div>
                       ))}
                     </dl>
+                  )}
+                  {order.removableInsertLineIds.includes(line.id) && (
+                    <div className="float-end">
+                      <InsertLineMenu orderId={order.id} orderVersion={order.version} line={line} />
+                    </div>
                   )}
                   {isKitCorrectable(order, line) && (
                     <div className="float-end">

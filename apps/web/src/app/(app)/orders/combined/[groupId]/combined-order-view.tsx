@@ -321,11 +321,7 @@ function MemberItems({ member }: { member: CombinedOrderMember }) {
           <tbody>
             {sectionLines(member.lines).flatMap((section) => [
               section.insert && (
-                <InsertHeading
-                  key={`insert-${section.insert.ruleId}`}
-                  insert={section.insert}
-                  colSpan={4}
-                />
+                <InsertHeading key={`insert-${section.key}`} insert={section.insert} colSpan={4} />
               ),
               ...section.rows.map(({ line, component }) => (
                 <tr key={line.id} data-testid={component ? "component-line" : "order-line"}>
