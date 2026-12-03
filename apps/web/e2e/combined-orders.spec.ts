@@ -1,7 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
-import { createOrder, deleteCreatedOrders } from "./support/orders";
+import {
+  chooseOrderAction,
+  createOrder,
+  deleteCreatedOrders,
+  openOrderMenu,
+} from "./support/orders";
 import { inZone } from "./support/zones";
 
 // Combined orders, first slice (SPEC-combined-orders, #262): an Admin combines two Pending orders
@@ -50,7 +55,7 @@ test("an Admin combines two Pending orders, and both are marked everywhere", asy
 
   await signInAs(page, ["ADMIN"]);
   await page.goto(`/orders/${second.id}`);
-  await page.getByRole("button", { name: "Combine with…" }).click(slowRender);
+  await chooseOrderAction(page, "Combine with…", slowRender);
   const dialog = page.getByRole("dialog", { name: "Combine with other orders" });
   await dialog.getByRole("searchbox", { name: "Find orders" }).fill(customerName);
   const tick = page.getByRole("checkbox", { name: new RegExp(`#${first.number}`) });
@@ -101,7 +106,8 @@ test("a Picker sees no Combine action", async ({ page }) => {
   await signInAs(page, ["PICKER"]);
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-status")).toBeVisible(slowRender);
-  await expect(page.getByRole("button", { name: "Combine with…" })).toHaveCount(0);
+  await openOrderMenu(page);
+  await expect(page.getByRole("menuitem", { name: "Combine with…" })).toHaveCount(0);
 });
 
 test("the Pending queue shows a combined order as one row with the Combined badge", async ({

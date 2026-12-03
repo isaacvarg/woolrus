@@ -3,7 +3,12 @@ import { createDb } from "@woolrus/db";
 import en from "@woolrus/i18n/messages/en.json" with { type: "json" };
 import { signInAs } from "./support/auth";
 import { openNav } from "./support/nav";
-import { createOrder, deleteCreatedOrders } from "./support/orders";
+import {
+  chooseOrderAction,
+  createOrder,
+  deleteCreatedOrders,
+  openOrderMenu,
+} from "./support/orders";
 
 // Settings → Zones, the order page's zone badge and All Orders' zone column (SPEC-zones, #232).
 // Zones are never deleted: each test names its zones with its own tag and archives them after.
@@ -292,7 +297,7 @@ test("an admin moves an order to a freight zone from the order page", async ({ p
 
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-zone")).toHaveText("Standard", slowRender);
-  await page.getByRole("button", { name: "Move to zone" }).click();
+  await chooseOrderAction(page, "Move to zone");
   const dialog = page.getByRole("dialog", { name: "Move to zone" });
   await dialog.getByText(`${tag} Freight`, { exact: true }).click();
   await dialog.getByRole("textbox", { name: "Reason" }).fill("customer asked for a pallet");
@@ -321,5 +326,6 @@ test("only an admin is offered Move to zone", async ({ page }) => {
   await signInAs(page, ["PICKER", "PACKER", "QA"]);
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-zone")).toHaveText("Standard", slowRender);
-  await expect(page.getByRole("button", { name: "Move to zone" })).toHaveCount(0);
+  await openOrderMenu(page);
+  await expect(page.getByRole("menuitem", { name: "Move to zone" })).toHaveCount(0);
 });

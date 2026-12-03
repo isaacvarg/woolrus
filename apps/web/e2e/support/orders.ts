@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { orderAddressKey } from "@woolrus/core";
 import { createDb, type WorkflowStatus } from "@woolrus/db";
 
@@ -202,4 +203,20 @@ async function rushOrderProduct() {
 export async function deleteCreatedOrders() {
   await db.order.deleteMany({ where: { id: { in: created.splice(0) } } });
   await db.product.deleteMany({ where: { id: { in: createdProducts.splice(0) } } });
+}
+
+/** Picks an action from the order page's More menu (#321); `options` go to the menu's click. */
+export async function chooseOrderAction(
+  page: Page,
+  name: string,
+  options?: { timeout?: number },
+): Promise<void> {
+  await page.getByRole("button", { name: "More actions" }).click(options);
+  await page.getByRole("menuitem", { name }).click();
+}
+
+/** Opens the order page's More menu when it has one, to check what it offers (#321). */
+export async function openOrderMenu(page: Page): Promise<void> {
+  const more = page.getByRole("button", { name: "More actions" });
+  if ((await more.count()) > 0) await more.click();
 }

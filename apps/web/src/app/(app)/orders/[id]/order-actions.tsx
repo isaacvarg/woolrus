@@ -8,14 +8,17 @@ import {
   type OrderView,
   WorkflowStatus,
 } from "@woolrus/contracts";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Form } from "react-aria-components";
+import { CombinedBadge } from "@/components/combined/combined-badge";
 import { SplitDialog } from "@/components/combined/split-dialog";
 import { AllVoidedBanner } from "@/components/exceptions/all-voided-banner";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Button, Radio, RadioGroup, TextField } from "@/components/ui/fields";
+import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
@@ -58,7 +61,7 @@ type Run = {
   done: (order: OrderDetail) => string;
 };
 
-/** Stage moves that need no dialog, in the order they're shown. */
+/** Stage moves that need no dialog. */
 const moves = [
   "beginPicking",
   "completePicking",
@@ -66,12 +69,107 @@ const moves = [
   "completeQa",
   "resume",
 ] as const;
+type Move = (typeof moves)[number];
+
+/** The dialogs the More menu opens, one at a time. */
+type MenuDialog = "hold" | "cancel" | "forceStatus" | "moveZone" | "combine" | "split";
+
+const priorityBadge: Record<number, string> = { 1: "badge-warning", 2: "badge-error" };
+
+/** The stage's own screen, where a Picking or Packing order's next step happens. */
+function workScreen(order: OrderView) {
+  if (order.status === "PICKING")
+    return { href: `/pick/${order.id}`, label: "order.openPickScreen" } as const;
+  if (order.status === "PACKING")
+    return { href: `/pack/${order.id}`, label: "order.openPackScreen" } as const;
+  return null;
+}
+
+export type PrimaryStep =
+  | { kind: "move"; action: Move }
+  | {
+      kind: "screen";
+      href: `/pick/${string}` | `/pack/${string}`;
+      label: "order.openPickScreen" | "order.openPackScreen";
+    }
+  | null;
 
 /**
- * The claim banner, the action buttons and their dialogs. Only actions the server listed in
- * `allowedActions` are shown; the server checks each one again.
+ * The bar's one primary button and the moves left for the More menu. Resume or Begin Picking when
+ * the server allows it; else the pick or pack screen while the order is there; else the stage's
+ * Complete. A voided-out order completes nothing.
  */
-export function OrderActions({ order, userId }: { order: OrderView; userId: string | null }) {
+export function primaryStep(order: OrderView): { primary: PrimaryStep; others: Move[] } {
+  const allowed = moves.filter(
+    (action) =>
+      order.allowedActions.includes(action) && !(order.allVoided && action.startsWith("complete")),
+  );
+  const screen = workScreen(order);
+  const lead = allowed.find((action) => action === "resume" || action === "beginPicking");
+  const primary: PrimaryStep = lead
+    ? { kind: "move", action: lead }
+    : screen
+      ? { kind: "screen", ...screen }
+      : allowed[0]
+        ? { kind: "move", action: allowed[0] }
+        : null;
+  const others = allowed.filter((action) => primary?.kind !== "move" || action !== primary.action);
+  return { primary, others };
+}
+
+/** Up to two initials: a stand-in until the shared avatar lands. */
+function Initials({ name }: { name: string }) {
+  const letters = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => [...word][0]?.toUpperCase())
+    .join("");
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-7 shrink-0 place-items-center rounded-full bg-neutral text-xs font-semibold text-neutral-content"
+    >
+      {letters}
+    </span>
+  );
+}
+
+/**
+ * Keeps focus scrolling clear of the sticky bar: the document's scroll padding follows the bar's
+ * height, so a field tabbed to under it scrolls into view below it.
+ */
+function useScrollPaddingFor(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      root.style.scrollPaddingTop = `${el.offsetHeight + 8}px`;
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.scrollPaddingTop = "";
+    };
+  }, [ref]);
+}
+
+/**
+ * The order page's sticky bar: the number and badges, the claim chip, one primary button for the
+ * stage's next step and a More menu with the rest. Under it, the hold, voided and refused-gate
+ * notices. Only actions the server listed in `allowedActions` are shown; the server checks each
+ * one again.
+ */
+export function OrderBar({
+  order,
+  userId,
+  canPrintInvoice,
+}: {
+  order: OrderView;
+  userId: string | null;
+  canPrintInvoice: boolean;
+}) {
   const t = useTranslations();
   const reasonText = useReasonText();
   const format = useFormatter();
@@ -79,6 +177,9 @@ export function OrderActions({ order, userId }: { order: OrderView; userId: stri
   const queryClient = useQueryClient();
   const router = useRouter();
   const [unmet, setUnmet] = useState<Unmet[] | null>(null);
+  const [dialog, setDialog] = useState<MenuDialog | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  useScrollPaddingFor(bar);
   const can = (action: OrderAction) => order.allowedActions.includes(action);
   const versioned = { id: order.id, expectedVersion: order.version };
 
@@ -107,86 +208,245 @@ export function OrderActions({ order, userId }: { order: OrderView; userId: stri
   /** Runs an action from a dialog, closing it only on success so a refusal can be read. */
   const runAndClose = (run: Run, close: () => void) =>
     mutation.mutateAsync(run).then(close, () => {});
+  const runMove = (action: Move) =>
+    mutation.mutate({ action, call: () => client.orders[action](versioned), done: moved });
+  const closeDialog = () => setDialog(null);
 
   const holder = order.claim;
   const mine = holder !== null && holder.userId === userId;
+  const level = Math.min(order.priority, 2) as 0 | 1 | 2;
+  const { primary, others } = primaryStep(order);
+  const canSplit = can("split") && order.combined !== null;
+  const hasMenu =
+    others.length > 0 ||
+    can("hold") ||
+    can("moveZone") ||
+    can("combine") ||
+    canSplit ||
+    can("forceStatus") ||
+    canPrintInvoice ||
+    can("cancel");
 
   return (
-    <div className="space-y-4">
+    <>
       <div
-        className={`alert ${holder ? (mine ? "alert-info" : "alert-warning") : ""} flex flex-wrap`}
+        ref={bar}
+        data-testid="order-bar"
+        className="sticky top-0 z-30 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-b-box bg-base-100 px-4 py-3 shadow-sm"
       >
-        <span className="grow">
-          {holder
-            ? t("order.claimedBy", {
-                name: holder.userName,
-                time: format.relativeTime(holder.at, new Date()),
-              })
-            : t("order.unclaimed")}
-        </span>
-        {can("claim") && (
-          <Button
-            className="btn-outline"
-            isPending={pending("claim")}
-            onPress={() =>
-              mutation.mutate({
-                action: "claim",
-                call: () => client.orders.claim(versioned),
-                done: (o) => t("order.claimed", { number: o.number }),
-              })
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold">{t("order.title", { number: order.number })}</h1>
+          {order.externalChange && (
+            <span
+              role="img"
+              aria-label={t("queue.externalChange")}
+              title={t("queue.externalChange")}
+              className="text-xl text-warning"
+            >
+              ⚠
+            </span>
+          )}
+          {order.combined && (
+            <CombinedBadge combined={order.combined} number={order.number} size="lg" />
+          )}
+          <dl className="flex flex-wrap items-center gap-2">
+            <dt className="sr-only">{t("order.status")}</dt>
+            <dd>
+              <span
+                className="badge badge-lg badge-primary"
+                title={t("order.status")}
+                data-testid="order-status"
+              >
+                {t(`status.${order.status}`)}
+              </span>
+            </dd>
+            <dt className="sr-only">{t("order.priority")}</dt>
+            <dd>
+              <span
+                className={`badge badge-lg ${priorityBadge[level] ?? "badge-ghost"}`}
+                title={t("order.priority")}
+              >
+                {t(`queue.priorityLevel.${level}`)}
+              </span>
+            </dd>
+            <dt className="sr-only">{t("order.zone")}</dt>
+            <dd>
+              <span
+                className="badge badge-lg badge-outline"
+                title={t("order.zone")}
+                data-testid="order-zone"
+              >
+                {order.zone.name}
+              </span>
+            </dd>
+          </dl>
+        </div>
+
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          <div
+            data-testid="claim-chip"
+            className={`flex min-h-10 items-center gap-2 rounded-full border py-1 ps-1 pe-1 ${
+              holder
+                ? mine
+                  ? "border-info bg-info/10"
+                  : "border-warning bg-warning/10"
+                : "border-base-300 ps-3"
+            }`}
+            title={
+              holder
+                ? t("order.claimedBy", {
+                    name: holder.userName,
+                    time: format.relativeTime(holder.at, new Date()),
+                  })
+                : undefined
             }
           >
-            {t("order.actions.claim")}
-          </Button>
-        )}
-        {can("release") && (
-          <Button
-            className="btn-outline"
-            isPending={pending("release")}
-            onPress={() =>
-              mutation.mutate({
-                action: "release",
-                call: () => client.orders.release({ id: order.id }),
-                done: (o) => t("order.released", { number: o.number }),
-              })
-            }
-          >
-            {t("order.actions.release")}
-          </Button>
-        )}
-        {can("takeOver") && holder && (
-          <DialogTrigger>
-            <Button className="btn-warning">{t("order.actions.takeOver")}</Button>
-            <Dialog title={t("order.takeOverTitle")}>
-              {(close) => (
+            {holder ? (
+              <>
+                <Initials name={holder.userName} />
+                <span className="sr-only">{`${t("order.bar.claimedBy")} `}</span>
+                <span className="pe-2 text-sm font-semibold">{holder.userName}</span>
+              </>
+            ) : (
+              <span className="pe-1 text-sm opacity-80">{t("order.bar.unclaimed")}</span>
+            )}
+            {can("claim") && (
+              <Button
+                className="btn-primary btn-sm rounded-full"
+                isPending={pending("claim")}
+                onPress={() =>
+                  mutation.mutate({
+                    action: "claim",
+                    call: () => client.orders.claim(versioned),
+                    done: (o) => t("order.claimed", { number: o.number }),
+                  })
+                }
+              >
+                {t("order.actions.claim")}
+              </Button>
+            )}
+            {can("release") && (
+              <Button
+                className="btn-ghost btn-sm rounded-full"
+                isPending={pending("release")}
+                onPress={() =>
+                  mutation.mutate({
+                    action: "release",
+                    call: () => client.orders.release({ id: order.id }),
+                    done: (o) => t("order.released", { number: o.number }),
+                  })
+                }
+              >
+                {t("order.actions.release")}
+              </Button>
+            )}
+            {can("takeOver") && holder && (
+              <DialogTrigger>
+                <Button className="btn-warning btn-sm rounded-full">
+                  {t("order.actions.takeOver")}
+                </Button>
+                <Dialog title={t("order.takeOverTitle")}>
+                  {(close) => (
+                    <>
+                      <p>{t("order.takeOverBody", { name: holder.userName })}</p>
+                      <div className="modal-action">
+                        <Button className="btn-ghost" onPress={close}>
+                          {t("order.back")}
+                        </Button>
+                        <Button
+                          className="btn-warning"
+                          isPending={pending("takeOver")}
+                          onPress={() =>
+                            runAndClose(
+                              {
+                                action: "takeOver",
+                                call: () => client.orders.takeOver({ ...versioned, confirm: true }),
+                                done: (o) => t("order.tookOver", { number: o.number }),
+                              },
+                              close,
+                            )
+                          }
+                        >
+                          {t("order.actions.takeOver")}
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </Dialog>
+              </DialogTrigger>
+            )}
+          </div>
+
+          {primary?.kind === "screen" && (
+            <Link href={primary.href} className="btn btn-primary">
+              {t(primary.label)}
+            </Link>
+          )}
+          {primary?.kind === "move" && (
+            <Button
+              className="btn-primary"
+              isPending={pending(primary.action)}
+              onPress={() => runMove(primary.action)}
+            >
+              {t(`order.actions.${primary.action}`)}
+            </Button>
+          )}
+
+          {hasMenu && (
+            <Menu
+              label={t("order.bar.moreLabel")}
+              trigger={
                 <>
-                  <p>{t("order.takeOverBody", { name: holder.userName })}</p>
-                  <div className="modal-action">
-                    <Button className="btn-ghost" onPress={close}>
-                      {t("order.back")}
-                    </Button>
-                    <Button
-                      className="btn-warning"
-                      isPending={pending("takeOver")}
-                      onPress={() =>
-                        runAndClose(
-                          {
-                            action: "takeOver",
-                            call: () => client.orders.takeOver({ ...versioned, confirm: true }),
-                            done: (o) => t("order.tookOver", { number: o.number }),
-                          },
-                          close,
-                        )
-                      }
-                    >
-                      {t("order.actions.takeOver")}
-                    </Button>
-                  </div>
+                  <span aria-hidden="true">⋯</span> {t("order.bar.more")}
                 </>
+              }
+              triggerClassName="btn-outline"
+            >
+              {others.map((action) => (
+                <MenuItem key={action} onAction={() => runMove(action)}>
+                  {t(`order.actions.${action}`)}
+                </MenuItem>
+              ))}
+              {can("hold") && (
+                <MenuItem onAction={() => setDialog("hold")}>{t("order.actions.hold")}</MenuItem>
               )}
-            </Dialog>
-          </DialogTrigger>
-        )}
+              {can("moveZone") && (
+                <MenuItem onAction={() => setDialog("moveZone")}>
+                  {t("order.actions.moveZone")}
+                </MenuItem>
+              )}
+              {can("combine") && (
+                <MenuItem onAction={() => setDialog("combine")}>
+                  {t("order.actions.combine")}
+                </MenuItem>
+              )}
+              {canSplit && (
+                <MenuItem onAction={() => setDialog("split")}>{t("order.actions.split")}</MenuItem>
+              )}
+              {can("forceStatus") && (
+                <MenuItem onAction={() => setDialog("forceStatus")}>
+                  {t("order.actions.forceStatus")}
+                </MenuItem>
+              )}
+              {canPrintInvoice && (
+                // A new tab that opens the print dialog once loaded, like the report pages.
+                <MenuItem
+                  href={`/print/orders/${order.id}/invoice?print=1`}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  {t("invoice.printInvoice")}
+                </MenuItem>
+              )}
+              {can("cancel") && <MenuSeparator />}
+              {can("cancel") && (
+                <MenuItem onAction={() => setDialog("cancel")}>
+                  {t("order.actions.cancel")}
+                </MenuItem>
+              )}
+            </Menu>
+          )}
+        </div>
       </div>
 
       {order.status === "ON_HOLD" && order.holdReason && (
@@ -197,122 +457,107 @@ export function OrderActions({ order, userId }: { order: OrderView; userId: stri
           })}
         </p>
       )}
-
       {order.allVoided && <AllVoidedBanner />}
       {unmet && !order.allVoided && <UnmetList unmet={unmet} />}
 
-      <div className="flex flex-wrap gap-2">
-        {moves
-          .filter((action) => can(action) && !(order.allVoided && action.startsWith("complete")))
-          .map((action) => (
-            <Button
-              key={action}
-              className="btn-primary btn-lg"
-              isPending={pending(action)}
-              onPress={() =>
-                mutation.mutate({
-                  action,
-                  call: () => client.orders[action](versioned),
-                  done: moved,
-                })
-              }
-            >
-              {t(`order.actions.${action}`)}
-            </Button>
-          ))}
-        {can("hold") && (
-          <ReasonDialog
-            action="hold"
-            title={t("order.holdTitle")}
-            buttonClass="btn-warning"
-            isPending={pending("hold")}
-            onSubmit={(reason, close) =>
-              runAndClose(
-                {
-                  action: "hold",
-                  call: () => client.orders.hold({ ...versioned, reason }),
-                  done: moved,
-                },
-                close,
-              )
-            }
-          />
-        )}
-        {can("cancel") && (
-          <ReasonDialog
-            action="cancel"
-            title={t("order.cancelTitle")}
-            buttonClass="btn-error"
-            isPending={pending("cancel")}
-            onSubmit={(reason, close) =>
-              runAndClose(
-                {
-                  action: "cancel",
-                  call: () => client.orders.cancel({ ...versioned, reason }),
-                  done: moved,
-                },
-                close,
-              )
-            }
-          />
-        )}
-        {can("forceStatus") && (
-          <ReasonDialog
-            action="forceStatus"
-            title={t("order.forceTitle")}
-            buttonClass="btn-error btn-outline"
-            isPending={pending("forceStatus")}
-            current={order.status}
-            onSubmit={(reason, close, to) =>
-              to &&
-              runAndClose(
-                {
-                  action: "forceStatus",
-                  call: () => client.orders.forceStatus({ ...versioned, reason, to }),
-                  done: moved,
-                },
-                close,
-              )
-            }
-          />
-        )}
-        {can("moveZone") && (
-          <MoveZoneDialog
-            currentZoneId={order.zone.id}
-            isPending={pending("moveZone")}
-            onSubmit={({ zoneId, zoneName, reason }, close) =>
-              runAndClose(
-                {
-                  action: "moveZone",
-                  call: () => client.orders.moveZone({ ...versioned, zoneId, reason }),
-                  done: (o) =>
-                    t("order.movedZone", {
-                      number: o.number,
-                      zone: zoneName,
-                      status: t(`status.${o.status}`),
-                    }),
-                },
-                close,
-              )
-            }
-          />
-        )}
-        {can("combine") && <CombineDialog order={order} />}
-        {can("split") && order.combined && (
-          <SplitDialog
-            groupId={order.combined.groupId}
-            member={{ id: order.id, number: order.number }}
-            label={t("order.actions.split")}
-          />
-        )}
-      </div>
-    </div>
+      {/* Mounted while open, so each opening starts blank. */}
+      {dialog === "hold" && (
+        <ReasonDialog
+          action="hold"
+          title={t("order.holdTitle")}
+          buttonClass="btn-warning"
+          isPending={pending("hold")}
+          onClose={closeDialog}
+          onSubmit={(reason, close) =>
+            runAndClose(
+              {
+                action: "hold",
+                call: () => client.orders.hold({ ...versioned, reason }),
+                done: moved,
+              },
+              close,
+            )
+          }
+        />
+      )}
+      {dialog === "cancel" && (
+        <ReasonDialog
+          action="cancel"
+          title={t("order.cancelTitle")}
+          buttonClass="btn-error"
+          isPending={pending("cancel")}
+          onClose={closeDialog}
+          onSubmit={(reason, close) =>
+            runAndClose(
+              {
+                action: "cancel",
+                call: () => client.orders.cancel({ ...versioned, reason }),
+                done: moved,
+              },
+              close,
+            )
+          }
+        />
+      )}
+      {dialog === "forceStatus" && (
+        <ReasonDialog
+          action="forceStatus"
+          title={t("order.forceTitle")}
+          buttonClass="btn-error btn-outline"
+          isPending={pending("forceStatus")}
+          current={order.status}
+          onClose={closeDialog}
+          onSubmit={(reason, close, to) =>
+            to &&
+            runAndClose(
+              {
+                action: "forceStatus",
+                call: () => client.orders.forceStatus({ ...versioned, reason, to }),
+                done: moved,
+              },
+              close,
+            )
+          }
+        />
+      )}
+      {dialog === "moveZone" && (
+        <MoveZoneDialog
+          currentZoneId={order.zone.id}
+          isPending={pending("moveZone")}
+          onClose={closeDialog}
+          onSubmit={({ zoneId, zoneName, reason }, close) =>
+            runAndClose(
+              {
+                action: "moveZone",
+                call: () => client.orders.moveZone({ ...versioned, zoneId, reason }),
+                done: (o) =>
+                  t("order.movedZone", {
+                    number: o.number,
+                    zone: zoneName,
+                    status: t(`status.${o.status}`),
+                  }),
+              },
+              close,
+            )
+          }
+        />
+      )}
+      {dialog === "combine" && <CombineDialog order={order} onClose={closeDialog} />}
+      {dialog === "split" && order.combined && (
+        <SplitDialog
+          groupId={order.combined.groupId}
+          member={{ id: order.id, number: order.number }}
+          onClose={closeDialog}
+        />
+      )}
+    </>
   );
 }
 
 /**
  * A button opening a dialog that asks for a reason (hold, cancel), and for force also the status
- * to move to: any status but the current one.
+ * to move to: any status but the current one. With `onClose` it is the dialog alone, open while
+ * mounted (opened from a menu).
  */
 export function ReasonDialog({
   action,
@@ -320,6 +565,7 @@ export function ReasonDialog({
   buttonClass,
   isPending,
   current,
+  onClose,
   onSubmit,
 }: {
   action: "hold" | "cancel" | "forceStatus" | "dismissExternalChange";
@@ -328,6 +574,8 @@ export function ReasonDialog({
   isPending: boolean;
   /** Force only: the order's status, left out of the choices. */
   current?: WorkflowStatus;
+  /** Renders the open dialog without its button; called when it closes. */
+  onClose?: () => void;
   onSubmit: (reason: string, close: () => void, to?: WorkflowStatus) => void;
 }) {
   const t = useTranslations();
@@ -335,6 +583,63 @@ export function ReasonDialog({
   const [to, setTo] = useState<WorkflowStatus | null>(null);
   const label = t(`order.actions.${action}`);
 
+  const dialog = (
+    <Dialog
+      title={title}
+      {...(onClose && { isOpen: true, onOpenChange: (open: boolean) => !open && onClose() })}
+    >
+      {(close) => (
+        <Form
+          className="space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit(reason.trim(), close, to ?? undefined);
+          }}
+        >
+          {current && (
+            <>
+              <p className="text-sm">{t("order.forceHint")}</p>
+              <RadioGroup
+                label={t("order.newStatus")}
+                name="to"
+                isRequired
+                value={to}
+                onChange={(value) => setTo(value as WorkflowStatus)}
+              >
+                {WorkflowStatus.options
+                  .filter((status) => status !== current)
+                  .map((status) => (
+                    <Radio key={status} value={status}>
+                      {t(`status.${status}`)}
+                    </Radio>
+                  ))}
+              </RadioGroup>
+            </>
+          )}
+          <TextField
+            label={t("order.reason")}
+            name="reason"
+            isRequired
+            maxLength={500}
+            // Whitespace alone is no reason; the server trims and refuses it too.
+            validate={(value) => (value.trim() ? null : t("errors.field.required"))}
+            value={reason}
+            onChange={setReason}
+            autoFocus
+          />
+          <div className="modal-action">
+            <Button className="btn-ghost" onPress={close}>
+              {t("order.back")}
+            </Button>
+            <Button type="submit" className={buttonClass} isPending={isPending}>
+              {label}
+            </Button>
+          </div>
+        </Form>
+      )}
+    </Dialog>
+  );
+  if (onClose) return dialog;
   return (
     <DialogTrigger
       onOpenChange={(open) => {
@@ -344,57 +649,7 @@ export function ReasonDialog({
       }}
     >
       <Button className={`${buttonClass} btn-lg`}>{label}</Button>
-      <Dialog title={title}>
-        {(close) => (
-          <Form
-            className="space-y-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              onSubmit(reason.trim(), close, to ?? undefined);
-            }}
-          >
-            {current && (
-              <>
-                <p className="text-sm">{t("order.forceHint")}</p>
-                <RadioGroup
-                  label={t("order.newStatus")}
-                  name="to"
-                  isRequired
-                  value={to}
-                  onChange={(value) => setTo(value as WorkflowStatus)}
-                >
-                  {WorkflowStatus.options
-                    .filter((status) => status !== current)
-                    .map((status) => (
-                      <Radio key={status} value={status}>
-                        {t(`status.${status}`)}
-                      </Radio>
-                    ))}
-                </RadioGroup>
-              </>
-            )}
-            <TextField
-              label={t("order.reason")}
-              name="reason"
-              isRequired
-              maxLength={500}
-              // Whitespace alone is no reason; the server trims and refuses it too.
-              validate={(value) => (value.trim() ? null : t("errors.field.required"))}
-              value={reason}
-              onChange={setReason}
-              autoFocus
-            />
-            <div className="modal-action">
-              <Button className="btn-ghost" onPress={close}>
-                {t("order.back")}
-              </Button>
-              <Button type="submit" className={buttonClass} isPending={isPending}>
-                {label}
-              </Button>
-            </div>
-          </Form>
-        )}
-      </Dialog>
+      {dialog}
     </DialogTrigger>
   );
 }

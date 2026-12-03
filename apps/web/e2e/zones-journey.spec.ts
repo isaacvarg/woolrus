@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { FakeStoreAdapter, type StoreAdapter, syncOrders } from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
-import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { chooseOrderAction, createOrder, deleteCreatedOrders } from "./support/orders";
 import { withSettingsLock } from "./support/settings-lock";
 import { inZone } from "./support/zones";
 
@@ -227,7 +227,7 @@ test("a rule sends an imported order to Freight, where the crew picks, QAs and p
   await signInAs(page, ["ADMIN"]);
   await page.goto(`/orders/${parcel.id}`);
   await expect(page.getByTestId("order-zone")).toHaveText("Standard", slowRender);
-  await page.getByRole("button", { name: "Move to zone" }).click();
+  await chooseOrderAction(page, "Move to zone");
   const dialog = page.getByRole("dialog", { name: "Move to zone" });
   await dialog.getByText(`${tag} Freight`, { exact: true }).click();
   await dialog.getByRole("textbox", { name: "Reason" }).fill("customer asked for a pallet");

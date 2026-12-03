@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
-import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { chooseOrderAction, createOrder, deleteCreatedOrders } from "./support/orders";
 import { inZone } from "./support/zones";
 
 const db = createDb();
@@ -93,7 +93,7 @@ test("voiding every line shows the all-voided banner, hides Complete, and the or
   await expect(page.getByTestId("all-voided-banner")).toContainText("Every item is voided");
   await expect(page.getByRole("button", { name: /^Complete/ })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Cancel order" }).click();
+  await chooseOrderAction(page, "Cancel order");
   const cancel = page.getByRole("dialog", { name: "Cancel this order" });
   await cancel.getByRole("textbox", { name: "Reason" }).fill("Nothing left to ship");
   await cancel.getByRole("button", { name: "Cancel order" }).click();

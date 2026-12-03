@@ -13,6 +13,7 @@ import {
   type MenuSectionProps,
   MenuTrigger,
   Popover,
+  Separator,
 } from "react-aria-components";
 import { Button } from "./fields";
 
@@ -85,4 +86,9 @@ export function MenuSection<T extends object>({
       {children}
     </AriaMenuSection>
   );
+}
+
+/** A rule between groups of items, e.g. before a destructive one. */
+export function MenuSeparator() {
+  return <Separator className="my-1 border-0 border-t border-base-300" />;
 }
