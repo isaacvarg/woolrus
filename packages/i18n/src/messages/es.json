@@ -528,7 +528,6 @@
     "noItems": "Ningún producto o variación coincide.",
     "componentLine": "{quantity} × {name}",
     "openOrders": "Pedidos abiertos",
-    "version": "Versión {version}",
     "actions": "Acciones",
     "empty": "Aún no hay kits."
   },
