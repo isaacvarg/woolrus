@@ -26,7 +26,7 @@ import { activeKitMatcher, kitLineFields, kitLineInclude } from "../kits/lines";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
 import { lineAndPackageNoteCounts, noteCounts } from "../notes/targets";
-import { type Actor, assertCan } from "../permissions";
+import { type Actor, assertCan, can } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { externalChangeOf } from "../sync/review";
 import { assertZoneAccess } from "../zones/access";
@@ -611,6 +611,7 @@ export async function getOrder(
     }),
     kitCorrectableLineIds: await kitCorrectableLineIds(db, actor, id, now),
     removableInsertLineIds: await removableInsertLineIds(db, actor, id, now),
+    canAddInsert: can(actor, "insert.manage") && order.status === "PENDING",
   };
 }
 

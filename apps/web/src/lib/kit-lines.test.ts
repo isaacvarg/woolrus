@@ -31,7 +31,8 @@ describe("isSoldAs", () => {
 describe("sectionLines", () => {
   const autumn = { ruleId: "r1", ruleName: "Autumn samples" };
   const flyer = { ruleId: "r2", ruleName: "Welcome flyer" };
-  const at = (id: string, soldAsId: string | null, insert: typeof autumn | null) => ({
+  type Insert = { ruleId: string | null; ruleName: string | null };
+  const at = (id: string, soldAsId: string | null, insert: Insert | null) => ({
     id,
     soldAsId,
     insert,
@@ -64,9 +65,25 @@ describe("sectionLines", () => {
     ]);
   });
 
+  it("gives each hand-added line its own section", () => {
+    const byHand = { ruleId: null, ruleName: null };
+    const lines = [
+      at("vip", null, byHand),
+      at("soap", null, null),
+      at("flyer", null, flyer),
+      at("note", null, byHand),
+    ];
+    expect(sectionLines(lines).map((s) => [s.key, s.rows.map((r) => r.line.id)])).toEqual([
+      ["bought", ["soap"]],
+      ["line:vip", ["vip"]],
+      ["rule:r2", ["flyer"]],
+      ["line:note", ["note"]],
+    ]);
+  });
+
   it("has only the bought section on an order with no inserts", () => {
     expect(sectionLines([at("soap", null, null)])).toEqual([
-      { insert: null, rows: [{ line: at("soap", null, null), component: false }] },
+      { key: "bought", insert: null, rows: [{ line: at("soap", null, null), component: false }] },
     ]);
   });
 });

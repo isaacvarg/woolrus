@@ -636,6 +636,8 @@ export const OrderView = OrderDetail.extend({
   kitCorrectableLineIds: z.array(Id),
   /** Inserted lines the caller may remove, untouched (SPEC-inserts); [] without insert.manage. */
   removableInsertLineIds: z.array(Id),
+  /** The caller may add an insert by hand: insert.manage, and the order is Pending (SPEC-inserts). */
+  canAddInsert: z.boolean(),
   wooPush: WooPushView,
   zone: OrderZone,
   combined: OrderCombined,

@@ -801,6 +801,21 @@
     },
     "picked": "{picked} of {expected}",
     "addedByRule": "Added by {rule}",
+    "addedByPerson": "Added by {name}: {reason}",
+    "addedByHand": "Added by hand: {reason}",
+    "inserts": {
+      "menu": "Insert options for {name}",
+      "remove": "Remove…",
+      "removeTitle": "Remove {name}",
+      "removeHint": "The insert comes off this order. A rule's insert isn't added again, even if the rule changes.",
+      "removeConfirm": "Remove insert",
+      "removed": "{name} removed",
+      "add": "Add insert…",
+      "addTitle": "Add an insert",
+      "addHint": "Add a kit or product the customer didn't buy, free to them. Rules' conditions and caps don't apply, and the store isn't told.",
+      "addConfirm": "Add insert",
+      "added": "Insert added"
+    },
     "boughtAsPack": "Bought as a pack",
     "kitOutOfDate": {
       "badge": "Out of date",

@@ -267,6 +267,9 @@ describe("orders.addInsert", () => {
       reason: "VIP customer",
     });
     expect(view.removableInsertLineIds).toHaveLength(1);
+    expect(view.canAddInsert).toBe(true);
+    const shipper = await createActor(db, ["SHIPPER"]);
+    expect((await getOrder(db, shipper, { id: order.id })).canAddInsert).toBe(false);
   });
 
   it("is refused on a non-Pending order", async () => {
@@ -274,6 +277,7 @@ describe("orders.addInsert", () => {
     const order = await importOrder();
     const moved = await db.order.update({ where: { id: order.id }, data: { status: "PICKING" } });
 
+    expect((await getOrder(db, admin, { id: order.id })).canAddInsert).toBe(false);
     await expect(add(moved, { productId: flyer.id })).rejects.toMatchObject({
       kind: "CONFLICT",
       messageKey: "errors.inserts.notPending",

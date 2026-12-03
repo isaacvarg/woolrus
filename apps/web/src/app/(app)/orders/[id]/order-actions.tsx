@@ -21,6 +21,7 @@ import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { useReasonText } from "@/lib/reasons";
 import { CombineDialog } from "./combine-dialog";
+import { AddInsertDialog } from "./insert-actions";
 import { MoveZoneDialog } from "./move-zone-dialog";
 
 export type Unmet = { messageKey: string; params: Record<string, string | number> };
@@ -297,6 +298,7 @@ export function OrderActions({ order, userId }: { order: OrderView; userId: stri
             }
           />
         )}
+        {order.canAddInsert && <AddInsertDialog order={order} />}
         {can("combine") && <CombineDialog order={order} />}
         {can("split") && order.combined && (
           <SplitDialog

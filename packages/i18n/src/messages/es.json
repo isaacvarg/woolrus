@@ -801,6 +801,21 @@
     },
     "picked": "{picked} de {expected}",
     "addedByRule": "Agregado por {rule}",
+    "addedByPerson": "Agregado por {name}: {reason}",
+    "addedByHand": "Agregado a mano: {reason}",
+    "inserts": {
+      "menu": "Opciones de la inserción {name}",
+      "remove": "Quitar…",
+      "removeTitle": "Quitar {name}",
+      "removeHint": "La inserción sale de este pedido. La inserción de una regla no se vuelve a agregar, aunque la regla cambie.",
+      "removeConfirm": "Quitar inserción",
+      "removed": "Se quitó {name}",
+      "add": "Agregar inserción…",
+      "addTitle": "Agregar una inserción",
+      "addHint": "Agrega un kit o producto que el cliente no compró, sin costo para él. No se aplican las condiciones ni los límites de las reglas, y la tienda no se entera.",
+      "addConfirm": "Agregar inserción",
+      "added": "Inserción agregada"
+    },
     "boughtAsPack": "Comprado como paquete",
     "kitOutOfDate": {
       "badge": "Desactualizado",
