@@ -1,4 +1,4 @@
-import type { PickGroupFilter } from "@woolrus/contracts";
+import type { PickGroupFilter, PickGroupMatch } from "@woolrus/contracts";
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
@@ -207,13 +207,18 @@ describe("getBatchSuggestions", () => {
 
 describe("getPickGroups", () => {
   let keys = 0;
-  const addGroup = async (name: string, filters: PickGroupFilter[]) => {
+  const addGroup = async (
+    name: string,
+    filters: PickGroupFilter[],
+    match: PickGroupMatch = "any",
+  ) => {
     const admin = await createActor(db, ["ADMIN"]);
     keys += 1;
     return createPickGroup(db, admin, {
       idempotencyKey: `group-read-${String(keys).padStart(4, "0")}`,
       name,
       filters,
+      match,
     });
   };
   const read = async (actor: Actor) =>
@@ -280,6 +285,33 @@ describe("getPickGroups", () => {
 
     expect(ids(samples)).toEqual([shared.order.id]);
     expect(ids(rest)).toEqual([rush.order.id, voided.order.id]);
+  });
+
+  // SPEC-picking A3, criterion 29: only lines a batch walks for count against "Only these items".
+  it("lets a Rush Order or fully voided line ride along in an all group", async () => {
+    const picker = await createActor(db, ["PICKER"]);
+    await addGroup("Pails", [{ type: "nameContains", value: "pail" }], "all");
+    const pail = await pendingOrder({ lines: [{ name: "Wax pail" }] });
+    const candle = await pendingOrder({ lines: [{ name: "Candle" }] });
+    const rush = await pendingOrder({
+      lines: [{ physical: false, name: "Rush Order" }, { sameAs: pail.items[0] as never }],
+    });
+    const voided = await pendingOrder({
+      lines: [{ sameAs: candle.items[0] as never, voids: [{ quantity: 1 }] }, { name: "Dye pail" }],
+    });
+    const mixed = await pendingOrder({ lines: [{ name: "Wax pail 2" }, { name: "Oil" }] });
+    // Partly voided: one candle is still to pick, so it still turns the order away.
+    const partlyVoided = await pendingOrder({
+      lines: [
+        { sameAs: candle.items[0] as never, quantity: 2, voids: [{ quantity: 1 }] },
+        { name: "Wax pail 3" },
+      ],
+    });
+
+    const [pails, rest] = (await read(picker)).groups;
+
+    expect(ids(pails)).toEqual([pail.order.id, rush.order.id, voided.order.id]);
+    expect(ids(rest)).toEqual([candle.order.id, mixed.order.id, partlyVoided.order.id]);
   });
 
   it("puts an order in every matching group with several groups on, and names the catch-all", async () => {

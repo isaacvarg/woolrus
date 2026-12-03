@@ -1,4 +1,4 @@
-import type { PickGroupFilter } from "@woolrus/contracts";
+import type { PickGroupFilter, PickGroupMatch } from "@woolrus/contracts";
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
@@ -26,8 +26,12 @@ const GONE = "0190a000-0000-7000-8000-0000000000ff";
 let keys = 0;
 const key = () => `key-${String(++keys).padStart(8, "0")}`;
 const nameContains = (value: string): PickGroupFilter => ({ type: "nameContains", value });
-const create = (actor: UserActor, name: string, filters = [nameContains(name)]) =>
-  createPickGroup(db, actor, { idempotencyKey: key(), name, filters });
+const create = (
+  actor: UserActor,
+  name: string,
+  filters = [nameContains(name)],
+  match: PickGroupMatch = "any",
+) => createPickGroup(db, actor, { idempotencyKey: key(), name, filters, match });
 const auditFor = (entityId: string) =>
   db.auditEvent.findMany({ where: { entityId }, orderBy: { at: "asc" } });
 
@@ -49,6 +53,7 @@ describe("createPickGroup", () => {
         { type: "skuContains", value: "-PAIL" },
         { type: "itemType", lumexiaItemTypeId: OIL.toUpperCase() },
       ],
+      match: "any",
     });
     expect(pails.position).toBeGreaterThan(samples.position);
     // Item type ids are stored the way Postgres prints uuids.
@@ -63,7 +68,12 @@ describe("createPickGroup", () => {
   });
 
   it("replays a create with the same key", async () => {
-    const input = { idempotencyKey: key(), name: "Samples", filters: [nameContains("Sample")] };
+    const input = {
+      idempotencyKey: key(),
+      name: "Samples",
+      filters: [nameContains("Sample")],
+      match: "any" as const,
+    };
     const first = await createPickGroup(db, admin, input);
     expect(await createPickGroup(db, admin, input)).toEqual(first);
     expect((await listPickGroups(db, admin)).groups).toHaveLength(1);
@@ -123,6 +133,7 @@ describe("updatePickGroup", () => {
       id: group.id,
       name: "Sample sizes",
       filters: [nameContains("Sample"), { type: "skuContains", value: "-SMP" }],
+      match: "any",
     });
     expect(updated).toMatchObject({ id: group.id, name: "Sample sizes", position: group.position });
     expect(updated.filters).toHaveLength(2);
@@ -138,11 +149,21 @@ describe("updatePickGroup", () => {
     await create(admin, "Pails");
     await updateSettings(db, admin, { pickGroupCatchAllName: "Leftovers" });
     await expect(
-      updatePickGroup(db, admin, { id: group.id, name: "SAMPLES", filters: group.filters }),
+      updatePickGroup(db, admin, {
+        id: group.id,
+        name: "SAMPLES",
+        filters: group.filters,
+        match: group.match,
+      }),
     ).resolves.toMatchObject({ name: "SAMPLES" });
     for (const name of ["pails", "LEFTOVERS"]) {
       await expect(
-        updatePickGroup(db, admin, { id: group.id, name, filters: group.filters }),
+        updatePickGroup(db, admin, {
+          id: group.id,
+          name,
+          filters: group.filters,
+          match: group.match,
+        }),
       ).rejects.toMatchObject({ messageKey: "errors.pickGroup.nameTaken" });
     }
   });
@@ -150,11 +171,55 @@ describe("updatePickGroup", () => {
   it("is forbidden to a picker, and an unknown id is not found", async () => {
     const group = await create(admin, "Samples");
     await expect(
-      updatePickGroup(db, picker, { id: group.id, name: "X", filters: group.filters }),
+      updatePickGroup(db, picker, {
+        id: group.id,
+        name: "X",
+        filters: group.filters,
+        match: group.match,
+      }),
     ).rejects.toMatchObject({ kind: "FORBIDDEN" });
     await expect(
-      updatePickGroup(db, admin, { id: GONE, name: "X", filters: group.filters }),
+      updatePickGroup(db, admin, {
+        id: GONE,
+        name: "X",
+        filters: group.filters,
+        match: group.match,
+      }),
     ).rejects.toMatchObject({ kind: "NOT_FOUND", messageKey: "errors.pickGroup.notFound" });
+  });
+});
+
+// SPEC-picking A3, success criterion 30.
+describe("pick group match", () => {
+  it("is stored on create and returned by the list", async () => {
+    const pails = await create(admin, "Pails", [nameContains("Pail")], "all");
+    expect(pails.match).toBe("all");
+    expect((await listPickGroups(db, admin)).groups).toEqual([
+      expect.objectContaining({ name: "Pails", match: "all" }),
+    ]);
+  });
+
+  it("is replaced by an update, audited in before and after", async () => {
+    const pails = await create(admin, "Pails");
+    const updated = await updatePickGroup(db, admin, {
+      id: pails.id,
+      name: pails.name,
+      filters: pails.filters,
+      match: "all",
+    });
+    expect(updated.match).toBe("all");
+
+    const audit = (await auditFor(pails.id)).at(-1);
+    expect(audit?.before).toMatchObject({ match: "any" });
+    expect(audit?.after).toMatchObject({ match: "all" });
+  });
+
+  it("reads back as any for a row written without one, as before the migration", async () => {
+    await db.$executeRaw`INSERT INTO pick_groups (id, name, position, filters, updated_at)
+      VALUES (gen_random_uuid(), 'Old', 1, ${JSON.stringify([nameContains("x")])}::jsonb, now())`;
+    expect((await listPickGroups(db, admin)).groups).toEqual([
+      expect.objectContaining({ name: "Old", match: "any" }),
+    ]);
   });
 });
 

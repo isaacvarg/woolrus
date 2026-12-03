@@ -5,6 +5,7 @@ import {
   PickGroupFilter,
   type PickGroupItemTypes,
   type PickGroupList,
+  type PickGroupMatch,
   type UpdatePickGroupInput,
 } from "@woolrus/contracts";
 import { type Db, type DbTx, type PickGroup, Prisma } from "@woolrus/db";
@@ -24,9 +25,10 @@ import {
 } from "./group-names";
 
 /**
- * Pick groups, admin half (SPEC-picking A2 "Pick groups"): named sets of filters the Pending queue
- * groups orders by. Writes need `settings.manage` and are audited with before/after. The catch-all
- * isn't a row: it's two settings (`pickGroupCatchAllName`, `pickGroupsAllowMultiple`).
+ * Pick groups, admin half (SPEC-picking A2 "Pick groups", A3 "Match"): named sets of filters the
+ * Pending queue groups orders by, each taking orders with any or only matching lines. Writes need
+ * `settings.manage` and are audited with before/after. The catch-all isn't a row: it's two
+ * settings (`pickGroupCatchAllName`, `pickGroupsAllowMultiple`).
  */
 
 const notFound = () => new AppError("NOT_FOUND", "errors.pickGroup.notFound");
@@ -42,8 +44,12 @@ function toDto(group: PickGroup): PickGroupDto {
       const parsed = PickGroupFilter.safeParse(raw);
       return parsed.success ? [parsed.data] : [];
     }),
+    match: group.match === "ALL" ? "all" : "any",
   };
 }
+
+/** The contract's lowercase match as the database enum. */
+const toDbMatch = (match: PickGroupMatch) => (match === "all" ? "ALL" : "ANY");
 
 /** Item type ids as Postgres prints uuids, so saved and Lumexia's ids compare equal. */
 function normalize(filters: readonly PickGroupFilter[]): PickGroupFilter[] {
@@ -101,7 +107,7 @@ export async function listPickGroups(db: Db, actor: Actor): Promise<PickGroupLis
 export async function createPickGroup(
   db: Db,
   actor: Actor,
-  { idempotencyKey, name: raw, filters }: CreatePickGroupInput,
+  { idempotencyKey, name: raw, filters, match }: CreatePickGroupInput,
 ): Promise<PickGroupDto> {
   assertCan(actor, "settings.manage");
   const name = raw.trim();
@@ -113,7 +119,12 @@ export async function createPickGroup(
         const { _max } = await tx.pickGroup.aggregate({ _max: { position: true } });
         const group = toDto(
           await tx.pickGroup.create({
-            data: { name, position: (_max.position ?? 0) + 1, filters: normalize(filters) },
+            data: {
+              name,
+              position: (_max.position ?? 0) + 1,
+              filters: normalize(filters),
+              match: toDbMatch(match),
+            },
           }),
         );
         await recordAudit(tx, actor, {
@@ -133,7 +144,7 @@ export async function createPickGroup(
 export async function updatePickGroup(
   db: Db,
   actor: Actor,
-  { id, name: raw, filters }: UpdatePickGroupInput,
+  { id, name: raw, filters, match }: UpdatePickGroupInput,
 ): Promise<PickGroupDto> {
   assertCan(actor, "settings.manage");
   const name = raw.trim();
@@ -145,7 +156,10 @@ export async function updatePickGroup(
       await checkName(tx, name, id);
       const before = toDto(existing);
       const group = toDto(
-        await tx.pickGroup.update({ where: { id }, data: { name, filters: normalize(filters) } }),
+        await tx.pickGroup.update({
+          where: { id },
+          data: { name, filters: normalize(filters), match: toDbMatch(match) },
+        }),
       );
       await recordAudit(tx, actor, {
         entityType: "PickGroup",

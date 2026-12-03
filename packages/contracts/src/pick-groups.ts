@@ -24,11 +24,20 @@ export type PickGroupFilter = z.infer<typeof PickGroupFilter>;
 
 export const PickGroupFilters = z.array(PickGroupFilter).min(1).max(10);
 
+/**
+ * Which orders a group takes (SPEC-picking A3 "Match"): `any`, an order with at least one matching
+ * line ("Any of these items"); `all`, an order whose every line to pick matches some filter ("Only
+ * these items").
+ */
+export const PickGroupMatch = z.enum(["any", "all"]);
+export type PickGroupMatch = z.infer<typeof PickGroupMatch>;
+
 export const PickGroup = z.object({
   id: Id,
   name: z.string(),
   position: z.int(),
   filters: z.array(PickGroupFilter),
+  match: PickGroupMatch,
 });
 export type PickGroup = z.infer<typeof PickGroup>;
 
@@ -48,6 +57,7 @@ export const CreatePickGroupInput = z.object({
   idempotencyKey: IdempotencyKey,
   name: PickGroupName,
   filters: PickGroupFilters,
+  match: PickGroupMatch,
 });
 export type CreatePickGroupInput = z.infer<typeof CreatePickGroupInput>;
 
@@ -55,6 +65,7 @@ export const UpdatePickGroupInput = z.object({
   id: Id,
   name: PickGroupName,
   filters: PickGroupFilters,
+  match: PickGroupMatch,
 });
 export type UpdatePickGroupInput = z.infer<typeof UpdatePickGroupInput>;
 
@@ -98,7 +109,7 @@ export const pickGroups = {
       method: "PATCH",
       path: "/pick-groups/{id}",
       tags,
-      summary: "Rename a pick group or replace its filters",
+      summary: "Rename a pick group or replace its filters and match",
     })
     .input(UpdatePickGroupInput)
     .output(PickGroup),

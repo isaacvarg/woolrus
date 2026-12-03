@@ -38,7 +38,12 @@ describe("PickGroupFilter", () => {
 });
 
 describe("CreatePickGroupInput / UpdatePickGroupInput", () => {
-  const create = { idempotencyKey: "key-00000001", name: " Samples ", filters: [sample] };
+  const create = {
+    idempotencyKey: "key-00000001",
+    name: " Samples ",
+    filters: [sample],
+    match: "any",
+  };
 
   it("trims the name and takes 1–10 filters", () => {
     expect(CreatePickGroupInput.parse(create)).toEqual({ ...create, name: "Samples" });
@@ -60,11 +65,21 @@ describe("CreatePickGroupInput / UpdatePickGroupInput", () => {
     ]);
   });
 
-  it("update needs the id, the name and the filters", () => {
+  it("update needs the id, the name, the filters and the match", () => {
     const id = "0190a000-0000-7000-8000-000000000001";
-    expect(errors(UpdatePickGroupInput, { id, name: "Pails", filters: [sample] })).toEqual({});
-    expect(Object.keys(errors(UpdatePickGroupInput, { id, name: "Pails", filters: [] }))).toEqual([
+    const update = { id, name: "Pails", filters: [sample], match: "all" };
+    expect(errors(UpdatePickGroupInput, update)).toEqual({});
+    expect(Object.keys(errors(UpdatePickGroupInput, { ...update, filters: [] }))).toEqual([
       "filters",
     ]);
+  });
+
+  // SPEC-picking A3, success criterion 30: `match` is required and only "any" or "all".
+  it.each([undefined, "", "ANY", "only"])("refuses match %j", (match) => {
+    const id = "0190a000-0000-7000-8000-000000000001";
+    expect(Object.keys(errors(CreatePickGroupInput, { ...create, match }))).toEqual(["match"]);
+    expect(
+      Object.keys(errors(UpdatePickGroupInput, { id, name: "Pails", filters: [sample], match })),
+    ).toEqual(["match"]);
   });
 });

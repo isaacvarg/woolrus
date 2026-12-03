@@ -4,9 +4,9 @@
 **Used by:** `exceptions` (calls `reconcilePick` after a void or unvoid), `packing` (reads what was picked and
 substituted), `reporting` (pick events) · **State:** done; amendment 1 (suggested batches, approved 2026-11-16)
 is **done** (tickets #191–#193); amendment 2 (pick groups, clearer cards, approved 2026-12-01)
-is **done** (tickets #270, #272, #274) · **Issue:**
+is **done** (tickets #270, #272, #274); amendment 3 (match only these items, approved 2026-12-03) is **done** (ticket #308) · **Issue:**
 [#23](https://github.com/isaacvarg/woolrus/issues/23); amendment 1: [#190](https://github.com/isaacvarg/woolrus/issues/190);
-amendment 2: [#261](https://github.com/isaacvarg/woolrus/issues/261)
+amendment 2: [#261](https://github.com/isaacvarg/woolrus/issues/261); amendment 3: [#307](https://github.com/isaacvarg/woolrus/issues/307)
 
 > **Amendment 1 (approved 2026-11-16): suggested batches.** **Pick together** already collapses a batch into one
 > stop per product, but the picker chooses the orders by eye, so a batch only saves walking when they happen to
@@ -44,6 +44,21 @@ amendment 2: [#261](https://github.com/isaacvarg/woolrus/issues/261)
 > **Dependencies.** What A1 uses, plus the Lumexia item type already stored on each product (`lumexia`, done) and
 > the Lumexia adapter's `listTypes` for the admin page's type picker. One new table and two settings. Everything
 > marked *(A2)* below belongs to this amendment.
+
+> **Amendment 3 (approved 2026-12-03): match only these items.** A group takes an order when *any* of its items
+> matches (A2 decision 2), so a **Pails** group ("name contains Pail") also takes an order with one pail and two
+> fragrance oils. A picker working the pail cart then has to walk to the fragrance shelf too. Admins want some groups
+> to take only orders that are made entirely of their kind of product.
+>
+> - **A match setting per group.** The group dialog gains **Orders with: Any of these items** (today's behaviour,
+>   the default) or **Only these items**. With **Only these items**, an order joins only when every item it has to
+>   pick matches at least one of the group's filters.
+> - **Mixed orders move on.** An order a strict group turns away goes to the next group that takes it, or to the
+>   catch-all, exactly as if the group didn't match. Nothing else about cards, batches or the catch-all changes.
+> - **Existing groups keep working.** They start as **Any of these items**.
+>
+> **Dependencies.** Only A2's pick groups. One enum column on `PickGroup`, no new settings. Everything marked *(A3)*
+> below belongs to this amendment.
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `picking`.
@@ -104,6 +119,9 @@ taken.
 16. *(A2)* As an admin, I turn on **An order can be in several groups**. An order with a fragrance oil and a sample
     now shows in both groups; picking it from one takes it out of the other on the next refresh. With the switch
     off, it shows only in the first group that matches, in the order I arranged them.
+17. *(A3)* As an admin, I edit **Pails** and choose **Orders with: Only these items**. An order with a pail and two
+    fragrance oils leaves **Pails** and shows in the next group that takes it (or **Everything else**); an order
+    with only pails, or pails and pail lids when the group also has "Name contains Lid", stays in **Pails**.
 
 ## Scope
 
@@ -127,6 +145,9 @@ taken.
   filters, a renameable catch-all, the `pickGroupsAllowMultiple` setting, a pure assignment function, a read that
   returns each group's Pending orders, and the group cards with **Pick these**, **Select these** and a queue
   filter.
+- *(A3)* A per-group match setting, **Any of these items** or **Only these items**: a `match` column on
+  `PickGroup`, the field in the create and update contracts, the assignment rule, the control in the group dialog
+  and a chip on the group list.
 
 **Out (owned elsewhere or later):**
 - Voiding a line (the way out of Out of Stock): `exceptions`, M3. Until then a picker substitutes, or puts the
@@ -149,7 +170,11 @@ taken.
   member order, not only the lines that matched.
 - *(A2)* Groups per zone or per user. Groups are defined once and applied to whichever zone's Pending queue is
   open.
-- *(A2)* AND between filters, or "not" filters. Any one filter matching is enough (A2 decision 2).
+- *(A2)* AND between filters, or "not" filters. Any one filter matching is enough (A2 decision 2). *(A3)* still
+  holds this: **Only these items** asks that every item match *some* filter, not that an item match every filter.
+- *(A3)* Exceptions inside **Only these items** ("only pails, but a free sample is fine"). An admin who wants that
+  adds a filter for the sample.
+- *(A3)* A store-wide default match setting. Each group has its own; new groups start as **Any of these items**.
 - *(A2)* Procurement and inventory types as filters. Only the Lumexia **item** type (A2 decision 8).
 - *(A2)* Overlap ordering inside a group. A group's **Pick these** takes its orders in queue order; suggestions
   stay the place where overlap decides.
@@ -308,6 +333,24 @@ Text values are 1–200 characters, trimmed (the same bound as rule conditions).
 quantity > 0 are tested, the same lines a batch walks for. **An order matches a group when any of those lines
 matches any of the group's filters** (A2 decision 2).
 
+*(A3)* **Match.** Each group has a `match` of `any` or `all`; the screen calls them **Any of these items** and
+**Only these items**.
+
+| `match` | An order matches the group when |
+|---|---|
+| `any` (default) | at least one of its tested lines matches at least one filter (A2, unchanged) |
+| `all` | every one of its tested lines matches at least one filter |
+
+The tested lines are the same in both modes: physical, active quantity > 0. So a shipping line, a gift card, a
+fee or a fully voided line never stops an `all` group from taking an order (A3 decision 3). Every candidate has
+at least one tested line, so `all` never matches an order vacuously. Matching stays per line against the filter
+table above; only how the lines' results combine changes (`some` → `every`).
+
+`match` is only about which orders a group takes. With **Several groups** off, an order an `all` group turns away
+is tested against the next group in `position` order, then falls to the catch-all, as with any group that doesn't
+match. An admin who wants "only pails" and "anything with a pail" puts the `all` group above the `any` one
+(A3 decision 4).
+
 The text matchers reuse `workflow/conditions.ts`'s case-insensitive `includes`, but the filter union is picking's
 own: rule conditions mean "exact SKU", and groups need "SKU contains". Changing the shared union would change zone
 and priority rules too.
@@ -327,9 +370,9 @@ before/after):
 
 | Function | Behaviour |
 |---|---|
-| `listPickGroups` | `order.read`. Groups by `position`, then name, with their filters, plus `catchAllName` and `allowMultiple`. |
-| `createPickGroup({ name, filters })` | Appended last. `errors.pickGroup.nameTaken` on a duplicate (including the catch-all's name). |
-| `updatePickGroup({ id, name, filters })` | Same rules. `errors.pickGroup.notFound` for an unknown id. |
+| `listPickGroups` | `order.read`. Groups by `position`, then name, with their filters (*(A3)* and `match`), plus `catchAllName` and `allowMultiple`. |
+| `createPickGroup({ name, filters, match })` | Appended last. `errors.pickGroup.nameTaken` on a duplicate (including the catch-all's name). *(A3)* `match` is required (`"any"` or `"all"`). |
+| `updatePickGroup({ id, name, filters, match })` | Same rules. `errors.pickGroup.notFound` for an unknown id. *(A3)* `match` is required, like `name` and `filters`, because the update replaces the group; the audit row's before/after includes it. |
 | `movePickGroup({ id, direction })` | Swaps `position` with its neighbour, like `moveBoxGroup`. First up / last down is a no-op. |
 | `deletePickGroup({ id })` | Deletes the row. Its orders fall to the next matching group or the catch-all on the next read. |
 | `updateSettings` | gains `pickGroupCatchAllName` and `pickGroupsAllowMultiple` in `AdminSettings` and the update contract. |
@@ -338,7 +381,7 @@ before/after):
 A filter's item type id isn't checked against Lumexia on save (works offline, like lot rules). The cards show
 the type's name only on the admin page; on the floor, the group's own name is what pickers read.
 
-**Assignment** `assignPickGroups(orders, groups, { allowMultiple })` (pure) takes the same candidates as
+**Assignment** `assignPickGroups(orders, groups, { allowMultiple })` (pure; *(A3)* each group carries its `match`) takes the same candidates as
 suggestions, in queue order, and returns one entry per group in `position` order and then the catch-all:
 `{ group: { id, name } | null, orders: [{ id, number, version }], units, weightOz, missingWeightCount, oldest,
 batch }`. `batch` is the ids and versions **Pick these** uses: the group's orders taken in queue order, skipping
@@ -496,6 +539,25 @@ Hand-written SQL: a unique index on `lower(name)`; `jsonb_array_length(filters) 
 `pickGroupCatchAllName String? @map("pick_group_catch_all_name")` (`CHECK` length 1–60 when set). Neither is
 public; the read returns the names the screen needs.
 
+*(A3)* One migration, adding a column with a default so existing groups keep today's behaviour:
+
+```prisma
+enum PickGroupMatch {
+  ANY
+  ALL
+  @@map("pick_group_match")
+}
+
+model PickGroup {
+  // …A2's fields…
+  /// ANY: an order with at least one matching item joins. ALL: every item must match a filter.
+  match     PickGroupMatch @default(ANY)
+}
+```
+
+The contracts use lowercase `"any" | "all"` (`PickGroupMatch` in `packages/contracts/src/pick-groups.ts`), mapped
+in the service like other enums. No hand-written SQL.
+
 ### UI (`apps/web/src/app/(app)/`)
 
 - **`pick/[orderId]`:** the pick screen. Header with order number, customer, priority, customer note, and
@@ -537,7 +599,11 @@ public; the read returns the names the screen needs.
 - *(A2)* **Settings → Pick groups** (`/settings/pick-groups`, Admin), styled like **Priority rules**: a list of
   groups with name, filters as chips ("Name contains *Sample*", "SKU contains *-SMP*", "Item type: *Fragrance
   Oil*"), up/down and delete; an **Add group** / **Edit** dialog with a name and 1–10 filter rows (a type select,
-  then a text field or the item type select). Below the list, the catch-all row with a rename field
+  then a text field or the item type select). *(A3)* Under the filters, a React Aria `RadioGroup` **Orders with**:
+  **Any of these items** (help: "An order with at least one matching item joins, even if it has other items")
+  and **Only these items** (help: "Every item on the order must match a filter. Orders with other items go to the
+  next group"). New groups start on **Any of these items**. In the list, an `all` group shows an **Only these
+  items** chip before its filter chips. Below the list, the catch-all row with a rename field
   (placeholder: the translated default) and the switch **An order can be in several groups** with its help text
   ("Off: an order goes to the first group that matches, top to bottom").
 - **`pick/batch/[id]`:** grouped lines with per-slot chips, the large slot callout on scan, a slot legend
@@ -560,6 +626,10 @@ then shows a multi-order card, a card the weight limit cuts short at the default
 
 *(A2)* The seed adds two pick groups, **Samples** (name contains "Sample") and **Pails** (name contains "Pail"),
 and links a few demo products to the fake Lumexia's item types so an item-type filter can be tried in dev.
+
+*(A3)* The seeded groups stay `any`. A1's five Pending pail orders hold only pails and "Pail lid"s, which
+"name contains Pail" also matches; the seed adds one Pending order with a dye pail and a pattern book, so switching
+**Pails** to **Only these items** in dev moves that order to the catch-all and keeps the other five.
 
 ### Files expected to change
 
@@ -584,6 +654,11 @@ and links a few demo products to the fake Lumexia's item types so an item-type f
 batch-card,queue-table}.tsx`, `apps/web/src/app/(app)/settings/{pick-groups/**,page.tsx}`,
 `packages/db/prisma/schema/{orders,system}.prisma` + one migration, `packages/db/prisma/seed.ts`,
 `packages/i18n/src/messages/{en,es}.json`, `apps/web/e2e/picking-suggestions.spec.ts`, `apps/web/e2e/pick-groups.spec.ts`.
+
+*(A3)* `packages/contracts/src/pick-groups.ts` (+ test), `packages/core/src/picking/{groups,group-assign,queries}.ts`
+(+ tests), `apps/web/src/app/(app)/settings/pick-groups/groups-manager.tsx`,
+`packages/db/prisma/schema/orders.prisma` + one migration, `packages/db/prisma/{seed-pick-groups,seed-orders}.ts`,
+`packages/i18n/src/messages/{en,es}.json`, `apps/web/e2e/pick-groups.spec.ts`.
 
 ## Success criteria
 
@@ -697,6 +772,21 @@ batch-card,queue-table}.tsx`, `apps/web/src/app/(app)/settings/{pick-groups/**,p
     - **Pick these** on a group opens a batch with its `batch` orders in queue order.
     - An admin adds a group in **Settings → Pick groups**, renames the catch-all and turns on several groups; the
       queue shows the order in both groups and the new catch-all name.
+29. *(A3)* **Assignment (pure):**
+    - `all`: an order whose tested lines all match some filter joins; an order with one line that matches no
+      filter doesn't. With two filters ("Pail", "Lid"), an order of a pail and a lid joins.
+    - A non-physical or fully voided line that matches no filter doesn't stop an `all` group from taking the order.
+    - `allowMultiple` off: an order an `all` group in position 1 turns away goes to the `any` group in position 2
+      that matches it, or to the catch-all when none does. On: it's in every group that takes it and never in the
+      `all` group that doesn't.
+    - `any` groups behave exactly as in criterion 24, and the catch-all still holds exactly the orders in no group.
+30. *(A3)* **Admin and schema:** existing groups read back as `any` after the migration. Create and update store
+    `match` and audit it in before/after; a missing or unknown `match` is refused by the contract. `listPickGroups`
+    returns it. Same allowed (Admin) and forbidden (Picker) tests as criterion 25.
+31. *(A3)* **E2E (tablet):** an admin switches a group of their own to **Only these items** (not the seeded
+    **Pails**, which other tests share; `demo-pick-groups.test.ts` covers that one); the list shows the **Only these
+    items** chip; on the Pending queue the group's card no longer holds a mixed order, still holds one with only
+    matching items, and the mixed one shows in the catch-all. Switching back restores it.
 
 ## Assumptions
 
@@ -716,6 +806,8 @@ batch-card,queue-table}.tsx`, `apps/web/src/app/(app)/settings/{pick-groups/**,p
    name or SKU only.
 10. *(A2)* An admin keeps the list short (a handful of groups). Ten filters per group is plenty; a long list of
     SKUs belongs in a "SKU contains" prefix, not ten exact SKUs.
+11. *(A3)* "Item" on the screen means a line the picker has to walk for. Admins don't expect shipping, fees or
+    gift cards to count against **Only these items**.
 
 ## Decisions (2026-10-21)
 
@@ -764,6 +856,19 @@ batch-card,queue-table}.tsx`, `apps/web/src/app/(app)/settings/{pick-groups/**,p
    `Product.lumexiaItemTypeId` only.
 9. **Cards drop the stats line.** A card shows the order and item counts, the shared products, the order
    disclosure and the buttons. Empty groups are shown dimmed, so the layout stays put.
+
+### Amendment 3 (approved 2026-12-03)
+
+1. **Per group, not a store-wide setting.** "Fragrance oils" is useful as *any* (walk the oil shelf for every order
+   with an oil) while "Pails" is useful as *only* (one heavy cart of nothing but pails). One switch for all groups
+   couldn't express both.
+2. **Labels say what the order holds:** **Any of these items** / **Only these items**, not "inclusive" and
+   "exclusive", which read either way.
+3. **Only pickable lines count,** the same lines A2 already tests. Otherwise every order with a shipping or fee
+   line would fail an **Only these items** group.
+4. **A turned-away order moves on** like any non-matching order: next group, then the catch-all. No new
+   "excluded" bucket; the admin controls the outcome with the group order.
+5. **Default `any`,** so the migration changes nothing on the floor until an admin opts a group in.
 
 ## Open questions
 

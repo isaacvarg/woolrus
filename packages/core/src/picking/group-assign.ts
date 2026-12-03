@@ -1,4 +1,4 @@
-import type { PickGroupCard, PickGroupFilter } from "@woolrus/contracts";
+import type { PickGroupCard, PickGroupFilter, PickGroupMatch } from "@woolrus/contracts";
 import { containsIgnoringCase } from "../workflow/conditions";
 import { type SuggestionLine, type SuggestionOrder, weighOrder } from "./suggest";
 
@@ -16,7 +16,12 @@ export type GroupLine = SuggestionLine & {
 
 export type GroupOrder = Omit<SuggestionOrder, "lines"> & { lines: GroupLine[] };
 
-export type AssignGroup = { id: string; name: string; filters: readonly PickGroupFilter[] };
+export type AssignGroup = {
+  id: string;
+  name: string;
+  filters: readonly PickGroupFilter[];
+  match: PickGroupMatch;
+};
 
 export type GroupLimits = {
   allowMultiple: boolean;
@@ -44,13 +49,15 @@ export function lineMatches(line: GroupLine, filter: PickGroupFilter): boolean {
 }
 
 /**
- * Any of the order's lines matches any of the group's filters (A2 decision 2). The candidate read
- * already keeps only physical lines; a line with nothing left to pick is skipped here as well.
+ * `any`: one of the order's lines matches one of the group's filters (A2 decision 2). `all`: every
+ * line matches one of them (A3). The candidate read already keeps only physical lines; a line with
+ * nothing left to pick is skipped here as well, so it never blocks `all`.
  */
-const orderMatches = (order: GroupOrder, group: AssignGroup) =>
-  order.lines.some(
-    (line) => line.quantity > 0 && group.filters.some((filter) => lineMatches(line, filter)),
-  );
+function orderMatches(order: GroupOrder, group: AssignGroup): boolean {
+  const lines = order.lines.filter((line) => line.quantity > 0);
+  const hit = (line: GroupLine) => group.filters.some((filter) => lineMatches(line, filter));
+  return group.match === "all" ? lines.length > 0 && lines.every(hit) : lines.some(hit);
+}
 
 /**
  * Sorts `orders` (already in queue order: priority desc, oldest, id, and holding only lines a
