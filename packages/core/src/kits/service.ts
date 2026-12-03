@@ -12,9 +12,11 @@ import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
 import { withIdempotency } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
+import { enqueueReresolve } from "./jobs";
 
-// Kits (SPEC-kits "Model"): an Admin says what a pack is made of. Nothing resolves orders yet;
-// the rules here are the ones resolution relies on (one active kit per source, no duplicates).
+// Kits (SPEC-kits "Model"): an Admin says what a pack is made of. The rules here are the ones
+// resolution relies on (one active kit per source, no duplicates). A change that can alter what an
+// order resolves to queues `kits.reresolve` in the same transaction (SPEC-kits "Re-resolution").
 
 const itemSelect = { select: { id: true, name: true, sku: true } } as const;
 const variationSelect = { select: { id: true, productId: true, name: true, sku: true } } as const;
@@ -250,6 +252,7 @@ export async function createKit(db: Db, actor: Actor, input: CreateKitInput): Pr
           action: "create",
           after: kit,
         });
+        await enqueueReresolve(tx, kit.id);
         return kit;
       }),
     );
@@ -270,7 +273,7 @@ const sameComponents = (a: KitFields["components"], b: KitRow["components"]) =>
 /**
  * Saves the name, source and components of an active kit last loaded at `expectedVersion`. A change
  * to the components (which, how many, their order) bumps the version; a rename or a new source
- * doesn't.
+ * doesn't. New components or a new source re-resolve orders; a rename alone doesn't.
  */
 export async function updateKit(db: Db, actor: Actor, input: UpdateKitInput): Promise<KitDto> {
   assertCan(actor, "kit.manage");
@@ -284,12 +287,16 @@ export async function updateKit(db: Db, actor: Actor, input: UpdateKitInput): Pr
 
       const before = await loadKit(tx, id);
       const componentsChanged = !sameComponents(fields.components, existing.components);
+      const source = sourceColumns(fields.source);
+      const sourceChanged =
+        source.sourceProductId !== existing.sourceProductId ||
+        source.sourceVariationId !== existing.sourceVariationId;
       if (componentsChanged) await tx.kitComponent.deleteMany({ where: { kitId: id } });
       await tx.kit.update({
         where: { id },
         data: {
           name: fields.name,
-          ...sourceColumns(fields.source),
+          ...source,
           ...(componentsChanged && {
             version: { increment: 1 },
             components: { create: componentRows(fields.components) },
@@ -304,6 +311,7 @@ export async function updateKit(db: Db, actor: Actor, input: UpdateKitInput): Pr
         before,
         after,
       });
+      if (componentsChanged || sourceChanged) await enqueueReresolve(tx, id);
       return after;
     });
   } catch (error) {
@@ -320,6 +328,7 @@ export async function archiveKit(db: Db, actor: Actor, { id }: { id: string }): 
     await tx.kit.update({ where: { id }, data: { archivedAt: new Date() } });
     const kit = await loadKit(tx, id);
     await recordAudit(tx, actor, { entityType: "Kit", entityId: id, action: "archive" });
+    await enqueueReresolve(tx, id);
     return kit;
   });
 }
@@ -336,6 +345,7 @@ export async function restoreKit(db: Db, actor: Actor, { id }: { id: string }): 
       await tx.kit.update({ where: { id }, data: { archivedAt: null } });
       const kit = await loadKit(tx, id);
       await recordAudit(tx, actor, { entityType: "Kit", entityId: id, action: "restore" });
+      await enqueueReresolve(tx, id);
       return kit;
     });
   } catch (error) {

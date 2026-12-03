@@ -20,6 +20,7 @@ import {
   runLabRunJob,
   runLumexiaRefreshJob,
   runRatesFetchJob,
+  runReresolveJob,
   runStorageDeleteJob,
   runValidateLotsJob,
   runWooPushJob,
@@ -243,6 +244,17 @@ await boss.work(
     const result = await sweepLots(db);
     return result.queued === 0 ? null : result;
   }),
+);
+
+// Kit changes (SPEC-kits "Re-resolution"): the untouched orders follow a created, edited, archived
+// or restored kit. An order that fails throws after the rest are done, and the queue's policy retries.
+await boss.work(
+  queues.kitsReresolve,
+  META,
+  runJob<JobPayloads[typeof queues.kitsReresolve]>(queues.kitsReresolve, async (job) => ({
+    kitId: job.data.kitId,
+    ...(await runReresolveJob(db, job.data)),
+  })),
 );
 
 // Every minute, a job proves the worker consumes the queue: it upserts the heartbeat row and

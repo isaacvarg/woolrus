@@ -1,7 +1,7 @@
 import type { CombinedOrderView, CombinedPackage, OrderAction } from "@woolrus/contracts";
 import type { DbTx } from "@woolrus/db";
 import { notFound } from "../errors";
-import { kitLineFields, kitLineInclude } from "../kits/lines";
+import { activeKitMatcher, kitLineFields, kitLineInclude } from "../kits/lines";
 import { type Actor, assertCan } from "../permissions";
 import { allowedActions } from "../workflow/actions";
 import { isFloorLine, isPhysicalLine } from "../workflow/floor-lines";
@@ -92,6 +92,10 @@ export async function getCombinedOrder(
     select: { orderId: true, severity: true },
   });
 
+  const kitNow = await activeKitMatcher(
+    db,
+    orders.flatMap((o) => o.items),
+  );
   const members = orders.map((order) => {
     const issues = openIssues.filter((i) => i.orderId === order.id);
     const lines = order.items.map((item) => ({
@@ -103,7 +107,7 @@ export async function getCombinedOrder(
       activeQuantity: Math.max(item.quantity - item.voids.reduce((s, v) => s + v.quantity, 0), 0),
       physical: isPhysicalLine(item),
       floor: isFloorLine(item),
-      ...kitLineFields(item),
+      ...kitLineFields(item, kitNow),
     }));
     return {
       id: order.id,

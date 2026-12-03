@@ -57,13 +57,13 @@ type ComponentQuantity = {
  * Resolves the order's store lines (`lineIds` narrows them) against the active kits. A line
  * marked `MANUAL` is skipped, and a line already built from the same kit, version and quantity is
  * left as it is, so a re-run writes nothing. Callers decide which lines may change
- * (SPEC-kits "Which lines can change"); at import every line can.
+ * (SPEC-kits "Which lines can change"); at import every line can. Returns the lines it changed.
  */
 export async function resolveLines(
   tx: DbTx,
   orderId: string,
   { lineIds, now }: { lineIds?: readonly string[]; now: Date },
-): Promise<void> {
+): Promise<string[]> {
   const lines = await tx.orderItem.findMany({
     where: {
       orderId,
@@ -74,16 +74,18 @@ export async function resolveLines(
     select: lineSelect,
   });
   const open = lines.filter((l) => l.kitResolution !== "MANUAL");
-  if (open.length === 0) return;
+  if (open.length === 0) return [];
 
   const kits = await activeKitsFor(tx, open);
+  const changed: string[] = [];
   for (const line of open) {
     const kit =
       (line.variationId && kits.byVariation.get(line.variationId)) ||
       (line.productId && kits.byProduct.get(line.productId)) ||
       null;
-    await resolveLine(tx, orderId, line, kit, now);
+    if (await resolveLine(tx, orderId, line, kit, now)) changed.push(line.id);
   }
+  return changed;
 }
 
 async function activeKitsFor(tx: DbTx, lines: readonly StoreLine[]) {
@@ -111,18 +113,18 @@ async function resolveLine(
   line: StoreLine,
   kit: ActiveKit | null,
   now: Date,
-): Promise<void> {
+): Promise<boolean> {
   const before = line.components.map(componentQuantity);
   if (!kit) {
     // No kit (any more): a plain line, as before kits.
-    if (line.kitId === null && line.kitResolution === null && before.length === 0) return;
+    if (line.kitId === null && line.kitResolution === null && before.length === 0) return false;
     await tx.orderItem.deleteMany({ where: { soldAsId: line.id } });
     await tx.orderItem.update({
       where: { id: line.id },
       data: { kitId: null, kitVersion: null, kitResolution: null },
     });
     await audit(tx, orderId, line, { kitId: line.kitId, before, kit: null, after: [] }, now);
-    return;
+    return true;
   }
 
   const after = kit.components.map((c) => ({
@@ -137,7 +139,7 @@ async function resolveLine(
     line.kitResolution === "AUTO" &&
     sameComponents(before, after)
   ) {
-    return;
+    return false;
   }
 
   const prices = splitPackPrice(
@@ -177,6 +179,7 @@ async function resolveLine(
     { kitId: line.kitId, before, kit: { id: kit.id, name: kit.name, version: kit.version }, after },
     now,
   );
+  return true;
 }
 
 const componentQuantity = (c: ComponentQuantity): ComponentQuantity => ({

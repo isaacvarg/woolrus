@@ -97,3 +97,32 @@ test("the pick screen shows only the gallons, with no pack hint", async ({ page 
   await expect(page.getByText(pack.name)).toHaveCount(0);
   await expect(page.getByText("Bought as a pack")).toHaveCount(0);
 });
+
+// Ticket #303: a line already worked keeps its components when its kit changes, and Admins see why
+// it no longer matches the kit (SPEC-kits "Which lines can change").
+test("an Admin sees a worked pack line marked out of date, and a Packer doesn't", async ({
+  page,
+}) => {
+  const { order, pack } = await packOrder();
+  await db.orderItem.updateMany({
+    where: { orderId: order.id, soldAsId: { not: null } },
+    data: { pickStatus: "PICKED", pickedQuantity: 8, pickedAt: new Date() },
+  });
+  // The kit's components changed after the gallons were picked.
+  await db.kit.updateMany({ where: { id: kitIds.at(-1) }, data: { version: { increment: 1 } } });
+
+  await signInAs(page, ["ADMIN"]);
+  await page.goto(`/orders/${order.id}`);
+  const soldAs = page
+    .getByRole("table", { name: "Items" })
+    .getByTestId("order-line")
+    .filter({ hasText: pack.name });
+  const badge = soldAs.getByTestId("kit-out-of-date");
+  await expect(badge).toContainText("Out of date", slowRender);
+  await expect(badge).toContainText("changed after this line's components were set");
+
+  await signInAs(page, ["PACKER"]);
+  await page.goto(`/orders/${order.id}`);
+  await expect(soldAs).toContainText("Bought as a pack", slowRender);
+  await expect(soldAs.getByTestId("kit-out-of-date")).toHaveCount(0);
+});

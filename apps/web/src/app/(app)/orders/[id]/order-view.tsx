@@ -84,6 +84,7 @@ export function OrderView({
   canPrint = false,
   canRetryPush = false,
   canPrintInvoice = false,
+  canManageKits = false,
   freightNote = "none",
   showHistory = true,
 }: {
@@ -96,6 +97,8 @@ export function OrderView({
   canPrint?: boolean;
   canRetryPush?: boolean;
   canPrintInvoice?: boolean;
+  /** Admins see why a pack line is out of date with its kit (SPEC-kits "Which lines can change"). */
+  canManageKits?: boolean;
   /** A freight order's customer note: hidden, read-only (Scheduler) or editable and sendable (Admin). */
   freightNote?: FreightNoteAccess;
   /** False when the viewer's roles may see no part of the activity view: no History tab. */
@@ -124,6 +127,7 @@ export function OrderView({
       canPrint={canPrint}
       canRetryPush={canRetryPush}
       canPrintInvoice={canPrintInvoice}
+      canManageKits={canManageKits}
       freightNote={freightNote}
       showHistory={showHistory}
     />
@@ -140,6 +144,7 @@ function OrderLayout({
   canPrint,
   canRetryPush,
   canPrintInvoice,
+  canManageKits,
   freightNote,
   showHistory,
 }: {
@@ -152,6 +157,7 @@ function OrderLayout({
   canPrint: boolean;
   canRetryPush: boolean;
   canPrintInvoice: boolean;
+  canManageKits: boolean;
   freightNote: FreightNoteAccess;
   showHistory: boolean;
 }) {
@@ -205,7 +211,7 @@ function OrderLayout({
       <Tabs selectedKey={tab} onSelectionChange={selectTab} className="space-y-4">
         <OrderTabList order={order} showHistory={showHistory} />
         <TabPanel id="overview" className="space-y-6 outline-none">
-          <OrderLines order={order} notes={notes} canVoid={canVoid} />
+          <OrderLines order={order} notes={notes} canVoid={canVoid} canManageKits={canManageKits} />
           <OrderPackages order={order} notes={notes} />
         </TabPanel>
         <TabPanel id="shipping" className="space-y-6 outline-none">
@@ -430,10 +436,12 @@ function OrderLines({
   order,
   notes,
   canVoid,
+  canManageKits,
 }: {
   order: Order;
   notes: NotesProps;
   canVoid: boolean;
+  canManageKits: boolean;
 }) {
   const t = useTranslations();
   const format = useFormatter();
@@ -518,6 +526,16 @@ function OrderLines({
                   !line.floor && (
                     <span className="badge badge-ghost badge-sm">{t("order.notPhysical")}</span>
                   )
+                )}
+                {canManageKits && line.kitOutOfDate && (
+                  <div className="mt-1" data-testid="kit-out-of-date">
+                    <span className="badge badge-warning badge-sm">
+                      {t("order.kitOutOfDate.badge")}
+                    </span>
+                    <p className="text-sm text-base-content/70">
+                      {t(`order.kitOutOfDate.${line.kitOutOfDate}`, { kit: line.kit?.name ?? "" })}
+                    </p>
+                  </div>
                 )}
                 {line.substitutionNote && <div className="text-sm">{line.substitutionNote}</div>}
                 {/* An undone void is history, not state: the line is whole again. */}
