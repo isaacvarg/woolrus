@@ -1439,6 +1439,7 @@
     "added": "Note added.",
     "customerVisible": "Visible to the customer",
     "customerVisibleHint": "WooCommerce emails it to the customer when the order ships. Leave it off for notes meant for the team.",
+    "customerVisibleInfo": "About notes the customer sees",
     "customerBadge": "Customer",
     "formerUser": "Former user",
     "atStation": "at {station}",

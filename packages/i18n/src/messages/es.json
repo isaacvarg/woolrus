@@ -1439,6 +1439,7 @@
     "added": "Nota agregada.",
     "customerVisible": "Visible para el cliente",
     "customerVisibleHint": "WooCommerce se la envía por correo al cliente cuando se envía el pedido. Déjala desactivada para notas del equipo.",
+    "customerVisibleInfo": "Sobre las notas que ve el cliente",
     "customerBadge": "Cliente",
     "formerUser": "Usuario anterior",
     "atStation": "en {station}",
