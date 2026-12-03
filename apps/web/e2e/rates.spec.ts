@@ -1,7 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
-import { ensureShipFrom, packAndFinish, rateRows, runRateFetch } from "./support/rates";
+import {
+  ensureShipFrom,
+  packAndFinish,
+  rateRows,
+  runRateFetch,
+  showAllQuotes,
+} from "./support/rates";
 import { withSettingsLock } from "./support/settings-lock";
 
 // Rates on Packing → QA against both fakes (SHIPPING_PROVIDERS=fake). Provider accounts are
@@ -95,7 +101,13 @@ test("packing → QA fetches merged rates from both providers; a refresh skips a
         const shipping = qa.getByRole("region", { name: "Shipping" });
         await expect(shipping.getByTestId("ship-to")).toContainText("1 Main St");
         // 9 oz: Bridge Source's Demo Ground at $5.47 beats ShipStation's at $5.58, but it only
-        // quotes, so ShipStation's is the one selected.
+        // quotes, so ShipStation's is the one selected. The card shows only that service until
+        // every quote is asked for (issue #318).
+        const chosen = shipping.getByTestId("chosen-rate");
+        await expect(chosen).toContainText("ShipStation");
+        await expect(chosen).toContainText("$5.58");
+        await expect(qa.getByRole("table", { name: "Rates for package 1" })).toHaveCount(0);
+        await showAllQuotes(qa);
         const rows = rateRows(qa);
         await expect(rows).toHaveCount(2);
         await expect(rows.nth(0)).toContainText("Bridge Source");
@@ -115,6 +127,7 @@ test("packing → QA fetches merged rates from both providers; a refresh skips a
         expect(await runRateFetch(order.id)).toEqual({ status: "done" });
         await qa.reload();
 
+        await showAllQuotes(qa);
         await expect(rows).toHaveCount(1);
         await expect(rows.nth(0)).toContainText("ShipStation");
         await expect(rows.nth(0)).toContainText("Selected");
@@ -160,6 +173,7 @@ test("a corrected address shows beside the original, and Use original address re
         await expect(shipTo.getByTestId("ship-to-original")).toContainText("1 Main Street");
         await expect(shipTo.getByTestId("ship-to-corrected")).toContainText("1 Main St ·");
         await expect(shipTo).toContainText("Changed the street.");
+        await showAllQuotes(qa);
         await expect(rateRows(qa)).toHaveCount(1);
 
         await shipTo.getByRole("button", { name: "Use original address" }).click();
@@ -170,10 +184,13 @@ test("a corrected address shows beside the original, and Use original address re
         expect(await runRateFetch(order.id)).toEqual({ status: "done" });
         await qa.reload();
 
-        await expect(shipTo).toContainText("Not checked");
+        // Issue #318: no badge says so, only the line under the address.
+        await expect(shipTo).not.toContainText("Not checked");
+        await expect(shipTo).toContainText("No shipping provider checked this address.");
         await expect(shipTo).toContainText("1 Main Street");
         await expect(shipTo.getByTestId("ship-to-original")).toHaveCount(0);
         await expect(shipTo.getByRole("button", { name: "Use original address" })).toHaveCount(0);
+        await showAllQuotes(qa);
         await expect(rateRows(qa)).toHaveCount(1);
         await expect(rateRows(qa).nth(0)).toContainText("Selected");
       } finally {
@@ -227,6 +244,7 @@ test("a quote-only rate is badged and can't be selected; the cheapest buyable on
 
         await qa.goto(`/orders/${order.id}?tab=shipping`);
         // 9 oz: Bridge Source's $5.47 beats ShipStation's $5.58, but can't be bought.
+        await showAllQuotes(qa);
         const rows = rateRows(qa);
         await expect(rows).toHaveCount(2);
         await expect(rows.nth(0)).toContainText("Bridge Source");

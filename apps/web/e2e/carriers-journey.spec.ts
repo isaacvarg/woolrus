@@ -2,7 +2,13 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { signInAs } from "./support/auth";
 import { openNav } from "./support/nav";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
-import { ensureShipFrom, packAndFinish, rateRows, runRateFetch } from "./support/rates";
+import {
+  ensureShipFrom,
+  packAndFinish,
+  rateRows,
+  runRateFetch,
+  showAllQuotes,
+} from "./support/rates";
 import { withSettingsLock } from "./support/settings-lock";
 
 // SPEC-carriers criterion 16: the carriers journey end to end against both fakes
@@ -119,6 +125,7 @@ test("an admin sets up both providers, packing rates from both, the QA user re-r
         await expect(shipTo.getByTestId("ship-to-original")).toContainText("1 Main Street");
         await expect(shipTo.getByTestId("ship-to-corrected")).toContainText("1 Main St ·");
         // 9 oz: Bridge Source's Demo Ground at $5.47 beats ShipStation's at $5.58, but only quotes.
+        await showAllQuotes(qa);
         const rows = rateRows(qa);
         await expect(rows).toHaveCount(2);
         await expect(rows.nth(0)).toContainText("Bridge Source");
@@ -138,6 +145,7 @@ test("an admin sets up both providers, packing rates from both, the QA user re-r
         await qa.reload();
         await expect(shipTo).toContainText("1 Main Street");
         await expect(shipTo.getByTestId("ship-to-original")).toHaveCount(0);
+        await showAllQuotes(qa);
         await expect(rows).toHaveCount(2);
         await expect(rows.nth(1)).toContainText("Selected");
 
@@ -151,6 +159,7 @@ test("an admin sets up both providers, packing rates from both, the QA user re-r
         await expect(qa.getByText("Fetching the rates again.")).toBeVisible();
         expect(await runRateFetch(order.id)).toEqual({ status: "done" });
         await qa.reload();
+        await showAllQuotes(qa);
         await expect(rows).toHaveCount(1);
         await expect(rows.nth(0)).toContainText("ShipStation");
         await expect(rows.nth(0)).toContainText("$5.58");
