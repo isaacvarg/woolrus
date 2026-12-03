@@ -576,6 +576,7 @@
     "restored": "Regla de inserto “{name}” restaurada",
     "created": "Regla de inserto “{name}” agregada",
     "updated": "Regla de inserto “{name}” guardada",
+    "impact": "{willEvaluate, plural, one {Se aplica a # pedido abierto ahora} other {Se aplica a # pedidos abiertos ahora}}.",
     "showArchived": "Mostrar reglas archivadas",
     "archivedTitle": "Reglas archivadas",
     "archived": "Archivada",

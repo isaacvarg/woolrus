@@ -27,7 +27,7 @@ import { useErrorMessage, useFieldErrors } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { randomUUID } from "@/lib/uuid";
 import { ItemLabel, ItemSearch } from "../kits/kits-manager";
-import { useConditionTargets, useInvalidateInserts } from "./rule-summary";
+import { useConditionTargets, useImpactMessage, useInvalidateInserts } from "./rule-summary";
 
 type ConditionType = InsertRuleConditionInput["type"];
 const conditionTypes: ConditionType[] = [
@@ -257,6 +257,7 @@ export function RuleDialog({ rule }: { rule?: InsertRule }) {
   const errorMessage = useErrorMessage();
   const fieldErrors = useFieldErrors();
   const invalidate = useInvalidateInserts();
+  const withImpact = useImpactMessage();
   const kits = useQuery(orpc.kits.list.queryOptions({ input: { includeArchived: false } }));
   const [form, setForm] = useState<FormState>(() => (rule ? toForm(rule) : blank()));
   // The revision the form was filled from: a save made since then (a refetch may already show it)
@@ -283,7 +284,12 @@ export function RuleDialog({ rule }: { rule?: InsertRule }) {
         : client.inserts.create({ ...fields, idempotencyKey });
     },
     onSuccess: (saved) =>
-      toast.success(t(rule ? "inserts.updated" : "inserts.created", { name: saved.name })),
+      toast.success(
+        withImpact(
+          t(rule ? "inserts.updated" : "inserts.created", { name: saved.name }),
+          saved.impact,
+        ),
+      ),
     onSettled: invalidate,
   });
 

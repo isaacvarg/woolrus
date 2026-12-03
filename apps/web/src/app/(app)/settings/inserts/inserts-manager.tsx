@@ -18,7 +18,7 @@ import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { RuleDialog } from "./rule-editor";
-import { useInvalidateInserts, useRuleSummary } from "./rule-summary";
+import { useImpactMessage, useInvalidateInserts, useRuleSummary } from "./rule-summary";
 
 /** `ids` with `moved` taken out and put before or after `target`. */
 export function reordered(
@@ -249,9 +249,11 @@ function RestoreButton({ rule }: { rule: InsertRule }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const invalidate = useInvalidateInserts();
+  const withImpact = useImpactMessage();
   const restore = useMutation({
     mutationFn: () => client.inserts.restore({ id: rule.id }),
-    onSuccess: () => toast.success(t("inserts.restored", { name: rule.name })),
+    onSuccess: ({ impact }) =>
+      toast.success(withImpact(t("inserts.restored", { name: rule.name }), impact)),
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: invalidate,
   });

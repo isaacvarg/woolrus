@@ -1,13 +1,20 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { InsertRule, InsertRuleCondition } from "@woolrus/contracts";
+import type { InsertRule, InsertRuleCondition, InsertSaveImpact } from "@woolrus/contracts";
 import { useFormatter, useTranslations } from "next-intl";
 import { orpc } from "@/lib/orpc";
 
 export function useInvalidateInserts() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: orpc.inserts.key() });
+}
+
+/** A save's toast, followed by how many open orders the rule will be decided on, when any. */
+export function useImpactMessage() {
+  const t = useTranslations();
+  return (saved: string, impact: InsertSaveImpact) =>
+    impact.willEvaluate === 0 ? saved : `${saved}. ${t("inserts.impact", impact)}`;
 }
 
 /** Zone and pick group names, for conditions in words and the editor's choices. */
