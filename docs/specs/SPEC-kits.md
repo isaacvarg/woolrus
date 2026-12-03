@@ -2,7 +2,7 @@
 
 **Milestone:** M8 · **Depends on:** `store-sync` (import and store changes), `workflow` (gates, queues),
 `picking`, `packing`, `qa` (floor lines), `order-activity` (history entries) · **Used by:** `inserts` ·
-**State:** spec approved · **Issue:** [#297](https://github.com/isaacvarg/woolrus/issues/297)
+**State:** planned · **Issue:** [#297](https://github.com/isaacvarg/woolrus/issues/297)
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `kits`.
