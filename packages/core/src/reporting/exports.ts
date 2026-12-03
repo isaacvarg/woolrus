@@ -397,6 +397,7 @@ const ORDER_ITEM_COLUMNS = [
   "qaBy",
   "qaAt",
   "voidedQty",
+  "kit",
 ] as const satisfies readonly Column[];
 
 type OrderItemExportRow = {
@@ -414,11 +415,14 @@ type OrderItemExportRow = {
   qaBy: string | null;
   qaAt: Date | null;
   voided: number;
+  kit: string | null;
 };
 
 /**
  * One row per order line on orders imported `from` through `to` in the zone, oldest order first;
  * `report.read`. Packed and QA'd by/at are the line's latest in a package that wasn't discarded.
+ * Kit is the kit a sold-as line resolved into, so finance can count packs (SPEC-kits "Display");
+ * its component lines follow it with the kit left blank.
  */
 export async function orderItemsCsv(
   db: DbTx,
@@ -441,9 +445,11 @@ export async function orderItemsCsv(
       i.pick_status::text AS "pickStatus", picker.name AS "pickedBy", i.picked_at AS "pickedAt",
       packed.name AS "packedBy", packed.at AS "packedAt", qa.name AS "qaBy", qa.at AS "qaAt",
       COALESCE((SELECT SUM(v.quantity) FROM item_voids v
-        WHERE v.order_item_id = i.id AND v.undone_at IS NULL), 0)::int AS voided
+        WHERE v.order_item_id = i.id AND v.undone_at IS NULL), 0)::int AS voided,
+      k.name AS kit
     FROM order_items i
     JOIN orders o ON o.id = i.order_id
+    LEFT JOIN kits k ON k.id = i.kit_id
     LEFT JOIN users picker ON picker.id = i.picked_by_id
     LEFT JOIN LATERAL (
       SELECT u.name, pi.packed_at AS at FROM package_items pi
@@ -477,6 +483,7 @@ export async function orderItemsCsv(
       personName({ name: i.qaBy ?? "" }),
       kit.time(i.qaAt),
       i.voided,
+      i.kit,
     ],
   );
   return {

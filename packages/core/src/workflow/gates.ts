@@ -19,7 +19,7 @@ import { type LotRuleSettings, lotRuleProductSelect, needsLot } from "../lumexia
 import { loadCheckSettings } from "../packing/check-inputs";
 import { evaluateOrderTrips } from "../packing/trips";
 import { boxConfirmRequired } from "../qa/box-confirm";
-import { isFloorLine } from "./floor-lines";
+import { isFloorLine, isSoldAsLine } from "./floor-lines";
 import type { GateKind } from "./machine";
 
 // Stage-exit gates (SPEC-workflow "Gates"). They read only the database, never the client, and say
@@ -41,6 +41,8 @@ export type GateLine = {
   voidedQuantity: number;
   /** Worked on the floor (`isFloorLine`): picked, packed and QA-verified. */
   physical: boolean;
+  /** A kit's sold-as line (`isSoldAsLine`): its components are worked instead. Absent reads as no. */
+  soldAs?: boolean;
   pickStatus: PickStatus;
   pickedQuantity: number;
   /** Its product needs a Lumexia lot, by the lot rules as they are now (SPEC-lumexia). */
@@ -119,9 +121,18 @@ export type GateSnapshot = {
 // Clamped: a store-sync quantity cut below the voided total mustn't read as a negative.
 const activeQuantity = (line: GateLine) => Math.max(line.quantity - line.voidedQuantity, 0);
 
-/** At least one line, and every line voided down to nothing (FR-VOID-05). Non-physical lines count. */
-export const isAllVoided = (lines: readonly Pick<GateLine, "quantity" | "voidedQuantity">[]) =>
-  lines.length > 0 && lines.every((l) => Math.max(l.quantity - l.voidedQuantity, 0) === 0);
+/**
+ * At least one line, and every line voided down to nothing (FR-VOID-05). Non-physical lines count;
+ * a kit's sold-as line doesn't (it's never voided itself), so voiding all its components is enough.
+ */
+export const isAllVoided = (
+  lines: readonly Pick<GateLine, "quantity" | "voidedQuantity" | "soldAs">[],
+) => {
+  const voidable = lines.filter((l) => !l.soldAs);
+  return (
+    voidable.length > 0 && voidable.every((l) => Math.max(l.quantity - l.voidedQuantity, 0) === 0)
+  );
+};
 
 const allVoidedCondition = (snap: GateSnapshot): UnmetCondition[] =>
   isAllVoided(snap.lines)
@@ -372,6 +383,7 @@ async function gateSettings(tx: DbTx): Promise<GateSettings> {
 const snapshotItemSelect = {
   id: true,
   name: true,
+  kitId: true,
   quantity: true,
   pickStatus: true,
   pickedQuantity: true,
@@ -491,10 +503,12 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
       quantity: it.quantity,
       voidedQuantity: it.voids.reduce((sum, v) => sum + v.quantity, 0),
       physical: isFloorLine(it),
+      soldAs: isSoldAsLine(it),
       pickStatus: it.pickStatus,
       pickedQuantity: it.pickedQuantity,
       // Variations use their parent product's link (SPEC-lumexia decision 4).
-      needsLot: it.product ? needsLot(it.product, settings) : false,
+      // A sold-as line is never packed, so only its components can need a lot (SPEC-kits "Lots").
+      needsLot: it.product && !isSoldAsLine(it) ? needsLot(it.product, settings) : false,
       qaVerifiedQuantity: it.qaVerifiedQuantity,
     })),
     packages: order.packages.map((p) => ({

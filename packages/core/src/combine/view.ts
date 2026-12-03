@@ -1,6 +1,7 @@
 import type { CombinedOrderView, CombinedPackage, OrderAction } from "@woolrus/contracts";
 import type { DbTx } from "@woolrus/db";
 import { notFound } from "../errors";
+import { kitLineFields, kitLineInclude } from "../kits/lines";
 import { type Actor, assertCan } from "../permissions";
 import { allowedActions } from "../workflow/actions";
 import { isFloorLine, isPhysicalLine } from "../workflow/floor-lines";
@@ -81,6 +82,7 @@ export async function getCombinedOrder(
         include: {
           product: { select: { physical: true } },
           voids: { where: { undoneAt: null }, select: { quantity: true } },
+          ...kitLineInclude,
         },
       },
     },
@@ -101,6 +103,7 @@ export async function getCombinedOrder(
       activeQuantity: Math.max(item.quantity - item.voids.reduce((s, v) => s + v.quantity, 0), 0),
       physical: isPhysicalLine(item),
       floor: isFloorLine(item),
+      ...kitLineFields(item),
     }));
     return {
       id: order.id,

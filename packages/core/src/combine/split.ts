@@ -308,6 +308,7 @@ async function leavingStage(tx: DbTx, orderId: string, flow: ZoneFlow): Promise<
       quantity: true,
       pickStatus: true,
       pickedQuantity: true,
+      kitId: true,
       product: { select: { physical: true } },
       voids: { where: { undoneAt: null }, select: { quantity: true } },
     },

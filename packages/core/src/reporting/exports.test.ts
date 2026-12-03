@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
 import { type CsvCell, csvStream } from "../csv";
+import { resolveLines } from "../kits/resolve";
 import type { CsvExport } from "../rate-lab/exports";
 import {
   capRows,
@@ -293,6 +294,50 @@ describe("voidsCsv", () => {
 });
 
 describe("orderItemsCsv", () => {
+  it("names the kit on a sold-as line, its component lines following (SPEC-kits)", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const built = await createOrder(db, {
+      number: "5003",
+      lines: [{ sku: "BASE1548F", name: "4 Pack", quantity: 2, pickStatus: "PENDING" }],
+    });
+    await db.order.update({
+      where: { id: built.order.id },
+      data: { createdAt: new Date("2026-11-02T12:00:00Z") },
+    });
+    const [pack] = built.items;
+    if (!pack?.productId) throw new Error("missing line");
+    const gallon = await db.product.create({
+      data: {
+        wooProductId: 990_001,
+        type: "simple",
+        name: "Gallon",
+        sku: "BASE1548G",
+        rawPayload: {},
+        syncedAt: new Date(),
+      },
+    });
+    await db.kit.create({
+      data: {
+        name: "4 Pack 8lb Gallons",
+        sourceProductId: pack.productId,
+        components: { create: [{ productId: gallon.id, quantity: 4, position: 0 }] },
+      },
+    });
+    await db.$transaction((tx) => resolveLines(tx, built.order.id, { now }));
+
+    const csv = await orderItemsCsv(
+      db,
+      admin,
+      { from: "2026-11-01", to: "2026-11-03", timeZone: en.timeZone },
+      { locale: "en", now },
+    );
+
+    expect((await lines(csv)).slice(1)).toEqual([
+      "5003,BASE1548F,4 Pack,2,0,PENDING,,,,,,,0,4 Pack 8lb Gallons",
+      "5003,BASE1548G,Gallon,8,0,PENDING,,,,,,,0,",
+    ]);
+  });
+
   it("writes one row per line on orders imported in the range, in the zone", async () => {
     const admin = await createActor(db, ["ADMIN"]);
     const picker = await user("Pia");
@@ -342,9 +387,9 @@ describe("orderItemsCsv", () => {
     );
     expect(csv.filename).toBe("woolrus-order-items-2026-11-01-2026-11-03.csv");
     expect(await lines(csv)).toEqual([
-      "Order,SKU,Product,Ordered qty,Picked qty,Pick status,Picked by,Picked at,Packed by,Packed at,QA by,QA at,Voided qty",
-      "5001,MUG-1,Mug,3,3,PICKED,Pia,2026-11-02T08:00:00-06:00,Paco,2026-11-02T09:00:00-06:00,Quinn,2026-11-02T10:00:00-06:00,1",
-      "5001,CAP-1,Cap,1,0,PENDING,,,,,,,0",
+      "Order,SKU,Product,Ordered qty,Picked qty,Pick status,Picked by,Picked at,Packed by,Packed at,QA by,QA at,Voided qty,Kit",
+      "5001,MUG-1,Mug,3,3,PICKED,Pia,2026-11-02T08:00:00-06:00,Paco,2026-11-02T09:00:00-06:00,Quinn,2026-11-02T10:00:00-06:00,1,",
+      "5001,CAP-1,Cap,1,0,PENDING,,,,,,,0,",
     ]);
   });
 

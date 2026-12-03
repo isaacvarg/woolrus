@@ -655,6 +655,7 @@
       "SUBSTITUTED": "Sustituido"
     },
     "picked": "{picked} de {expected}",
+    "boughtAsPack": "Comprado como paquete",
     "notPhysical": "No se maneja en el almacén",
     "packages": "Paquetes",
     "package": "Paquete {number}",
@@ -1567,6 +1568,7 @@
       "qaBy": "QA por",
       "qaAt": "QA",
       "voidedQty": "Cant. anulada",
+      "kit": "Kit",
       "day": "Día",
       "person": "Persona",
       "orders": "Pedidos",
@@ -2032,7 +2034,8 @@
       "duplicateComponent": "Este artículo ya está en el kit. Cambia su cantidad.",
       "itemNotFound": "Este producto o variación ya no existe.",
       "archived": "Este kit está archivado. Restáuralo primero.",
-      "stale": "Alguien más cambió este kit. Cierra el editor y vuelve a abrirlo."
+      "stale": "Alguien más cambió este kit. Cierra el editor y vuelve a abrirlo.",
+      "soldAsLine": "Es un paquete comprado como kit. Elige uno de sus artículos."
     }
   },
   "emails": {

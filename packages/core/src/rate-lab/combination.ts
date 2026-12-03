@@ -103,6 +103,7 @@ export function labQuoter(
         ? null
         : buildCustoms(
             parcel.items.map(({ product, quantity }) => ({
+              kitId: null,
               sku: product.sku,
               name: product.name,
               quantity,

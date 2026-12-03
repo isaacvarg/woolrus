@@ -130,6 +130,8 @@ export type CustomsLineProduct = Pick<
 
 /** One package row: its order line's identity and price, the units in this package, and the product. */
 export type CustomsLine = {
+  /** Set on a kit's sold-as line, which never appears in customs (its components do). */
+  kitId: string | null;
   sku: string | null;
   name: string;
   quantity: number;
@@ -207,7 +209,7 @@ export async function missingCustomsByPackage(
             select: {
               quantity: true,
               orderItem: {
-                select: { sku: true, name: true, unitPriceCents: true, product: true },
+                select: { kitId: true, sku: true, name: true, unitPriceCents: true, product: true },
               },
             },
           },
@@ -249,6 +251,7 @@ export function customsLines(
   items: readonly {
     quantity: number;
     orderItem: {
+      kitId: string | null;
       sku: string | null;
       name: string;
       unitPriceCents: number;
@@ -257,6 +260,7 @@ export function customsLines(
   }[],
 ): CustomsLine[] {
   return items.map(({ quantity, orderItem }) => ({
+    kitId: orderItem.kitId,
     sku: orderItem.sku,
     name: orderItem.name,
     quantity,

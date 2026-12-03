@@ -236,6 +236,7 @@ describe("buildCustoms", () => {
     ...over,
   });
   const line = (over: Partial<CustomsLine> = {}): CustomsLine => ({
+    kitId: null,
     sku: "SOAP",
     name: "Soap bar",
     quantity: 3,

@@ -5,28 +5,33 @@ import { floorLineSql, isFloorLine, isPhysicalLine } from "./floor-lines";
 
 describe("isFloorLine", () => {
   it("is true for a line whose product is physical", () => {
-    expect(isFloorLine({ product: { physical: true } })).toBe(true);
+    expect(isFloorLine({ kitId: null, product: { physical: true } })).toBe(true);
   });
 
   it("is false for a line whose product isn't physical (Rush Order)", () => {
-    expect(isFloorLine({ product: { physical: false } })).toBe(false);
+    expect(isFloorLine({ kitId: null, product: { physical: false } })).toBe(false);
   });
 
   it("counts a line whose product row is gone as a floor line", () => {
-    expect(isFloorLine({ product: null })).toBe(true);
+    expect(isFloorLine({ kitId: null, product: null })).toBe(true);
+  });
+
+  it("is false for a kit's sold-as line, whatever its product (SPEC-kits)", () => {
+    expect(isFloorLine({ kitId: "kit", product: { physical: true } })).toBe(false);
+    expect(isFloorLine({ kitId: "kit", product: null })).toBe(false);
   });
 });
 
 describe("isPhysicalLine", () => {
   it("reads the product's flag, a missing product counting as physical", () => {
-    expect(isPhysicalLine({ product: { physical: false } })).toBe(false);
-    expect(isPhysicalLine({ product: null })).toBe(true);
+    expect(isPhysicalLine({ kitId: null, product: { physical: false } })).toBe(false);
+    expect(isPhysicalLine({ kitId: "kit", product: null })).toBe(true);
   });
 });
 
 describe("floorLineSql", () => {
   it("is the same rule over order_items i LEFT JOIN products p", () => {
-    expect(floorLineSql.sql).toBe("COALESCE(p.physical, true)");
+    expect(floorLineSql.sql).toBe("i.kit_id IS NULL AND COALESCE(p.physical, true)");
     expect(floorLineSql.values).toEqual([]);
   });
 });

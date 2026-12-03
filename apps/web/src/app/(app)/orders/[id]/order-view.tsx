@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { formatAddress } from "@/lib/address";
 import { useErrorMessage } from "@/lib/errors";
+import { isSoldAs, nestKitLines } from "@/lib/kit-lines";
 import { client, orpc } from "@/lib/orpc";
 import { ActivityPanel } from "./activity-panel";
 import { CombinedBanner } from "./combined-banner";
@@ -49,10 +50,13 @@ type NoteTargets = {
 /** What a note on this order can be on, worded as the notes list words it. */
 function useNoteTargets(order: Order): NoteTargets {
   const targetName = useTargetName();
-  const lines = order.lines.map((line) => ({
-    target: { kind: "item" as const, id: line.id },
-    label: targetName({ kind: "item", label: `${line.name} ×${line.quantity}` }),
-  }));
+  // A sold-as line is never noted itself: notes go on its components (SPEC-kits "Model").
+  const lines = order.lines
+    .filter((line) => !isSoldAs(line))
+    .map((line) => ({
+      target: { kind: "item" as const, id: line.id },
+      label: targetName({ kind: "item", label: `${line.name} ×${line.quantity}` }),
+    }));
   const packages = order.packages.map((pkg) => ({
     target: { kind: "package" as const, id: pkg.id },
     label: targetName({ kind: "package", label: String(pkg.number) }),
@@ -488,9 +492,13 @@ function OrderLines({
           </tr>
         </thead>
         <tbody>
-          {order.lines.map((line) => (
-            <tr key={line.id} className={line.floor ? "h-16" : "h-16 opacity-60"}>
-              <td>
+          {nestKitLines(order.lines).map(({ line, component }) => (
+            <tr
+              key={line.id}
+              className={line.floor || isSoldAs(line) ? "h-16" : "h-16 opacity-60"}
+              data-testid={component ? "component-line" : "order-line"}
+            >
+              <td className={component ? "ps-10" : undefined}>
                 <div className="font-semibold">{line.name}</div>
                 {line.attributes.length > 0 && (
                   // Size, pack and checkout options, as the store names them (store data, not UI text).
@@ -504,8 +512,12 @@ function OrderLines({
                     ))}
                   </dl>
                 )}
-                {!line.floor && (
-                  <span className="badge badge-ghost badge-sm">{t("order.notPhysical")}</span>
+                {isSoldAs(line) ? (
+                  <span className="badge badge-info badge-sm">{t("order.boughtAsPack")}</span>
+                ) : (
+                  !line.floor && (
+                    <span className="badge badge-ghost badge-sm">{t("order.notPhysical")}</span>
+                  )
                 )}
                 {line.substitutionNote && <div className="text-sm">{line.substitutionNote}</div>}
                 {/* An undone void is history, not state: the line is whole again. */}
@@ -520,7 +532,7 @@ function OrderLines({
                       isPending={undoMutation.isPending && undoMutation.variables?.id === voided.id}
                     />
                   ))}
-                {mayVoid && line.activeQuantity > 0 && (
+                {mayVoid && !isSoldAs(line) && line.activeQuantity > 0 && (
                   <Button
                     className="btn-outline btn-error btn-sm mt-1"
                     onPress={() => setVoidingId(line.id)}
@@ -560,7 +572,13 @@ function OrderLines({
                 )}
               </td>
               <td>
-                <NoteOn notes={notes} option={notes.targets.line(line.id)} count={line.noteCount} />
+                {!isSoldAs(line) && (
+                  <NoteOn
+                    notes={notes}
+                    option={notes.targets.line(line.id)}
+                    count={line.noteCount}
+                  />
+                )}
               </td>
             </tr>
           ))}
@@ -659,10 +677,12 @@ function ExceptionsPanel({
     onSettled: () => queryClient.invalidateQueries({ queryKey: orpc.orders.key() }),
   });
   const targets = [
-    ...order.lines.map((l) => ({
-      orderItemId: l.id,
-      label: t("issues.line", { name: l.name }),
-    })),
+    ...order.lines
+      .filter((l) => !isSoldAs(l))
+      .map((l) => ({
+        orderItemId: l.id,
+        label: t("issues.line", { name: l.name }),
+      })),
     ...order.packages.map((p) => ({
       packageId: p.id,
       label: t("issues.package", { number: p.number }),

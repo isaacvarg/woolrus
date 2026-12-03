@@ -19,6 +19,7 @@ import { combinedRefs, unitOrderedAt, unitPriority } from "../combine/queries";
 import { AppError, notFound } from "../errors";
 import { issueInclude, toIssueView } from "../exceptions/issues";
 import { toVoidView, voidInclude } from "../exceptions/voids";
+import { kitLineFields, kitLineInclude } from "../kits/lines";
 import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
 import { lineAndPackageNoteCounts, noteCounts } from "../notes/targets";
@@ -28,7 +29,7 @@ import { externalChangeOf } from "../sync/review";
 import { assertZoneAccess } from "../zones/access";
 import { allowedActions } from "./actions";
 import { toOrderDetails } from "./detail";
-import { floorLineSql, isFloorLine, isPhysicalLine } from "./floor-lines";
+import { floorLineSql, isFloorLine, isPhysicalLine, isSoldAsLine } from "./floor-lines";
 import { liveLabelStatuses } from "./gates";
 import { displayName, nameFields } from "./people";
 
@@ -485,6 +486,7 @@ export async function getOrder(
           product: { select: lotRuleProductSelect },
           voids: { where: { undoneAt: null }, select: { quantity: true } },
           pickedBy: { select: nameFields },
+          ...kitLineInclude,
         },
       },
       packages: {
@@ -526,7 +528,9 @@ export async function getOrder(
   const names = new Map(order.items.map((i) => [i.id, i.name]));
   const settings = await loadSettings(db);
   const lotLines = new Set(
-    order.items.flatMap((i) => (i.product && needsLot(i.product, settings) ? [i.id] : [])),
+    order.items.flatMap((i) =>
+      i.product && !isSoldAsLine(i) && needsLot(i.product, settings) ? [i.id] : [],
+    ),
   );
   return {
     ...detail,
@@ -551,6 +555,7 @@ export async function getOrder(
       pickedAt: i.pickedAt,
       attributes: toAttributes(i.attributes),
       noteCount: notes.items.get(i.id) ?? 0,
+      ...kitLineFields(i),
     })),
     packages: order.packages.map((p) => ({
       id: p.id,

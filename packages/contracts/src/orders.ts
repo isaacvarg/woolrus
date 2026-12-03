@@ -342,6 +342,31 @@ export type PickStatus = z.infer<typeof PickStatus>;
 export const LineAttribute = z.object({ name: z.string(), option: z.string() });
 export type LineAttribute = z.infer<typeof LineAttribute>;
 
+/** How a line matched a kit: by its source (`AUTO`) or by an Admin's correction (`MANUAL`). */
+export const KitResolution = z.enum(["AUTO", "MANUAL"]);
+export type KitResolution = z.infer<typeof KitResolution>;
+
+/**
+ * The kit a sold-as line was resolved with (SPEC-kits "API"). `outOfDate`: the kit changed
+ * (another version) or was archived after the line's components were built.
+ */
+export const OrderLineKit = z.object({
+  id: Id,
+  name: z.string(),
+  version: z.number().int(),
+  outOfDate: z.boolean(),
+});
+export type OrderLineKit = z.infer<typeof OrderLineKit>;
+
+/** Where a line sits in a kit (SPEC-kits "Model"): every order line DTO carries these. */
+export const KitLineFields = {
+  /** On a component line: its sold-as line. */
+  soldAsId: Id.nullable(),
+  /** On a sold-as line ("bought as a pack"): the kit that built its components. */
+  kit: OrderLineKit.nullable(),
+  resolution: KitResolution.nullable(),
+};
+
 export const OrderLine = z.object({
   id: Id,
   name: z.string(),
@@ -364,6 +389,7 @@ export const OrderLine = z.object({
   attributes: z.array(LineAttribute),
   /** Notes on this line. */
   noteCount: z.number().int(),
+  ...KitLineFields,
 });
 export type OrderLine = z.infer<typeof OrderLine>;
 
