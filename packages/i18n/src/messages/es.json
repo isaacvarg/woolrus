@@ -531,6 +531,26 @@
     "actions": "Acciones",
     "empty": "Aún no hay kits."
   },
+  "kitSuggestions": {
+    "title": "Paquetes sin kit",
+    "intro": "Productos de la tienda con nombres como “4 Pack” que aún no tienen kit. La sugerencia es el producto con la misma raíz de SKU cuyo peso mejor encaja con el paquete. No se crea nada hasta que confirmes.",
+    "empty": "Todos los paquetes tienen kit.",
+    "pack": "Paquete",
+    "suggestion": "Kit sugerido",
+    "noSuggestion": "Sin sugerencia. Elige tú el componente.",
+    "weight": "{weight} oz",
+    "create": "Crear kit",
+    "createFor": "Crear un kit para {name}",
+    "createAll": "Crear todos los kits sugeridos",
+    "reviewIntro": "Cada paquete marcado se convierte en un kit con su nombre. Desmarca los que parezcan incorrectos: quedan en la lista para corregirlos uno por uno.",
+    "include": "Crear un kit para {name}",
+    "untickAll": "Desmarcar todos",
+    "tickAll": "Marcar todos",
+    "confirm": "{count, plural, one {Crear # kit} other {Crear # kits}}",
+    "result": "{created, plural, one {# kit creado} other {# kits creados}}, {skipped, plural, one {# omitido} other {# omitidos}}",
+    "skippedLine": "{name}: {reason}",
+    "close": "Cerrar"
+  },
   "queue": {
     "labelState": {
       "purchasing": "Comprando etiquetas",

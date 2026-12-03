@@ -119,3 +119,67 @@ export const kits = {
     .input(SearchKitItemsInput)
     .output(z.array(KitItem)),
 };
+
+// Suggestions (SPEC-kits "Suggestions", ticket #305): store packs ("4 Pack") with no active kit,
+// each with a suggested component, and Create all suggested kits after an Admin reviews them.
+
+/** A pack's source or suggested component, with its weight for the reviewer. */
+export const KitSuggestionItem = KitItem.extend({ weightOz: z.number().nullable() });
+export type KitSuggestionItem = z.infer<typeof KitSuggestionItem>;
+
+export const KitSuggestion = z.object({
+  pack: KitSuggestionItem,
+  /** N in "N Pack". */
+  packSize: z.int(),
+  /** Open orders with a line on the pack. */
+  openOrders: z.int(),
+  /** Same SKU stem, weight × N closest to the pack's; null when nothing fits. */
+  component: KitSuggestionItem.nullable(),
+  quantity: z.int(),
+});
+export type KitSuggestion = z.infer<typeof KitSuggestion>;
+
+export const SuggestedKitEntry = z.object({
+  sourceProductId: Id,
+  sourceVariationId: Id.nullable().default(null),
+  componentProductId: Id,
+  componentVariationId: Id.nullable().default(null),
+  quantity: z.int().min(1).max(99),
+});
+export type SuggestedKitEntry = z.infer<typeof SuggestedKitEntry>;
+
+export const CreateSuggestedKitsInput = z.object({
+  idempotencyKey: IdempotencyKey,
+  entries: z.array(SuggestedKitEntry).min(1).max(500),
+});
+export type CreateSuggestedKitsInput = z.input<typeof CreateSuggestedKitsInput>;
+
+export const CreateSuggestedKitsResult = z.object({
+  created: z.array(Kit),
+  /** Entries the server refused, each with its error key (e.g. `errors.kits.sourceTaken`). */
+  skipped: z.array(
+    z.object({ entry: SuggestedKitEntry, name: z.string().nullable(), reason: z.string() }),
+  ),
+});
+export type CreateSuggestedKitsResult = z.infer<typeof CreateSuggestedKitsResult>;
+
+export const kitSuggestionRoutes = {
+  suggestions: base
+    .route({
+      method: "GET",
+      path: "/kit-suggestions",
+      tags,
+      summary: "Store packs with no active kit, each with a suggested component",
+    })
+    .output(z.array(KitSuggestion)),
+
+  createSuggested: base
+    .route({
+      method: "POST",
+      path: "/kit-suggestions/create",
+      tags,
+      summary: "Create one kit per reviewed suggestion; refused entries are skipped and reported",
+    })
+    .input(CreateSuggestedKitsInput)
+    .output(CreateSuggestedKitsResult),
+};

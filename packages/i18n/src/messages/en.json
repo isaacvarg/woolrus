@@ -531,6 +531,26 @@
     "actions": "Actions",
     "empty": "No kits yet."
   },
+  "kitSuggestions": {
+    "title": "Packs without a kit",
+    "intro": "Store products named like “4 Pack” that no kit covers yet. The suggestion is the product with the same SKU stem whose weight best fits the pack. Nothing is created until you confirm.",
+    "empty": "Every pack has a kit.",
+    "pack": "Pack",
+    "suggestion": "Suggested kit",
+    "noSuggestion": "No suggestion. Choose the component yourself.",
+    "weight": "{weight} oz",
+    "create": "Create kit",
+    "createFor": "Create a kit for {name}",
+    "createAll": "Create all suggested kits",
+    "reviewIntro": "Each ticked pack becomes a kit named after it. Untick any that look wrong: they stay on the list to fix one by one.",
+    "include": "Create a kit for {name}",
+    "untickAll": "Untick all",
+    "tickAll": "Tick all",
+    "confirm": "{count, plural, one {Create # kit} other {Create # kits}}",
+    "result": "{created, plural, one {# kit created} other {# kits created}}, {skipped} skipped",
+    "skippedLine": "{name}: {reason}",
+    "close": "Close"
+  },
   "queue": {
     "labelState": {
       "purchasing": "Buying labels",

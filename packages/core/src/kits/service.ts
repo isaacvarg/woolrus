@@ -140,7 +140,11 @@ async function checkItemsExist(tx: DbTx, refs: { ref: Ref; field: string }[]) {
   }
 }
 
-type KitFields = { name: string; source: Ref | null; components: (Ref & { quantity: number })[] };
+export type KitFields = {
+  name: string;
+  source: Ref | null;
+  components: (Ref & { quantity: number })[];
+};
 
 /**
  * The kit rules (SPEC-kits "Model", success criterion 12) the contract can't check on its own: no
@@ -203,17 +207,24 @@ function componentRows(components: KitFields["components"]) {
   }));
 }
 
-/** A race the checks lost lands on a unique index: the source's, a component's, else the name's. */
-function uniqueTaken(error: unknown): never {
+/**
+ * A race the checks lost lands on a unique index: the source's, a component's, else the name's.
+ * Returns that refusal, or `error` itself when it isn't one.
+ */
+export function uniqueRefusal(error: unknown): unknown {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
     const meta = JSON.stringify(error.meta ?? {});
-    if (meta.includes("source")) throw sourceTaken();
+    if (meta.includes("source")) return sourceTaken();
     if (meta.includes("kit_item") || meta.includes("kit_components")) {
-      throw refused("BAD_REQUEST", "errors.kits.duplicateComponent", "components");
+      return refused("BAD_REQUEST", "errors.kits.duplicateComponent", "components");
     }
-    throw nameTaken();
+    return nameTaken();
   }
-  throw error;
+  return error;
+}
+
+function uniqueTaken(error: unknown): never {
+  throw uniqueRefusal(error);
 }
 
 export async function listKits(db: Db, actor: Actor, input: ListKitsInput): Promise<KitDto[]> {
@@ -236,29 +247,40 @@ export async function createKit(db: Db, actor: Actor, input: CreateKitInput): Pr
   const { idempotencyKey, ...fields } = CreateKitInput.parse(input);
   try {
     return await db.$transaction((tx) =>
-      withIdempotency(tx, idempotencyKey, "kits.create", actor, async () => {
-        await checkKit(tx, fields);
-        const row = await tx.kit.create({
-          data: {
-            name: fields.name,
-            ...sourceColumns(fields.source),
-            components: { create: componentRows(fields.components) },
-          },
-        });
-        const kit = await loadKit(tx, row.id);
-        await recordAudit(tx, actor, {
-          entityType: "Kit",
-          entityId: kit.id,
-          action: "create",
-          after: kit,
-        });
-        await enqueueReresolve(tx, kit.id);
-        return kit;
-      }),
+      withIdempotency(tx, idempotencyKey, "kits.create", actor, () => insertKit(tx, actor, fields)),
     );
   } catch (error) {
     uniqueTaken(error);
   }
+}
+
+/**
+ * Checks, creates and audits one kit on `tx`, and queues its re-resolution: `kits.create` and
+ * Create all suggested kits (`bulk`, recorded on the audit row) go through here.
+ */
+export async function insertKit(
+  tx: DbTx,
+  actor: Actor,
+  fields: KitFields,
+  { bulk = false }: { bulk?: boolean } = {},
+): Promise<KitDto> {
+  await checkKit(tx, fields);
+  const row = await tx.kit.create({
+    data: {
+      name: fields.name,
+      ...sourceColumns(fields.source),
+      components: { create: componentRows(fields.components) },
+    },
+  });
+  const kit = await loadKit(tx, row.id);
+  await recordAudit(tx, actor, {
+    entityType: "Kit",
+    entityId: kit.id,
+    action: "create",
+    after: bulk ? { ...kit, bulk: true } : kit,
+  });
+  await enqueueReresolve(tx, kit.id);
+  return kit;
 }
 
 const sameComponents = (a: KitFields["components"], b: KitRow["components"]) =>

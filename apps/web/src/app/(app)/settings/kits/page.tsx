@@ -2,6 +2,7 @@ import { can } from "@woolrus/core";
 import { getTranslations } from "next-intl/server";
 import { currentActor } from "@/server/actor";
 import { KitsManager } from "./kits-manager";
+import { PackSuggestions } from "./pack-suggestions";
 
 export default async function KitsPage() {
   const t = await getTranslations();
@@ -14,6 +15,7 @@ export default async function KitsPage() {
         <>
           <p className="text-base-content/70">{t("kits.intro")}</p>
           <KitsManager />
+          <PackSuggestions />
         </>
       ) : (
         <p role="alert" className="alert alert-error">

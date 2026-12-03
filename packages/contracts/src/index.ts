@@ -6,7 +6,7 @@ import { freight, freightCarriers } from "./freight";
 import { freightPaperwork } from "./freight-paperwork";
 import { invitations } from "./invitations";
 import { issues } from "./issues";
-import { kits } from "./kits";
+import { kitSuggestionRoutes, kits } from "./kits";
 import { lumexia } from "./lumexia";
 import { me } from "./me";
 import { notes } from "./notes";
@@ -82,7 +82,7 @@ export const contract = {
   qa,
   pickBatches,
   pickGroups,
-  kits,
+  kits: { ...kits, ...kitSuggestionRoutes },
   priorityRules,
   zoneRules,
   sync,

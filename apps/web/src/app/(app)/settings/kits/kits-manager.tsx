@@ -13,7 +13,7 @@ import { client, orpc } from "@/lib/orpc";
 import { randomUUID } from "@/lib/uuid";
 
 type Component = KitItem & { quantity: number };
-type FormState = { name: string; source: KitItem | null; components: Component[] };
+export type FormState = { name: string; source: KitItem | null; components: Component[] };
 
 const emptyForm: FormState = { name: "", source: null, components: [] };
 const MAX_COMPONENTS = 20;
@@ -111,7 +111,7 @@ export function KitsManager() {
   );
 }
 
-function ItemLabel({ item }: { item: KitItem }) {
+export function ItemLabel({ item }: { item: KitItem }) {
   return (
     <>
       {item.name}
@@ -165,14 +165,25 @@ function ItemSearch({
   );
 }
 
-/** Add (no `kit`) or edit a kit: its name, optional source, and 1–20 components with quantities. */
-function KitDialog({ kit }: { kit?: Kit }) {
+/**
+ * Add (no `kit`) or edit a kit: its name, optional source, and 1–20 components with quantities.
+ * `preset` opens the add form filled in, with its own trigger (a pack suggestion, #305).
+ */
+export function KitDialog({
+  kit,
+  preset,
+}: {
+  kit?: Kit;
+  preset?: { form: FormState; label: string; ariaLabel: string };
+}) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const fieldErrors = useFieldErrors();
   const invalidate = useInvalidate();
   const initial = (): FormState =>
-    kit ? { name: kit.name, source: kit.source, components: kit.components } : emptyForm;
+    kit
+      ? { name: kit.name, source: kit.source, components: kit.components }
+      : (preset?.form ?? emptyForm);
   const [form, setForm] = useState(initial);
   // One key per dialog opening: a retried submission can't create two kits.
   const [idempotencyKey, setIdempotencyKey] = useState(() => randomUUID());
@@ -223,6 +234,10 @@ function KitDialog({ kit }: { kit?: Kit }) {
       {kit ? (
         <Button className="btn-ghost btn-sm" aria-label={t("kits.editKit", { name: kit.name })}>
           {t("kits.edit")}
+        </Button>
+      ) : preset ? (
+        <Button className="btn-outline btn-sm" aria-label={preset.ariaLabel}>
+          {preset.label}
         </Button>
       ) : (
         <Button>{t("kits.add")}</Button>
