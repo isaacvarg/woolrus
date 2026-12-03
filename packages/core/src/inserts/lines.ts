@@ -1,5 +1,6 @@
 import type { OrderLineInsert } from "@woolrus/contracts";
 import type { Prisma } from "@woolrus/db";
+import { displayName, nameFields } from "../workflow/people";
 
 // Inserted lines (SPEC-inserts "Model"): added by a rule or a person, never by the store. A kit
 // insert's components point at the inserted sold-as line and carry no insert of their own.
@@ -17,12 +18,15 @@ export const notInsertedWhere = {
 /** Include with an order line to read `insertLineFields`. */
 export const insertLineInclude = {
   insertRule: { select: { id: true, name: true } },
+  insertedBy: { select: { id: true, ...nameFields } },
 } satisfies Prisma.OrderItemInclude;
 
 type InsertLineRow = {
   insertRuleId: string | null;
   insertedById: string | null;
+  insertReason: string | null;
   insertRule: { id: string; name: string } | null;
+  insertedBy: { id: string; name: string; email: string } | null;
 };
 
 /** The line DTO's `insert`: who added an inserted line, null on any other line. */
@@ -32,6 +36,11 @@ export function insertLineFields(line: InsertLineRow): { insert: OrderLineInsert
     insert: {
       ruleId: line.insertRule?.id ?? null,
       ruleName: line.insertRule?.name ?? null,
+      insertedBy: line.insertedBy && {
+        id: line.insertedBy.id,
+        name: displayName(line.insertedBy),
+      },
+      reason: line.insertReason,
     },
   };
 }

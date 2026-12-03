@@ -348,6 +348,51 @@ describe("resolvableLineIds", () => {
     expect(await resolvableLineIds(db, orderId, new Date())).toEqual(new Set());
   });
 
+  // SPEC-inserts "Changing or removing an inserted line": the same rule covers inserted lines.
+  async function insertedLines(orderId: string) {
+    const flyer = await db.orderItem.create({
+      data: { orderId, insertedById: admin.userId, name: "Flyer", quantity: 1, unitPriceCents: 0 },
+    });
+    const kit = await db.kit.findFirstOrThrow();
+    const samples = await db.orderItem.create({
+      data: {
+        orderId,
+        insertedById: admin.userId,
+        name: kit.name,
+        kitId: kit.id,
+        kitVersion: kit.version,
+        quantity: 1,
+        unitPriceCents: 0,
+      },
+    });
+    const sample = await db.orderItem.create({
+      data: { orderId, soldAsId: samples.id, name: "Gallon", quantity: 4, unitPriceCents: 0 },
+    });
+    return { flyer, samples, sample };
+  }
+
+  it("includes untouched inserted lines, and still the store lines, never a component", async () => {
+    const { orderId } = await imported();
+    const { pack: soldAs, plain, gallons } = await lines(orderId);
+    const { flyer, samples, sample } = await insertedLines(orderId);
+
+    const ids = await resolvableLineIds(db, orderId, new Date());
+
+    expect(ids).toEqual(new Set([soldAs?.id, plain?.id, flyer.id, samples.id]));
+    expect(ids.has(sample.id) || ids.has(gallons[0]?.id ?? "")).toBe(false);
+  });
+
+  it("leaves out an inserted line whose component was picked", async () => {
+    const { orderId } = await imported();
+    const { flyer, samples, sample } = await insertedLines(orderId);
+    await pick(sample.id, 1);
+
+    const ids = await resolvableLineIds(db, orderId, new Date());
+
+    expect(ids.has(samples.id)).toBe(false);
+    expect(ids.has(flyer.id)).toBe(true);
+  });
+
   it("isn't blocked by a note on another line", async () => {
     const { orderId } = await imported({}, (l, id) => note(id, l.plain?.id));
     const { pack: soldAs } = await lines(orderId);

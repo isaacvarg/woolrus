@@ -108,7 +108,8 @@ async function reresolveOrder(
     const resolvable = await resolvableLineIds(tx, orderId, now);
     if (resolvable.size === 0) return false;
     const lines = await tx.orderItem.findMany({
-      where: { orderId, id: { in: [...resolvable] }, ...lineMatch },
+      // Store lines only: an inserted kit line keeps the components it was added with.
+      where: { orderId, id: { in: [...resolvable] }, wooLineItemId: { not: null }, ...lineMatch },
       select: { id: true },
     });
     if (lines.length === 0) return false;

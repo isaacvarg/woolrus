@@ -2213,7 +2213,9 @@
       "kitArchived": "Este kit está archivado. Restáuralo o elige otro.",
       "conditionNotFound": "Una zona o grupo de recogida de esta condición ya no existe.",
       "archived": "Esta regla de inserto está archivada. Restáurala primero.",
-      "stale": "Otra persona cambió esta regla de inserto. Cierra el editor y ábrelo de nuevo."
+      "stale": "Otra persona cambió esta regla de inserto. Cierra el editor y ábrelo de nuevo.",
+      "lineStarted": "Ya se empezó a trabajar en esta línea agregada, o el pedido ya no está pendiente y libre. Anúlala en su lugar.",
+      "notPending": "Solo se pueden agregar inserciones a un pedido pendiente."
     }
   },
   "emails": {

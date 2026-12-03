@@ -1,4 +1,5 @@
 import type {
+  AddInsertInput,
   ClaimManyInput,
   CompletePackingOrderInput,
   DismissExternalChangeInput,
@@ -7,11 +8,13 @@ import type {
   OrderDetail,
   OrderReasonInput,
   OrderVersionInput,
+  RemoveInsertInput,
   ResetLineKitInput,
   SetLineKitInput,
   TakeOverInput,
 } from "@woolrus/contracts";
 import type { Db, DbTx, Order } from "@woolrus/db";
+import { addInsert, removeInsert } from "../inserts/manual";
 import { resetLineKit, setLineKit } from "../kits/correct";
 import type { Actor } from "../permissions";
 import { applyExternalChange, dismissExternalChange } from "../sync/review";
@@ -148,6 +151,15 @@ export const orderMutations = {
     detailOf(db, setLineKit(db, actor, { orderId: id, orderItemId: lineId, ...input })),
   resetLineKit: (db: Db, actor: Actor, { id, lineId, expectedVersion }: ResetLineKitInput) =>
     detailOf(db, resetLineKit(db, actor, { orderId: id, orderItemId: lineId, expectedVersion })),
+  removeInsert: (db: Db, actor: Actor, { id, lineId, ...input }: RemoveInsertInput) =>
+    detailOf(db, removeInsert(db, actor, { orderId: id, orderItemId: lineId, ...input })),
+  addInsert: (db: Db, actor: Actor, { id, what, ...rest }: AddInsertInput) => {
+    const item =
+      what.kind === "kit"
+        ? { kitId: what.kitId, productId: null, variationId: null }
+        : { kitId: null, productId: what.productId, variationId: what.variationId };
+    return detailOf(db, addInsert(db, actor, { orderId: id, item, ...rest }));
+  },
   claimMany: async (db: Db, actor: Actor, input: ClaimManyInput) =>
     toOrderDetails(db, await claimMany(db, actor, input)),
 };

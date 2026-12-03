@@ -2213,7 +2213,9 @@
       "kitArchived": "This kit is archived. Restore it or pick another.",
       "conditionNotFound": "A zone or pick group in this condition no longer exists.",
       "archived": "This insert rule is archived. Restore it first.",
-      "stale": "Someone else changed this insert rule. Close the editor and open it again."
+      "stale": "Someone else changed this insert rule. Close the editor and open it again.",
+      "lineStarted": "Work on this inserted line has started, or the order is no longer pending and unclaimed. Void it instead.",
+      "notPending": "Inserts can only be added to a pending order."
     }
   },
   "emails": {
