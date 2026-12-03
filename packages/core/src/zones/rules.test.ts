@@ -6,7 +6,7 @@ const line = (patch: Partial<RuleLine> = {}): RuleLine => ({
   sku: "WIDGET",
   name: "Widget",
   activeQuantity: 1,
-  physical: true,
+  floor: true,
   unitWeightOz: 16,
   ...patch,
 });
@@ -42,7 +42,7 @@ describe("zone rule conditions", () => {
     const o = order([
       line({ activeQuantity: 3 }),
       line({ activeQuantity: 1 }),
-      line({ activeQuantity: 10, physical: false }),
+      line({ activeQuantity: 10, floor: false }),
     ]);
     expect(matches({ type: "itemQuantity", min: 4 }, o)).toBe(true);
     expect(matches({ type: "itemQuantity", min: 5 }, o)).toBe(false);

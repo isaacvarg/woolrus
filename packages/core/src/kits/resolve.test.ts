@@ -465,7 +465,7 @@ describe("lots (SC 10)", () => {
 
     const snap = await snapshotOf(order.id);
 
-    expect(snap.lines.map((l) => [l.name, l.physical, l.needsLot])).toEqual([
+    expect(snap.lines.map((l) => [l.name, l.floor, l.needsLot])).toEqual([
       ["4 Pack", false, false],
       ["Gallon", true, true],
     ]);

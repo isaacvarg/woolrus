@@ -40,7 +40,7 @@ export type GateLine = {
   /** Σ quantity of the line's voids that aren't undone. */
   voidedQuantity: number;
   /** Worked on the floor (`isFloorLine`): picked, packed and QA-verified. */
-  physical: boolean;
+  floor: boolean;
   /** A kit's sold-as line (`isSoldAsLine`): its components are worked instead. Absent reads as no. */
   soldAs?: boolean;
   pickStatus: PickStatus;
@@ -122,7 +122,7 @@ export type GateSnapshot = {
 const activeQuantity = (line: GateLine) => Math.max(line.quantity - line.voidedQuantity, 0);
 
 /**
- * At least one line, and every line voided down to nothing (FR-VOID-05). Non-physical lines count;
+ * At least one line, and every line voided down to nothing (FR-VOID-05). Lines off the floor count;
  * a kit's sold-as line doesn't (it's never voided itself), so voiding all its components is enough.
  */
 export const isAllVoided = (
@@ -141,7 +141,7 @@ const allVoidedCondition = (snap: GateSnapshot): UnmetCondition[] =>
 
 /** Floor lines (`isFloorLine`) with something left after voids. */
 const workLines = (snap: GateSnapshot) =>
-  snap.lines.filter((l) => l.physical && activeQuantity(l) > 0);
+  snap.lines.filter((l) => l.floor && activeQuantity(l) > 0);
 
 const unmet = (key: string, params: UnmetCondition["params"] = {}): UnmetCondition => ({
   messageKey: `errors.workflow.gate.${key}` as ErrorCode,
@@ -169,7 +169,7 @@ function packed(snap: GateSnapshot, { approved }: GateOptions): UnmetCondition[]
 
   // Over-packing is checked on fully voided lines too: units in a box for a voided line are wrong.
   const lines = snap.lines
-    .filter((l) => l.physical)
+    .filter((l) => l.floor)
     .flatMap((l) => {
       const expected = activeQuantity(l);
       const qty = packedQty.get(l.id) ?? 0;
@@ -241,7 +241,7 @@ function verifiedNoLabels(snap: GateSnapshot): UnmetCondition[] {
 }
 
 /**
- * QA before packing (SPEC-zones "Gates"): every active physical line verified up to its picked
+ * QA before packing (SPEC-zones "Gates"): every active floor line verified up to its picked
  * units, and no Critical issue open. There are no packages yet, so no packing check applies.
  */
 function itemsVerified(snap: GateSnapshot): UnmetCondition[] {
@@ -502,7 +502,7 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
       name: it.name,
       quantity: it.quantity,
       voidedQuantity: it.voids.reduce((sum, v) => sum + v.quantity, 0),
-      physical: isFloorLine(it),
+      floor: isFloorLine(it),
       soldAs: isSoldAsLine(it),
       pickStatus: it.pickStatus,
       pickedQuantity: it.pickedQuantity,
