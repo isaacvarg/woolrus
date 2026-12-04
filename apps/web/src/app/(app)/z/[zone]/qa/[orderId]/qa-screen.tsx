@@ -2,22 +2,14 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QaPackage, QaResult, QaRow, QaView } from "@woolrus/contracts";
-import { formatWeight } from "@woolrus/core/format";
-import {
-  ArrowUpRight,
-  Box,
-  Check,
-  Flag,
-  MessageSquareWarning,
-  Package,
-  Weight,
-} from "lucide-react";
+import { ArrowUpRight, Check, Flag, MessageSquareWarning, Package } from "lucide-react";
 import Link from "next/link";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { OrderChip } from "@/components/combined/order-chip";
 import { ReportIssueFlow } from "@/components/exceptions/report-issue-flow";
 import { CustomsNotice } from "@/components/shipping/customs-notice";
+import { PackageSummary } from "@/components/shipping/package-summary";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
@@ -614,10 +606,7 @@ function PackageCard({
           {t("qa.verifiedCount", { verified, total: pkg.rows.length })}
         </span>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-lg">
-        <PackageBox pkg={pkg} />
-        <PackageWeight weightOz={pkg.weightOz} />
-      </div>
+      <PackageSummary pkg={pkg} className="text-lg" />
       <PackageChecks pkg={pkg} orderId={orderId} disabled={disabled} />
       <ul className="grid gap-3">
         {pkg.rows.map((row) => (
@@ -708,61 +697,6 @@ function PackageTiles({
         );
       })}
     </ul>
-  );
-}
-
-/**
- * The package's box and its dimensions, set like the weight beside it. Inside or outside
- * dimensions by `Settings.boxDimensionsShown`; a custom size or pallet has only its own.
- */
-function PackageBox({ pkg }: { pkg: QaPackage }) {
-  const t = useTranslations();
-  const settings = useQuery(orpc.settings.public.queryOptions());
-  const size =
-    settings.data?.boxDimensionsShown === "OUTSIDE" ? pkg.outerDimensions : pkg.dimensions;
-  const name =
-    pkg.kind === "PALLET"
-      ? t("qa.palletKind")
-      : pkg.boxName
-        ? t("qa.box", { name: pkg.boxName })
-        : t("qa.customBox");
-  return (
-    <span
-      className="flex flex-wrap items-center gap-x-1.5 font-semibold"
-      data-testid="qa-package-box"
-    >
-      <Box className="size-4" aria-hidden="true" />
-      {name}
-      {size && (
-        <span className="font-normal tabular-nums" data-testid="qa-package-dimensions">
-          {" · "}
-          {t("pack.dimensions", {
-            length: size.lengthIn,
-            width: size.widthIn,
-            height: size.heightIn,
-          })}
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** The package's weight from packing, in the store's display unit. */
-function PackageWeight({ weightOz }: { weightOz: number | null }) {
-  const t = useTranslations();
-  const locale = useLocale();
-  const settings = useQuery(orpc.settings.public.queryOptions());
-  // Until settings load, use the schema default so the card isn't held back.
-  const weightDisplay = settings.data?.weightDisplay ?? "LB_OZ";
-  return (
-    <span
-      className="flex items-center gap-1.5 font-semibold tabular-nums"
-      data-testid="qa-package-weight"
-    >
-      <Weight className="size-4" aria-hidden="true" />
-      <span className="sr-only">{t("pack.weight")}:</span>
-      {weightOz === null ? t("qa.noWeight") : formatWeight(weightOz, weightDisplay, locale)}
-    </span>
   );
 }
 

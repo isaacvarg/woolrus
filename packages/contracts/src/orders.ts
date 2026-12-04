@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { base, Id, QueryBoolean } from "./base";
 import { LotDto } from "./lumexia";
+import { UserRef } from "./me";
 import { orderActivityRoute } from "./order-activity";
 import { PackApprovalInput } from "./pack-checks";
+import { PackageMeasures } from "./package-measures";
 import { PrintState } from "./shipping";
 import { OrderZone } from "./zones";
 
@@ -375,6 +377,14 @@ export type PickStatus = z.infer<typeof PickStatus>;
 export const LineAttribute = z.object({ name: z.string(), option: z.string() });
 export type LineAttribute = z.infer<typeof LineAttribute>;
 
+/** One person's work on a line at one stage: how many units, and when they last did it (#316). */
+export const LineWorker = z.object({
+  user: UserRef,
+  at: z.date(),
+  quantity: z.number().int(),
+});
+export type LineWorker = z.infer<typeof LineWorker>;
+
 /** How a line matched a kit: by its source (`AUTO`) or by an Admin's correction (`MANUAL`). */
 export const KitResolution = z.enum(["AUTO", "MANUAL"]);
 export type KitResolution = z.infer<typeof KitResolution>;
@@ -447,8 +457,15 @@ export const OrderLine = z.object({
   pickedQuantity: z.number().int(),
   substitutionNote: z.string().nullable(),
   /** Who picked the line and when (FR-WF-04); null until it's picked. */
-  pickedBy: z.object({ name: z.string() }).nullable(),
+  pickedBy: UserRef.nullable(),
   pickedAt: z.date().nullable(),
+  /**
+   * Who packed the line, one entry per person, from the live packages holding it (a split line can
+   * have several), oldest first (#316).
+   */
+  packedBy: z.array(LineWorker),
+  /** Who QA verified the line, one entry per person, before or after packing, oldest first (#316). */
+  qaBy: z.array(LineWorker),
   /** What the floor needs to pick the right thing: size, pack, and options chosen at checkout. */
   attributes: z.array(LineAttribute),
   /** Notes on this line. */
@@ -540,18 +557,15 @@ export type QualityIssueView = z.infer<typeof QualityIssueView>;
 export const OrderPackageSummary = z.object({
   id: Id,
   number: z.number().int(),
-  boxName: z.string().nullable(),
-  /** Custom outer dimensions; null when the package has a box. */
-  dimensions: z
-    .object({ lengthIn: z.number(), widthIn: z.number(), heightIn: z.number() })
-    .nullable(),
-  weightOz: z.number().nullable(),
+  ...PackageMeasures.shape,
   units: z.number().int(),
   /** What is in it, per order line: a line split across boxes appears in each. */
   items: z.array(
     z.object({
       orderItemId: Id,
       name: z.string(),
+      /** The line's product image, as on the pack screen. */
+      imageUrl: z.string().nullable(),
       quantity: z.number().int(),
       /** The line's product needs a Lumexia lot (read live from the lot rules). */
       needsLot: z.boolean(),
@@ -561,6 +575,11 @@ export const OrderPackageSummary = z.object({
   ),
   /** A label exists or may exist at the carrier. */
   liveLabel: z.boolean(),
+  /**
+   * The live label's price: the selected rate's quote, or the billed cost for a label bought before
+   * quotes were kept. Null without a live label or when neither is known.
+   */
+  labelCost: z.object({ amountCents: z.number().int(), currency: z.string() }).nullable(),
   /** Removed after a repack; kept for the label history. */
   discarded: z.boolean(),
   /** Notes on this package. */

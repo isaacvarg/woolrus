@@ -9,7 +9,7 @@ import { NoteComposer, type TargetOption } from "./note-composer";
 import { NoteCount } from "./note-count";
 import { NoteList } from "./note-list";
 
-/** The order detail page's Notes section: the notes, then the composer. */
+/** The order detail page's Notes section: the notes, then the New note card. */
 export function NotesPanel({
   orderId,
   canWriteCustomer,
@@ -28,7 +28,12 @@ export function NotesPanel({
         {t("notes.title")}
       </h2>
       <NoteList orderId={orderId} canWriteCustomer={canWriteCustomer} />
-      <NoteComposer orderId={orderId} canWriteCustomer={canWriteCustomer} targets={targets} />
+      <NoteComposer
+        orderId={orderId}
+        canWriteCustomer={canWriteCustomer}
+        targets={targets}
+        heading={t("notes.newNote")}
+      />
     </section>
   );
 }

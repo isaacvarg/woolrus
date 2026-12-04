@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { base, Id, IdempotencyKey } from "./base";
+import { UserRef } from "./me";
 import {
   ExpectedVersion,
   LineAttribute,
@@ -46,7 +47,7 @@ export const PickLine = z.object({
   pickedQuantity: z.number().int(),
   pickStatus: PickStatus,
   substitutionNote: z.string().nullable(),
-  pickedBy: z.object({ name: z.string() }).nullable(),
+  pickedBy: UserRef.nullable(),
   pickedAt: z.date().nullable(),
   noteCount: z.number().int(),
   parts: z.array(PickLinePart).optional(),

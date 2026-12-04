@@ -3,7 +3,12 @@ import { evaluateInserts } from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { deleteInsertRules, insertsTag, onlyWithSku } from "./support/inserts";
-import { createOrder, deleteCreatedOrders } from "./support/orders";
+import {
+  chooseOrderAction,
+  createOrder,
+  deleteCreatedOrders,
+  openOrderMenu,
+} from "./support/orders";
 
 // Inserts by hand on the order page (SPEC-inserts "Changing or removing an inserted line", "UI",
 // "History", ticket #328): an Admin removes a rule's untouched insert with a reason, or adds a
@@ -113,7 +118,7 @@ test("an Admin adds a product by hand, shown with who added it and why", async (
   await signInAs(page, ["ADMIN"]);
   await page.goto(`/orders/${order.id}`);
 
-  await page.getByRole("button", { name: "Add insert…" }).click(slowRender);
+  await chooseOrderAction(page, "Add insert…", slowRender);
   const dialog = page.getByRole("dialog", { name: "Add an insert" });
   // React Aria keeps the input itself hidden: the label takes the tap.
   await dialog.getByText("A product", { exact: true }).click();
@@ -143,5 +148,6 @@ test("someone without insert.manage sees neither Remove nor Add insert", async (
   await expect(lines.getByRole("button", { name: `Insert options for ${kit.name}` })).toHaveCount(
     0,
   );
-  await expect(page.getByRole("button", { name: "Add insert…" })).toHaveCount(0);
+  await openOrderMenu(page);
+  await expect(page.getByRole("menuitem", { name: "Add insert…" })).toHaveCount(0);
 });

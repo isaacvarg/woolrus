@@ -2,12 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ItemVoidView, OrderView as Order } from "@woolrus/contracts";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { type Key, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
-import { CombinedBadge } from "@/components/combined/combined-badge";
 import { MemberShipping } from "@/components/combined/member-shipping";
 import { IssueCard } from "@/components/exceptions/issue-card";
 import {
@@ -17,14 +15,15 @@ import {
 import { VoidDialog } from "@/components/exceptions/void-dialog";
 import { VoidRow } from "@/components/exceptions/void-row";
 import { InsertHeading } from "@/components/inserts/insert-heading";
-import { LotList } from "@/components/lots/lot-list";
-import type { TargetOption } from "@/components/notes/note-composer";
+import { NoteComposer, type TargetOption } from "@/components/notes/note-composer";
 import { useTargetName } from "@/components/notes/note-list";
 import { NoteOnTarget, NotesPanel } from "@/components/notes/notes-panel";
 import { OrderLabels } from "@/components/shipping/order-labels";
 import { OrderShippingPanel } from "@/components/shipping/order-shipping";
+import { PackageSummary } from "@/components/shipping/package-summary";
 import { StuckLabels } from "@/components/shipping/stuck-labels";
 import { WooPushStatus } from "@/components/shipping/woo-push-status";
+import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { formatAddress } from "@/lib/address";
@@ -37,12 +36,13 @@ import { ExternalChangeBanner } from "./external-change-banner";
 import { FreightNote } from "./freight-note";
 import { InsertLineMenu } from "./insert-actions";
 import { KitLineMenu } from "./kit-correction";
-import { OrderActions } from "./order-actions";
+import { LineQuantity } from "./line-quantity";
+import { LineWorkers } from "./line-workers";
+import { OrderBar } from "./order-actions";
+import { OrderPackageCard } from "./order-package-card";
 import { openIssueSummary, orderTabSearch, parseOrderTab } from "./order-tab";
 
 export type FreightNoteAccess = "none" | "read" | "send";
-
-const priorityBadge: Record<number, string> = { 1: "badge-warning", 2: "badge-error" };
 
 type NoteTargets = {
   all: TargetOption[];
@@ -179,34 +179,14 @@ function OrderLayout({
   const pushFailed = order.wooPush.status === "FAILED";
   return (
     <section className="mx-auto max-w-6xl space-y-6">
-      <OrderHeader order={order} />
+      {/* Pinned while the page scrolls; the details card below scrolls away under it. */}
+      <OrderBar order={order} userId={userId} canPrintInvoice={canPrintInvoice} />
+      <OrderDetails order={order} />
       <CombinedBanner order={order} />
       <ExternalChangeBanner order={order} />
-      {order.status === "PICKING" && (
-        <Link href={`/pick/${order.id}`} className="btn btn-secondary btn-lg">
-          {t("order.openPickScreen")}
-        </Link>
-      )}
-      {order.status === "PACKING" && (
-        <Link href={`/pack/${order.id}`} className="btn btn-secondary btn-lg">
-          {t("order.openPackScreen")}
-        </Link>
-      )}
-      {canPrintInvoice && (
-        // A new tab that opens the print dialog once loaded, like the report pages.
-        <a
-          href={`/print/orders/${order.id}/invoice?print=1`}
-          target="_blank"
-          rel="noopener"
-          className="btn btn-outline"
-        >
-          {t("invoice.printInvoice")}
-        </a>
-      )}
       {freightNote !== "none" && (
         <FreightNote orderId={order.id} canSend={freightNote === "send"} />
       )}
-      <OrderActions order={order} userId={userId} />
       {pushFailed && (
         <WooPushStatus orderId={order.id} push={order.wooPush} canRetry={canRetryPush} />
       )}
@@ -342,85 +322,41 @@ function TabCount({
   );
 }
 
-function OrderHeader({ order }: { order: Order }) {
+/** Who ordered, when, how it ships and where: scrolls away under the sticky bar. */
+function OrderDetails({ order }: { order: Order }) {
   const t = useTranslations();
   const format = useFormatter();
-  const level = Math.min(order.priority, 2) as 0 | 1 | 2;
 
   return (
-    <header className="space-y-4">
-      <h1 className="text-3xl font-bold">
-        {t("order.title", { number: order.number })}
-        {order.externalChange && (
-          <span
-            role="img"
-            aria-label={t("queue.externalChange")}
-            title={t("queue.externalChange")}
-            className="ms-3 text-warning"
-          >
-            ⚠
-          </span>
-        )}
-        {order.combined && (
-          <span className="ms-3 align-middle">
-            <CombinedBadge combined={order.combined} number={order.number} size="lg" />
-          </span>
-        )}
-      </h1>
-      <dl className="grid grid-cols-2 gap-4 rounded-box bg-base-100 p-4 shadow-sm md:grid-cols-4">
-        <div>
-          <dt className="text-sm opacity-70">{t("order.status")}</dt>
-          <dd>
-            <span className="badge badge-lg badge-primary" data-testid="order-status">
-              {t(`status.${order.status}`)}
-            </span>
-          </dd>
+    <dl className="grid grid-cols-2 gap-4 rounded-box bg-base-100 p-4 shadow-sm md:grid-cols-3">
+      <div>
+        <dt className="text-sm opacity-70">{t("order.customer")}</dt>
+        <dd className="font-semibold" data-testid="order-customer">
+          {order.piiRedacted ? t("order.customerRemoved") : order.customerName}
+        </dd>
+        {order.customerEmail && <dd className="text-sm break-all">{order.customerEmail}</dd>}
+      </div>
+      <div>
+        <dt className="text-sm opacity-70">{t("order.orderedAt")}</dt>
+        <dd>{format.dateTime(order.orderedAt, { dateStyle: "medium", timeStyle: "short" })}</dd>
+      </div>
+      <div>
+        <dt className="text-sm opacity-70">{t("order.shippingMethod")}</dt>
+        <dd>{order.shippingMethod ?? "—"}</dd>
+      </div>
+      {!order.piiRedacted && (
+        <div className="col-span-2 md:col-span-3">
+          <dt className="text-sm opacity-70">{t("order.shipTo")}</dt>
+          <dd>{formatAddress(order.shippingAddress)}</dd>
         </div>
-        <div>
-          <dt className="text-sm opacity-70">{t("order.priority")}</dt>
-          <dd>
-            <span className={`badge badge-lg ${priorityBadge[level] ?? "badge-ghost"}`}>
-              {t(`queue.priorityLevel.${level}`)}
-            </span>
-          </dd>
+      )}
+      {order.customerNote && (
+        <div className="col-span-2 md:col-span-3">
+          <dt className="text-sm opacity-70">{t("order.customerNote")}</dt>
+          <dd className="whitespace-pre-line">{order.customerNote}</dd>
         </div>
-        <div>
-          <dt className="text-sm opacity-70">{t("order.zone")}</dt>
-          <dd>
-            <span className="badge badge-lg badge-outline" data-testid="order-zone">
-              {order.zone.name}
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-sm opacity-70">{t("order.customer")}</dt>
-          <dd className="font-semibold" data-testid="order-customer">
-            {order.piiRedacted ? t("order.customerRemoved") : order.customerName}
-          </dd>
-          {order.customerEmail && <dd className="text-sm break-all">{order.customerEmail}</dd>}
-        </div>
-        <div>
-          <dt className="text-sm opacity-70">{t("order.orderedAt")}</dt>
-          <dd>{format.dateTime(order.orderedAt, { dateStyle: "medium", timeStyle: "short" })}</dd>
-        </div>
-        <div>
-          <dt className="text-sm opacity-70">{t("order.shippingMethod")}</dt>
-          <dd>{order.shippingMethod ?? "—"}</dd>
-        </div>
-        {!order.piiRedacted && (
-          <div className="col-span-2 md:col-span-3">
-            <dt className="text-sm opacity-70">{t("order.shipTo")}</dt>
-            <dd>{formatAddress(order.shippingAddress)}</dd>
-          </div>
-        )}
-        {order.customerNote && (
-          <div className="col-span-2 md:col-span-4">
-            <dt className="text-sm opacity-70">{t("order.customerNote")}</dt>
-            <dd className="whitespace-pre-line">{order.customerNote}</dd>
-          </div>
-        )}
-      </dl>
-    </header>
+      )}
+    </dl>
   );
 }
 
@@ -458,7 +394,6 @@ function OrderLines({
   canManageKits: boolean;
 }) {
   const t = useTranslations();
-  const format = useFormatter();
   const errorMessage = useErrorMessage();
   const queryClient = useQueryClient();
   const [voidingId, setVoidingId] = useState<string | null>(null);
@@ -507,16 +442,15 @@ function OrderLines({
           <tr>
             <th>{t("order.line")}</th>
             <th className="hidden md:table-cell">{t("order.sku")}</th>
-            <th className="text-end">{t("order.quantity")}</th>
-            <th className="text-end">{t("order.activeQuantity")}</th>
-            <th>{t("order.pickStatusLabel")}</th>
-            <th>{t("notes.title")}</th>
+            <th className="text-end">{t("order.qty")}</th>
+            <th>{t("order.workedBy")}</th>
+            <th>{t("order.lineActions")}</th>
           </tr>
         </thead>
         <tbody>
           {sectionLines(order.lines).flatMap((section) => [
             section.insert && (
-              <InsertHeading key={`insert-${section.key}`} insert={section.insert} colSpan={6} />
+              <InsertHeading key={`insert-${section.key}`} insert={section.insert} colSpan={5} />
             ),
             ...section.rows.map(({ line, component }) => (
               <tr
@@ -562,6 +496,7 @@ function OrderLines({
                       )}
                     </span>
                   )}
+                  {/* An inserted kit's heading already says where it came from. */}
                   {isSoldAs(line)
                     ? line.insert === null && (
                         <span className="badge badge-info badge-sm">{t("order.boughtAsPack")}</span>
@@ -596,53 +531,34 @@ function OrderLines({
                         }
                       />
                     ))}
-                  {mayVoid && !isSoldAs(line) && line.activeQuantity > 0 && (
-                    <Button
-                      className="btn-outline btn-error btn-sm mt-1"
-                      onPress={() => setVoidingId(line.id)}
-                    >
-                      {t("voids.button")}
-                    </Button>
-                  )}
                 </td>
                 <td className="hidden md:table-cell">{line.sku}</td>
-                <td className="text-end tabular-nums">{line.quantity}</td>
-                <td className="text-end tabular-nums">{line.activeQuantity}</td>
-                <td>
-                  {/* Nobody picks an off-floor line, so its pick status means nothing. */}
-                  {line.floor && (
-                    <>
-                      {t(`order.pickStatus.${line.pickStatus}`)}
-                      {line.pickStatus !== "PENDING" && (
-                        <span className="ms-2 text-sm tabular-nums opacity-70">
-                          {t("order.picked", {
-                            picked: line.pickedQuantity,
-                            expected: line.activeQuantity,
-                          })}
-                        </span>
-                      )}
-                      {line.pickedBy && line.pickedAt && (
-                        <div className="text-sm opacity-70">
-                          {t("order.pickedBy", {
-                            name: line.pickedBy.name,
-                            time: format.dateTime(line.pickedAt, {
-                              dateStyle: "short",
-                              timeStyle: "short",
-                            }),
-                          })}
-                        </div>
-                      )}
-                    </>
-                  )}
+                <td className="text-end">
+                  <LineQuantity ordered={line.quantity} active={line.activeQuantity} />
                 </td>
                 <td>
-                  {!isSoldAs(line) && (
-                    <NoteOn
-                      notes={notes}
-                      option={notes.targets.line(line.id)}
-                      count={line.noteCount}
-                    />
-                  )}
+                  <LineWorkers line={line} />
+                </td>
+                <td>
+                  <div className="flex items-center gap-1">
+                    {/* A pack bought as a kit takes no note or void: its items do. */}
+                    {!isSoldAs(line) && (
+                      <NoteOn
+                        notes={notes}
+                        option={notes.targets.line(line.id)}
+                        count={line.noteCount}
+                      />
+                    )}
+                    {mayVoid && !isSoldAs(line) && line.activeQuantity > 0 && (
+                      <Button
+                        className="btn-outline btn-error btn-sm"
+                        onPress={() => setVoidingId(line.id)}
+                        aria-label={t("voids.title", { name: line.name })}
+                      >
+                        {t("voids.button")}
+                      </Button>
+                    )}
+                  </div>
                 </td>
               </tr>
             )),
@@ -676,46 +592,39 @@ function NoteOn({
 
 function OrderPackages({ order, notes }: { order: Order; notes: NotesProps }) {
   const t = useTranslations();
+  // The package whose Add note was chosen from its menu: the composer opens preset to it.
+  const [noteOn, setNoteOn] = useState<TargetOption | null>(null);
   if (order.packages.length === 0) return null;
   return (
     <div className="space-y-2">
       <h2 className="text-xl font-bold">{t("order.packages")}</h2>
       <ul className="grid gap-2 md:grid-cols-2">
         {order.packages.map((pkg) => (
-          <li
+          <OrderPackageCard
             key={pkg.id}
-            className="rounded-box bg-base-100 p-4 shadow-sm"
-            data-testid="order-package"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="font-semibold">
-                {t(pkg.discarded ? "order.packageDiscarded" : "order.package", {
-                  number: pkg.number,
-                })}
-                {pkg.liveLabel && (
-                  <span className="badge badge-info ms-2">{t("order.liveLabel")}</span>
-                )}
-              </div>
-              <NoteOn notes={notes} option={notes.targets.pkg(pkg.id)} count={pkg.noteCount} />
-            </div>
-            <div className="text-sm">
-              {/* Weights wait for the weighing ticket, which owns display units. */}
-              {pkg.boxName ?? (pkg.dimensions ? t("pack.custom") : t("order.noBox"))} ·{" "}
-              {t("order.units", { count: pkg.units })}
-            </div>
-            {pkg.items.length > 0 && (
-              <ul className="mt-1 text-sm" data-testid="order-package-items">
-                {pkg.items.map((item) => (
-                  <li key={item.orderItemId}>
-                    {item.name} ×{item.quantity}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <LotList items={pkg.items} />
-          </li>
+            pkg={pkg}
+            summary={<PackageSummary pkg={pkg} className="mt-1 text-sm" />}
+            onAddNote={() => setNoteOn(notes.targets.pkg(pkg.id))}
+          />
         ))}
       </ul>
+      {noteOn && (
+        <Dialog
+          isOpen
+          onOpenChange={(open) => !open && setNoteOn(null)}
+          title={t("notes.addOn", { target: noteOn.label })}
+        >
+          {(close) => (
+            <NoteComposer
+              orderId={notes.orderId}
+              canWriteCustomer={notes.canWriteCustomer}
+              targets={notes.targets.all}
+              initialTarget={noteOn.target}
+              onAdded={close}
+            />
+          )}
+        </Dialog>
+      )}
     </div>
   );
 }

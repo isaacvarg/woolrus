@@ -76,7 +76,8 @@ test("the order page shows the pack as bought, with its gallons nested", async (
   await expect(component).toHaveCount(1);
   await expect(component).toContainText(gallon.name);
   await expect(component).toContainText("8");
-  await expect(component).toContainText("Not picked");
+  // Nobody has worked it yet, so its Worked by cell is empty (#316).
+  await expect(component.getByRole("button", { name: /^Who worked on/ })).toHaveCount(0);
 });
 
 test("the pick screen shows only the gallons, with no pack hint", async ({ page }) => {

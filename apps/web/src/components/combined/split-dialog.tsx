@@ -13,7 +13,8 @@ import { client, orpc } from "@/lib/orpc";
 /**
  * Admin's **Split** (one order) or **Split all** (SPEC-combined-orders "Splitting"), with a reason.
  * The server refuses while the group has a live label. Without `version` (an order's own page),
- * the group's version is read when the dialog opens.
+ * the group's version is read when the dialog opens. With `onClose` it is the dialog alone, open
+ * while mounted (opened from a menu).
  */
 export function SplitDialog({
   groupId,
@@ -21,6 +22,7 @@ export function SplitDialog({
   member,
   label: trigger,
   className = "btn-outline btn-lg",
+  onClose,
 }: {
   groupId: string;
   version?: number;
@@ -29,11 +31,15 @@ export function SplitDialog({
   /** The button's text, when not the dialog's own (the order page's "Split from group"). */
   label?: string;
   className?: string;
+  /** Renders the open dialog without its button; called when it closes. */
+  onClose?: () => void;
 }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = onClose !== undefined || openState;
+  const setOpen = (next: boolean) => (onClose ? !next && onClose() : setOpenState(next));
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -68,6 +74,54 @@ export function SplitDialog({
   });
 
   const label = member ? t("combined.split") : t("combined.splitAll");
+  const dialog = (
+    <Dialog
+      title={
+        member ? t("combined.splitTitle", { number: member.number }) : t("combined.splitAllTitle")
+      }
+      {...(onClose && { isOpen: true, onOpenChange: setOpen })}
+    >
+      {(close) => (
+        <Form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            split.mutate();
+          }}
+        >
+          <p className="text-sm">{member ? t("combined.splitHint") : t("combined.splitAllHint")}</p>
+          <TextField
+            label={t("order.reason")}
+            name="reason"
+            isRequired
+            maxLength={500}
+            validate={(value) => (value.trim() ? null : t("errors.field.required"))}
+            value={reason}
+            onChange={setReason}
+          />
+          {error && (
+            <p role="alert" className="alert alert-error">
+              {error}
+            </p>
+          )}
+          <div className="modal-action">
+            <Button className="btn-ghost" onPress={close}>
+              {t("order.back")}
+            </Button>
+            <Button
+              type="submit"
+              className="btn-warning"
+              isPending={split.isPending}
+              isDisabled={expectedVersion === undefined}
+            >
+              {label}
+            </Button>
+          </div>
+        </Form>
+      )}
+    </Dialog>
+  );
+  if (onClose) return dialog;
   return (
     <DialogTrigger
       isOpen={open}
@@ -84,52 +138,7 @@ export function SplitDialog({
       >
         {trigger ?? label}
       </Button>
-      <Dialog
-        title={
-          member ? t("combined.splitTitle", { number: member.number }) : t("combined.splitAllTitle")
-        }
-      >
-        {(close) => (
-          <Form
-            className="space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              split.mutate();
-            }}
-          >
-            <p className="text-sm">
-              {member ? t("combined.splitHint") : t("combined.splitAllHint")}
-            </p>
-            <TextField
-              label={t("order.reason")}
-              name="reason"
-              isRequired
-              maxLength={500}
-              validate={(value) => (value.trim() ? null : t("errors.field.required"))}
-              value={reason}
-              onChange={setReason}
-            />
-            {error && (
-              <p role="alert" className="alert alert-error">
-                {error}
-              </p>
-            )}
-            <div className="modal-action">
-              <Button className="btn-ghost" onPress={close}>
-                {t("order.back")}
-              </Button>
-              <Button
-                type="submit"
-                className="btn-warning"
-                isPending={split.isPending}
-                isDisabled={expectedVersion === undefined}
-              >
-                {label}
-              </Button>
-            </div>
-          </Form>
-        )}
-      </Dialog>
+      {dialog}
     </DialogTrigger>
   );
 }

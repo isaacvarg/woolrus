@@ -1,4 +1,4 @@
-import { boxPickerColumns, can, publicEmail } from "@woolrus/core";
+import { avatarUrl, boxPickerColumns, can, publicEmail } from "@woolrus/core";
 import type { MessageKey } from "@woolrus/i18n";
 import type { Route } from "next";
 import { headers } from "next/headers";
@@ -140,6 +140,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <SyncIndicator />
               {user && (
                 <NavFooter
+                  userId={user.id}
+                  avatarUrl={avatarUrl(user)}
                   name={user.name}
                   email={publicEmail(user.email)}
                   stationName={station?.name ?? null}

@@ -1,6 +1,7 @@
 // The upload pipeline (SPEC-notes "Upload pipeline"): every file is checked and processed before
 // anything is written, so a refused upload leaves nothing in storage or the database.
 import { NOTE_FILE_MAX_BYTES, NOTE_MAX_PHOTOS } from "@woolrus/contracts";
+import type { ErrorCode } from "@woolrus/i18n";
 import sharp from "sharp";
 import type { ObjectStorage } from "../adapters/storage/storage";
 import { AppError } from "../errors";
@@ -104,28 +105,48 @@ export function sniffAudio(bytes: Uint8Array): AudioFormat | null {
   return null;
 }
 
+/** The refusals `checkImage` throws, so each caller keeps its own wording. */
+export type ImageCheckErrors = {
+  tooLarge: ErrorCode;
+  type: ErrorCode;
+  pixels: ErrorCode;
+};
+
+const refusal = (messageKey: ErrorCode, field: string) =>
+  new AppError("BAD_REQUEST", messageKey, { [field]: messageKey });
+
 /**
- * Checks a photo without decoding its pixels: size, type by magic bytes (and that sharp reads the
+ * Checks an image without decoding its pixels: size, type by magic bytes (and that sharp reads the
  * same format from the header), and pixel count. `field` names the form field for the error.
  */
-async function checkPhoto(file: File, field: string): Promise<Uint8Array> {
-  if (file.size > NOTE_FILE_LIMITS.fileBytes) throw fileError("errors.notes.fileTooLarge", field);
+export async function checkImage(
+  file: File,
+  field: string,
+  { maxBytes, errors }: { maxBytes: number; errors: ImageCheckErrors },
+): Promise<Uint8Array> {
+  if (file.size > maxBytes) throw refusal(errors.tooLarge, field);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const format = sniffImage(bytes);
-  if (!format) throw fileError("errors.notes.fileType", field);
+  if (!format) throw refusal(errors.type, field);
   const meta = await sharp(bytes)
     .metadata()
     .catch(() => null);
   if (!meta || meta.format !== format || !meta.width || !meta.height) {
-    throw fileError("errors.notes.fileType", field);
+    throw refusal(errors.type, field);
   }
-  if (meta.width * meta.height > NOTE_FILE_LIMITS.imagePixels) {
-    throw new AppError("BAD_REQUEST", "errors.notes.imageTooLarge", {
-      [field]: "errors.notes.imageTooLarge",
-    });
-  }
+  if (meta.width * meta.height > NOTE_FILE_LIMITS.imagePixels) throw refusal(errors.pixels, field);
   return bytes;
 }
+
+const checkPhoto = (file: File, field: string) =>
+  checkImage(file, field, {
+    maxBytes: NOTE_FILE_LIMITS.fileBytes,
+    errors: {
+      tooLarge: "errors.notes.fileTooLarge",
+      type: "errors.notes.fileType",
+      pixels: "errors.notes.imageTooLarge",
+    },
+  });
 
 /**
  * FR-NOTE-09: upright (EXIF orientation applied), at most 2048 px on the long edge, WebP, and no

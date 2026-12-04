@@ -79,6 +79,8 @@ test("look up a lot, see every order that holds it, and download the CSV", async
   // The order detail page shows the lot with its status.
   await rows.filter({ hasText: shipped.customerName }).getByRole("link").click();
   await expect(page).toHaveURL(`/orders/${shipped.id}`);
+  // Lots sit inside the package card's contents, shown once opened (#317).
+  await page.getByTestId("order-package-contents").first().click();
   await expect(page.getByTestId("lot-chip")).toHaveAccessibleName("2 from lot A12A0124, Valid");
 
   // An unknown lot finds nothing, and no CSV is offered.

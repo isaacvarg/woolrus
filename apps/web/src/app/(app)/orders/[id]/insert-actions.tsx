@@ -5,7 +5,7 @@ import type { AddInsertInput, KitItem, OrderLine } from "@woolrus/contracts";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
-import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import {
   Button,
   NumberField,
@@ -141,8 +141,17 @@ const blank = (): AddForm => ({
 
 const dollars = { style: "currency", currency: "USD" } as const;
 
-/** **Add insert…**: a kit or product at $0, ignoring the rules' caps and conditions. */
-export function AddInsertDialog({ order }: { order: { id: string; version: number } }) {
+/**
+ * **Add insert…**: a kit or product at $0, ignoring the rules' caps and conditions. Opened from the
+ * order bar's More menu: open while mounted, so each opening starts blank; `onClose` unmounts it.
+ */
+export function AddInsertDialog({
+  order,
+  onClose,
+}: {
+  order: { id: string; version: number };
+  onClose: () => void;
+}) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
   const refresh = useRefreshOrder();
@@ -166,125 +175,116 @@ export function AddInsertDialog({ order }: { order: { id: string; version: numbe
         : null;
 
   return (
-    <DialogTrigger
-      onOpenChange={(open) => {
-        if (!open) return;
-        setForm(blank());
-        add.reset();
-      }}
-    >
-      <Button className="btn-outline btn-lg">{t("order.inserts.add")}</Button>
-      <Dialog title={t("order.inserts.addTitle")}>
-        {(close) => (
-          <Form
-            className="space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const chosen = what();
-              if (!chosen) return;
-              add
-                .mutateAsync({
-                  id: order.id,
-                  expectedVersion: order.version,
-                  what: chosen,
-                  quantity: form.quantity,
-                  customsValueCents: Math.round(form.customsValue * 100),
-                  reason: form.reason.trim(),
-                })
-                .then(close, () => {});
-            }}
+    <Dialog title={t("order.inserts.addTitle")} isOpen onOpenChange={(open) => !open && onClose()}>
+      {(close) => (
+        <Form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const chosen = what();
+            if (!chosen) return;
+            add
+              .mutateAsync({
+                id: order.id,
+                expectedVersion: order.version,
+                what: chosen,
+                quantity: form.quantity,
+                customsValueCents: Math.round(form.customsValue * 100),
+                reason: form.reason.trim(),
+              })
+              .then(close, () => {});
+          }}
+        >
+          <p className="text-sm">{t("order.inserts.addHint")}</p>
+          <RadioGroup
+            label={t("inserts.whatKind")}
+            value={form.kind}
+            onChange={(kind) => edit({ kind: kind as AddForm["kind"] })}
           >
-            <p className="text-sm">{t("order.inserts.addHint")}</p>
-            <RadioGroup
-              label={t("inserts.whatKind")}
-              value={form.kind}
-              onChange={(kind) => edit({ kind: kind as AddForm["kind"] })}
-            >
-              <Radio value="kit">{t("inserts.kinds.kit")}</Radio>
-              <Radio value="product">{t("inserts.kinds.product")}</Radio>
-            </RadioGroup>
-            {form.kind === "kit" ? (
-              kits.data?.length === 0 ? (
-                <p className="text-sm text-base-content/70">{t("inserts.noKits")}</p>
-              ) : (
-                <SelectField
-                  label={t("inserts.kit")}
-                  name="what"
-                  isRequired
-                  options={(kits.data ?? []).map((kit) => ({ id: kit.id, label: kit.name }))}
-                  selectedKey={form.kitId || null}
-                  onSelectionChange={(key) => edit({ kitId: String(key) })}
-                />
-              )
-            ) : form.item ? (
-              <div className="flex items-center gap-2">
-                <span className="grow">
-                  <ItemLabel item={form.item} />
-                </span>
-                <Button className="btn-ghost btn-sm" onPress={() => edit({ item: null })}>
-                  {t("inserts.changeProduct")}
-                </Button>
-              </div>
+            <Radio value="kit">{t("inserts.kinds.kit")}</Radio>
+            <Radio value="product">{t("inserts.kinds.product")}</Radio>
+          </RadioGroup>
+          {form.kind === "kit" ? (
+            kits.data?.length === 0 ? (
+              <p className="text-sm text-base-content/70">{t("inserts.noKits")}</p>
             ) : (
-              <ItemSearch
-                label={t("inserts.findProduct")}
-                actionLabel={(name) => t("inserts.useProduct", { name })}
-                exclude={() => false}
-                onPick={(item) => edit({ item })}
+              <SelectField
+                label={t("inserts.kit")}
+                name="what"
+                isRequired
+                options={(kits.data ?? []).map((kit) => ({ id: kit.id, label: kit.name }))}
+                selectedKey={form.kitId || null}
+                onSelectionChange={(key) => edit({ kitId: String(key) })}
               />
-            )}
-            <div className="flex flex-wrap gap-4">
-              <div className="w-40">
-                <NumberField
-                  label={t("inserts.quantity")}
-                  name="quantity"
-                  isRequired
-                  minValue={1}
-                  maxValue={20}
-                  step={1}
-                  value={form.quantity}
-                  onChange={(quantity) => edit({ quantity })}
-                />
-              </div>
-              <div className="w-56">
-                <NumberField
-                  label={t("inserts.customsValue")}
-                  description={t("inserts.customsValueHint")}
-                  name="customsValueCents"
-                  isRequired
-                  minValue={0}
-                  maxValue={100}
-                  formatOptions={dollars}
-                  value={form.customsValue}
-                  onChange={(customsValue) => edit({ customsValue })}
-                />
-              </div>
+            )
+          ) : form.item ? (
+            <div className="flex items-center gap-2">
+              <span className="grow">
+                <ItemLabel item={form.item} />
+              </span>
+              <Button className="btn-ghost btn-sm" onPress={() => edit({ item: null })}>
+                {t("inserts.changeProduct")}
+              </Button>
             </div>
-            <TextField
-              label={t("order.reason")}
-              name="reason"
-              isRequired
-              maxLength={500}
-              validate={(value) => (value.trim() ? null : t("errors.field.required"))}
-              value={form.reason}
-              onChange={(reason) => edit({ reason })}
+          ) : (
+            <ItemSearch
+              label={t("inserts.findProduct")}
+              actionLabel={(name) => t("inserts.useProduct", { name })}
+              exclude={() => false}
+              onPick={(item) => edit({ item })}
             />
-            <div className="modal-action">
-              <Button className="btn-ghost" onPress={close}>
-                {t("order.back")}
-              </Button>
-              <Button
-                type="submit"
-                className="btn-primary"
-                isPending={add.isPending}
-                isDisabled={what() === null}
-              >
-                {t("order.inserts.addConfirm")}
-              </Button>
+          )}
+          <div className="flex flex-wrap gap-4">
+            <div className="w-40">
+              <NumberField
+                label={t("inserts.quantity")}
+                name="quantity"
+                isRequired
+                minValue={1}
+                maxValue={20}
+                step={1}
+                value={form.quantity}
+                onChange={(quantity) => edit({ quantity })}
+              />
             </div>
-          </Form>
-        )}
-      </Dialog>
-    </DialogTrigger>
+            <div className="w-56">
+              <NumberField
+                label={t("inserts.customsValue")}
+                description={t("inserts.customsValueHint")}
+                name="customsValueCents"
+                isRequired
+                minValue={0}
+                maxValue={100}
+                formatOptions={dollars}
+                value={form.customsValue}
+                onChange={(customsValue) => edit({ customsValue })}
+              />
+            </div>
+          </div>
+          <TextField
+            label={t("order.reason")}
+            name="reason"
+            isRequired
+            maxLength={500}
+            validate={(value) => (value.trim() ? null : t("errors.field.required"))}
+            value={form.reason}
+            onChange={(reason) => edit({ reason })}
+          />
+          <div className="modal-action">
+            <Button className="btn-ghost" onPress={close}>
+              {t("order.back")}
+            </Button>
+            <Button
+              type="submit"
+              className="btn-primary"
+              isPending={add.isPending}
+              isDisabled={what() === null}
+            >
+              {t("order.inserts.addConfirm")}
+            </Button>
+          </div>
+        </Form>
+      )}
+    </Dialog>
   );
 }

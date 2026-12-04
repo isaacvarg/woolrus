@@ -109,6 +109,8 @@ test("the order page groups a rule's samples under Added by, and History lists e
   await expect(rows.nth(2)).toContainText(kit.name);
 
   await page.getByRole("tab", { name: /History/ }).click();
+  // A rule's insert has no actor: it's System work, which the log hides until asked.
+  await page.getByRole("button", { name: /^System/ }).click(slowRender);
   await expect(page.getByText(`by the rule ${autumn.name}`)).toBeVisible(slowRender);
   await expect(
     page.getByText(`Inserts considered: ${big.name} didn't match the order`),

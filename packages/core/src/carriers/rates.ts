@@ -30,6 +30,7 @@ import { refreshAddressKey } from "../combine/address-key";
 import { enqueue } from "../enqueue";
 import { AppError, notFound } from "../errors";
 import { type JobPayloads, type OrderRateFetchTrigger, queues } from "../jobs";
+import { packageMeasuresSelect, toPackageMeasures } from "../packing/measures";
 import { type Actor, assertCan } from "../permissions";
 import { logRateFetch } from "../rate-history/log";
 import { loadSettings } from "../settings/service";
@@ -553,6 +554,7 @@ export async function getOrderShipping(
         select: {
           id: true,
           number: true,
+          ...packageMeasuresSelect,
           ratesStatus: true,
           ratesFetchedAt: true,
           rateErrors: true,
@@ -585,6 +587,7 @@ export async function getOrderShipping(
       return {
         id: pkg.id,
         number: pkg.number,
+        ...toPackageMeasures(pkg),
         ratesStatus: pkg.ratesStatus,
         ratesFetchedAt: pkg.ratesFetchedAt,
         rateErrors: storedErrors.parse(pkg.rateErrors),

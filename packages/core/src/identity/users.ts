@@ -18,6 +18,7 @@ import { queues } from "../jobs";
 import { type Actor, assertCan } from "../permissions";
 import { notifyOrderChanged } from "../workflow/notify";
 import { grantDefaultZone } from "../zones/access";
+import { avatarUrl } from "./avatars";
 import { hashBadgeCode, hashPin, newBadgeCode } from "./credentials";
 import { openInvitation } from "./sign-in";
 import {
@@ -31,6 +32,7 @@ const summarySelect = {
   id: true,
   name: true,
   email: true,
+  avatarKey: true,
   roles: true,
   active: true,
   pinHash: true,
@@ -65,6 +67,7 @@ function toUserSummary(user: UserRow): UserSummary {
     pinLockedUntil: user.pinLockedUntil,
     lastActiveAt: times.length ? new Date(Math.max(...times.map((t) => t.getTime()))) : null,
     zoneIds: user.zones.map((z) => z.zoneId),
+    avatarUrl: avatarUrl(user),
   };
 }
 

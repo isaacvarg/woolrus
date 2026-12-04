@@ -175,10 +175,21 @@ test("an Admin creates the 4-pack's kit, and an imported pack order is picked, p
   await expect(component).toContainText("8");
   const packages = page.getByTestId("order-package");
   await expect(packages).toHaveCount(2);
-  await expect(packages.nth(0)).toContainText(`${gallon.name} ×5`);
-  await expect(packages.nth(1)).toContainText(`${gallon.name} ×3`);
+  // A card shows thumbnails until its contents are opened (#317).
+  for (const [i, count] of [
+    [0, 5],
+    [1, 3],
+  ] as const) {
+    await packages.nth(i).getByTestId("order-package-contents").click();
+    await expect(packages.nth(i).getByTestId("order-package-items")).toContainText(
+      `${gallon.name} ×${count}`,
+    );
+  }
 
   await page.getByRole("tab", { name: /History/ }).click();
+  // Import's resolution is System work from before any stage: both hidden by default (#320).
+  await page.getByRole("button", { name: /^System \d+/ }).click(slowRender);
+  await page.getByRole("button", { name: /^Before any stage \d+ event/ }).click();
   await expect(page.getByText(`Resolved 2 × ${pack.name} into 8 × ${gallon.name}`)).toBeVisible(
     slowRender,
   );

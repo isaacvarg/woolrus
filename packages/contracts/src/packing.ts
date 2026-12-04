@@ -4,6 +4,7 @@ import { Box, BoxGroup } from "./boxes";
 import { LotChoices, LotDto } from "./lumexia";
 import { ExpectedVersion, LineAttribute, OrderDetail } from "./orders";
 import { PackApprovalInput, Trip } from "./pack-checks";
+import { PackageKind } from "./package-measures";
 import { ShippingMode } from "./zones";
 
 // Packing (SPEC-packing "API"). Package writes need the order in Packing and the caller's live
@@ -89,8 +90,6 @@ export const PackageItemView = z.object({
 export type PackageItemView = z.infer<typeof PackageItemView>;
 
 /** A parcel box, or a freight pallet (SPEC-zones "Pallets"): freight zones pack pallets only. */
-export const PackageKind = z.enum(["BOX", "PALLET"]);
-export type PackageKind = z.infer<typeof PackageKind>;
 
 export const PlacardState = z.object({
   printedAt: z.date().nullable(),

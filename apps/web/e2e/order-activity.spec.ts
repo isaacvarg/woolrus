@@ -78,8 +78,10 @@ test("an order's History shows its stages, its wrong scan, and hides people from
     await expect(summary.locator(`[data-stage="${stage}"]`)).toBeVisible();
   }
   await expect(summary.locator('[data-stage="PICKING"]')).toContainText("E2E PICKER");
-  await page.getByRole("radio", { name: /^Problems/ }).click();
-  const problems = page.getByTestId("activity-panel").locator('li[data-category="problems"]');
+  // The log opens on the current stage; the wrong scan is under Picking, kept by the Issues chip.
+  const picking = page.locator('[data-testid="activity-stage"][data-stage="PICKING"]');
+  await picking.getByRole("button", { name: /^Picking/ }).click();
+  const problems = picking.locator('li[data-category="problems"]');
   await expect(problems).toHaveCount(1);
   await expect(problems).toContainText("NOT-A-CODE-OA");
 

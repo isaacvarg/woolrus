@@ -1,21 +1,28 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { OrderAddress, PackageShipping, RateError, ShipToView } from "@woolrus/contracts";
+import type {
+  OrderAddress,
+  PackageShipping,
+  RateError,
+  ShippingRateView,
+  ShipToView,
+} from "@woolrus/contracts";
 import { useFormatter, useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { formatAddress } from "@/lib/address";
 import { useErrorMessage } from "@/lib/errors";
 import { money } from "@/lib/money";
 import { client, orpc } from "@/lib/orpc";
+import { PackageSummary } from "./package-summary";
 
 // An order's ship-to and each package's rates, read-only (SPEC-carriers "UI"). The order detail
 // shows it; `qa` builds its rate choice on the same pieces.
 
-const shipToBadge: Record<ShipToView["status"], string> = {
-  UNCHECKED: "badge-ghost",
+// No badge for UNCHECKED: the card's "no provider checked this address" line says it (issue #318).
+const shipToBadge: Record<Exclude<ShipToView["status"], "UNCHECKED">, string> = {
   VERIFIED: "badge-success",
   CORRECTED: "badge-info",
   WARNING: "badge-warning",
@@ -153,7 +160,7 @@ export function ShipTo({ shipTo, actions }: { shipTo: ShipToView; actions?: Reac
     <div className="space-y-2 rounded-box bg-base-100 p-4 shadow-sm" data-testid="ship-to">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm opacity-70">{t("orderShipping.shipTo")}</span>
-        {fetched && (
+        {fetched && shipTo.status !== "UNCHECKED" && (
           <span className={`badge ${shipToBadge[shipTo.status]}`}>
             {t(`orderShipping.shipToStatus.${shipTo.status}`)}
           </span>
@@ -230,12 +237,20 @@ export function useRateErrorText() {
   };
 }
 
+/**
+ * A package's rates. With a selected rate the card shows that one service, and every quote sits
+ * behind a "Show all N quotes" toggle (issue #318); without one the full table shows.
+ */
 export function PackageRates({ pkg }: { pkg: PackageShipping }) {
   const t = useTranslations();
   const format = useFormatter();
   const errorText = useRateErrorText();
+  const tableId = useId();
+  const [expanded, setExpanded] = useState(false);
   const label = t("orderShipping.rates", { number: pkg.number });
   const dateTime = (at: Date) => format.dateTime(at, { dateStyle: "short", timeStyle: "short" });
+  const chosen = pkg.rates.find((rate) => rate.selected);
+  const showTable = pkg.rates.length > 0 && (!chosen || expanded);
 
   return (
     <div className="space-y-2 rounded-box bg-base-100 p-4 shadow-sm" data-testid="package-rates">
@@ -248,6 +263,7 @@ export function PackageRates({ pkg }: { pkg: PackageShipping }) {
             ` · ${t("orderShipping.fetchedAt", { time: dateTime(pkg.ratesFetchedAt) })}`}
         </span>
       </div>
+      <PackageSummary pkg={pkg} className="text-sm" />
       {pkg.ratesStatus === "STALE" && (
         <p className="alert alert-warning">{t("orderShipping.stale")}</p>
       )}
@@ -260,13 +276,51 @@ export function PackageRates({ pkg }: { pkg: PackageShipping }) {
           ))}
         </ul>
       )}
-      {pkg.rates.length === 0 ? (
-        pkg.ratesStatus === "READY" || pkg.ratesStatus === "FAILED" ? (
-          <p className="text-sm opacity-70">{t("orderShipping.noRates")}</p>
-        ) : null
-      ) : (
+      {pkg.rates.length === 0 && (pkg.ratesStatus === "READY" || pkg.ratesStatus === "FAILED") && (
+        <p className="text-sm opacity-70">{t("orderShipping.noRates")}</p>
+      )}
+      {chosen && (
+        <section
+          aria-label={t("orderShipping.chosen", { number: pkg.number })}
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-box bg-success/15 px-3 py-2"
+          data-testid="chosen-rate"
+        >
+          <span>
+            <span aria-hidden="true" className="me-1 font-bold text-success">
+              ✓
+            </span>
+            <span className="opacity-70">
+              {t(`settings.shipping.names.${chosen.provider}`)} · {chosen.carrierName}
+            </span>
+          </span>
+          <span className="font-medium">
+            <ServiceName rate={chosen} />
+          </span>
+          <span className="tabular-nums font-medium">
+            {money(format, chosen.amountCents, chosen.currency)}
+          </span>
+          <span>
+            <Delivery rate={chosen} />
+          </span>
+          {chosen.expired && (
+            <span className="badge badge-warning">{t("orderShipping.expired")}</span>
+          )}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm ms-auto"
+            aria-expanded={expanded}
+            aria-controls={tableId}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {expanded
+              ? t("orderShipping.hideQuotes")
+              : t("orderShipping.showQuotes", { count: pkg.rates.length })}
+          </button>
+        </section>
+      )}
+      {showTable && (
         <div className="overflow-x-auto">
-          <table className="table" aria-label={label}>
+          <table className="table" aria-label={label} id={tableId}>
             <thead>
               <tr>
                 <th>{t("orderShipping.columns.provider")}</th>
@@ -294,27 +348,13 @@ export function PackageRates({ pkg }: { pkg: PackageShipping }) {
                         <span className="sr-only">{t("orderShipping.selected")}: </span>
                       </>
                     )}
-                    {rate.serviceName}
-                    {rate.quoteOnly && (
-                      <span className="badge badge-outline ms-2">
-                        {t("orderShipping.quoteOnly")}
-                      </span>
-                    )}
-                    {rate.guaranteed && (
-                      <span className="badge badge-ghost ms-2">
-                        {t("orderShipping.guaranteed")}
-                      </span>
-                    )}
+                    <ServiceName rate={rate} />
                   </td>
                   <td className="text-end tabular-nums">
                     {money(format, rate.amountCents, rate.currency)}
                   </td>
                   <td>
-                    {rate.deliveryDays !== null
-                      ? t("orderShipping.deliveryDays", { count: rate.deliveryDays })
-                      : rate.estimatedDeliveryAt
-                        ? format.dateTime(rate.estimatedDeliveryAt, { dateStyle: "medium" })
-                        : "—"}
+                    <Delivery rate={rate} />
                   </td>
                   <td className="hidden md:table-cell">
                     {rate.expired ? (
@@ -343,4 +383,31 @@ export function PackageRates({ pkg }: { pkg: PackageShipping }) {
       )}
     </div>
   );
+}
+
+/** A rate's service name with its Quote only and Guaranteed badges. */
+function ServiceName({ rate }: { rate: ShippingRateView }) {
+  const t = useTranslations();
+  return (
+    <>
+      {rate.serviceName}
+      {rate.quoteOnly && (
+        <span className="badge badge-outline ms-2">{t("orderShipping.quoteOnly")}</span>
+      )}
+      {rate.guaranteed && (
+        <span className="badge badge-ghost ms-2">{t("orderShipping.guaranteed")}</span>
+      )}
+    </>
+  );
+}
+
+/** Days in transit, else the estimated date, else a dash. */
+function Delivery({ rate }: { rate: ShippingRateView }) {
+  const t = useTranslations();
+  const format = useFormatter();
+  if (rate.deliveryDays !== null)
+    return t("orderShipping.deliveryDays", { count: rate.deliveryDays });
+  if (rate.estimatedDeliveryAt)
+    return format.dateTime(rate.estimatedDeliveryAt, { dateStyle: "medium" });
+  return "—";
 }

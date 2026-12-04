@@ -509,8 +509,84 @@ describe("getOrder", () => {
     const view = await getOrder(db, picker, { id: order.id });
 
     expect(view.lines.map((l) => [l.name, l.pickedBy, l.pickedAt])).toEqual([
-      ["Wool", { name: "Test User" }, pickedAt],
+      ["Wool", { id: picker.userId, name: "Test User", avatarUrl: null }, pickedAt],
       ["Clay", null, null],
+    ]);
+
+    // With a profile picture, the view carries its URL (#315).
+    const fileId = "0193c0de-0000-7000-8000-000000000001";
+    await db.user.update({
+      where: { id: picker.userId },
+      data: { avatarKey: `avatars/${picker.userId}/${fileId}.webp` },
+    });
+    const withPicture = await getOrder(db, picker, { id: order.id });
+    expect(withPicture.lines[0]?.pickedBy).toEqual({
+      id: picker.userId,
+      name: "Test User",
+      avatarUrl: `/api/users/${picker.userId}/avatar/${fileId}`,
+    });
+  });
+
+  it("shows who packed and QA'd each line, from its live packages and line checks (#316)", async () => {
+    const [m40, m30, m20, m10] = [40, 30, 20, 10].map(minutesAgo);
+    const packer = await createActor(db, ["PACKER"]);
+    const qa = await createActor(db, ["QA"]);
+    await db.user.update({ where: { id: qa.userId }, data: { name: "Quinn" } });
+    const { order, items } = await createOrder(db, {
+      status: "QA",
+      lines: [
+        { name: "Wool", quantity: 3, pickStatus: "PICKED" },
+        { name: "Clay", pickStatus: "PICKED" },
+        { name: "Yarn", pickStatus: "PICKED" },
+      ],
+      packages: [
+        { items: [{ line: 0, quantity: 2 }] },
+        { items: [{ line: 0, quantity: 1 }] },
+        { items: [{ line: 2, quantity: 1 }] },
+      ],
+    });
+    const [first, second, discarded] = await db.package.findMany({
+      where: { orderId: order.id },
+      orderBy: { number: "asc" },
+    });
+    // Box 1 by the packer, box 2 by the QA person; box 3 was discarded, so Yarn isn't packed.
+    await db.packageItem.updateMany({
+      where: { packageId: first?.id },
+      data: { packedById: packer.userId, packedAt: m30 },
+    });
+    await db.packageItem.updateMany({
+      where: { packageId: second?.id },
+      data: { packedById: qa.userId, packedAt: m20 },
+    });
+    await db.packageItem.updateMany({
+      where: { packageId: discarded?.id },
+      data: { packedById: packer.userId },
+    });
+    await db.package.update({ where: { id: discarded?.id }, data: { discardedAt: new Date() } });
+    // QA verified box 1 only; Clay was verified on the line, before packing.
+    await db.packageItem.updateMany({
+      where: { packageId: first?.id },
+      data: { qaVerifiedById: qa.userId, qaVerifiedAt: m10, qaVerifiedQuantity: 2 },
+    });
+    await db.orderItem.update({
+      where: { id: items[1]?.id },
+      data: { qaVerifiedById: qa.userId, qaVerifiedAt: m40, qaVerifiedQuantity: 1 },
+    });
+
+    const view = await getOrder(db, picker, { id: order.id });
+
+    const ref = (actor: UserActor, name: string) => ({ id: actor.userId, name, avatarUrl: null });
+    expect(view.lines.map((l) => [l.name, l.packedBy, l.qaBy])).toEqual([
+      [
+        "Wool",
+        [
+          { user: ref(packer, "Test User"), at: m30, quantity: 2 },
+          { user: ref(qa, "Quinn"), at: m20, quantity: 1 },
+        ],
+        [{ user: ref(qa, "Quinn"), at: m10, quantity: 2 }],
+      ],
+      ["Clay", [], [{ user: ref(qa, "Quinn"), at: m40, quantity: 1 }]],
+      ["Yarn", [], []],
     ]);
   });
 
@@ -586,10 +662,38 @@ describe("getOrder", () => {
       expect.objectContaining({ number: 1, weightOz: 12.5, units: 2, liveLabel: true }),
     ]);
     expect(view.packages[0]?.boxName).toMatch(/^Box /);
+    // The box's size; its outer one falls back to the inner one when the box has none (#296).
     expect(view.packages[0]).toMatchObject({
-      dimensions: null,
+      kind: "BOX",
+      dimensions: { lengthIn: 10, widthIn: 8, heightIn: 4 },
+      outerDimensions: { lengthIn: 10, widthIn: 8, heightIn: 4 },
       items: [{ orderItemId: items[0]?.id, name: "Wool", quantity: 2 }],
     });
+  });
+
+  it("gives each package item its line's image and a live label's quoted price (#317)", async () => {
+    const { order, items } = await createOrder(db, {
+      lines: [{ name: "Wool", quantity: 2 }, { name: "Yarn" }],
+      packages: [
+        { items: [{ line: 0, quantity: 2 }], label: "ACTIVE" },
+        { items: [{ line: 1, quantity: 1 }], label: "VOIDED" },
+      ],
+    });
+    await db.orderItem.update({
+      where: { id: items[0]?.id },
+      data: { imageUrl: "https://shop.example.test/wool.jpg" },
+    });
+    await db.shippingLabel.updateMany({
+      where: { package: { orderId: order.id }, status: "ACTIVE" },
+      data: { quotedAmountCents: 845, costCents: 900, currency: "CAD" },
+    });
+
+    const view = await getOrder(db, picker, { id: order.id });
+
+    expect(view.packages.map((p) => [p.items[0]?.imageUrl, p.labelCost])).toEqual([
+      ["https://shop.example.test/wool.jpg", { amountCents: 845, currency: "CAD" }],
+      [null, null],
+    ]);
   });
 
   it("returns each line's size and options, and none for stored JSON that isn't a list of them", async () => {

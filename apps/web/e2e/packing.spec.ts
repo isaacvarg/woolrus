@@ -118,7 +118,17 @@ test("Start packing opens the pack screen; add packages, split a line, unpack, d
   await page.reload();
   await expect(page.getByTestId("pack-item").getByTestId("pack-left")).toHaveText("2 left");
   await page.goto(`/orders/${order.id}`);
-  await expect(page.getByTestId("order-package-items")).toContainText("E2E item ×4");
+  const card = page.getByTestId("order-package");
+  const contents = card.getByRole("button", { name: "Contents of package 1" });
+  await expect(contents).toHaveAttribute("aria-expanded", "false");
+  await expect(card.getByTestId("order-package-items")).toHaveCount(0);
+  await contents.click();
+  await expect(contents).toHaveAttribute("aria-expanded", "true");
+  await expect(card.getByTestId("order-package-items")).toContainText("E2E item ×4");
+  // Its note action lives in the actions menu (#317).
+  await card.getByRole("button", { name: "Actions for package 1" }).click();
+  await page.getByRole("menuitem", { name: "Add note" }).click();
+  await expect(page.getByRole("dialog", { name: "Add a note on Package 1" })).toBeVisible();
 });
 
 test("a takeover elsewhere disables the pack screen without a reload", async ({
@@ -138,7 +148,9 @@ test("a takeover elsewhere disables the pack screen without a reload", async ({
       .getByRole("dialog", { name: "Take over this order?" })
       .getByRole("button", { name: "Take over" })
       .click();
-    await expect(other.getByText("Claimed by E2E PACKER")).toBeVisible();
+    // Both packers are "E2E PACKER": the toast, not the chip, says the takeover went through.
+    await expect(other.getByText(`You took over order ${order.number}.`)).toBeVisible();
+    await expect(other.getByTestId("claim-chip")).toContainText("Claimed by E2E PACKER");
   } finally {
     await other.context().close();
   }

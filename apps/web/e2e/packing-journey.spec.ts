@@ -191,7 +191,10 @@ test("pick, pack into two boxes, weigh, confirm a re-weigh and finish to the nex
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByTestId("order-status")).toHaveText("QA");
   await expect(page.getByTestId("order-package")).toHaveCount(2);
-  await expect(page.getByTestId("order-package").first()).toContainText("E2E item ×2");
+  const firstPackage = page.getByTestId("order-package").first();
+  // Collapsed, the contents are thumbnails; expanding shows names and quantities (#317).
+  await firstPackage.getByRole("button", { name: "Contents of package 1" }).click();
+  await expect(firstPackage.getByTestId("order-package-items")).toContainText("E2E item ×2");
   // The re-weigh note is a package note, so it's on the Notes tab.
   await page.getByRole("tab", { name: /^Notes/ }).click();
   await expect(page.getByRole("region", { name: "Notes" })).toBeVisible();

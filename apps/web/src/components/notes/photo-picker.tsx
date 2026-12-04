@@ -3,7 +3,7 @@
 import { NOTE_FILE_MAX_BYTES, NOTE_MAX_PHOTOS, NOTE_PHOTO_TYPES } from "@woolrus/contracts";
 import type { ErrorCode } from "@woolrus/i18n";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
 import { FileTrigger } from "react-aria-components";
 import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
@@ -33,15 +33,18 @@ export function checkPhotos(
 /**
  * Add photo: the camera on a tablet (`capture`), or the gallery. Picked photos show as previews
  * that can be taken out again before saving. `existing` counts photos the note already keeps.
+ * `children` (Record voice) join the photo buttons' row, which wraps on a phone.
  */
 export function PhotoPicker({
   photos,
   onChange,
   existing = 0,
+  children,
 }: {
   photos: File[];
   onChange: (photos: File[]) => void;
   existing?: number;
+  children?: ReactNode;
 }) {
   const t = useTranslations();
   const add = (list: FileList | null) => {
@@ -54,7 +57,7 @@ export function PhotoPicker({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2 max-sm:*:grow" data-testid="note-media">
         <FileTrigger acceptedFileTypes={accept} defaultCamera="environment" onSelect={add}>
           <Button className="btn-outline min-h-12" isDisabled={full}>
             {t("notes.takePhoto")}
@@ -65,6 +68,7 @@ export function PhotoPicker({
             {t("notes.choosePhotos")}
           </Button>
         </FileTrigger>
+        {children}
       </div>
       {photos.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label={t("notes.newPhotos")}>
