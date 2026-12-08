@@ -4,9 +4,9 @@ import { useRef } from "react";
 import { useScrollPaddingFor } from "@/lib/scroll-padding";
 
 /**
- * The order header of the pick, pack and QA screens (issue #310): pinned under the app's top bar
- * while the lines scroll beneath it. Its `data-station-bar` also pins the top bar itself (see the
- * app layout). `--app-bar` is the top bar's height where it shows, else 0.
+ * The order header of the pick, pack, QA and batch pick screens (issue #310): pinned under the
+ * app's top bar while the lines scroll beneath it. Its `data-station-bar` also pins the top bar
+ * itself (see the app layout). `--app-bar` is the top bar's height where it shows, else 0.
  */
 export function StationBar({ children }: { children: React.ReactNode }) {
   const bar = useRef<HTMLElement>(null);

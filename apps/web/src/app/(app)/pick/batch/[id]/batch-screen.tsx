@@ -13,6 +13,7 @@ import type {
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ToggleButton } from "react-aria-components";
+import { StationBar } from "@/components/station-bar";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
@@ -157,7 +158,7 @@ function BatchView({
     .map((g) => (g.chips[0] as PickBatchChip).line);
   return (
     <section className={`mx-auto max-w-5xl space-y-4 ${canAct ? "pb-28" : ""}`}>
-      <header className="space-y-1">
+      <StationBar>
         <h1 className="text-3xl font-bold">{t("pickBatch.title", { number: data.number })}</h1>
         <p className="text-lg">
           {t("pickBatch.summary", {
@@ -166,7 +167,7 @@ function BatchView({
             total: data.members.length,
           })}
         </p>
-      </header>
+      </StationBar>
       {data.closedAt ? (
         <p className="alert">{t("pickBatch.closed")}</p>
       ) : (
