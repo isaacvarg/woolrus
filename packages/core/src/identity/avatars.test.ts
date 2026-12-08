@@ -4,12 +4,17 @@ import sharp from "sharp";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createMemoryStorage, type MemoryStorage } from "../adapters/storage/memory";
+import { queues } from "../jobs";
 import { fileOf, solidImage } from "../notes/test-files";
 import { avatarUrl, getAvatar, removeAvatar, setAvatar } from "./avatars";
 
 const db: Db = testDb();
 afterAll(() => db.$disconnect());
-beforeEach(() => resetDb(db));
+beforeEach(async () => {
+  await resetDb(db);
+  // resetDb leaves the pgboss schema alone: clear deletions queued by earlier files on this worker.
+  await db.$executeRaw`DELETE FROM pgboss.job WHERE name = ${queues.storageDelete}`;
+});
 let storage: MemoryStorage;
 beforeEach(() => {
   storage = createMemoryStorage();
