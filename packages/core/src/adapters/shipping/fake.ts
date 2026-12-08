@@ -355,7 +355,8 @@ export class FakeShipStationProvider extends FakeProvider {
       const amountCents = this.price(match.service, request);
       return [
         {
-          providerRateId: `se-rate:${carrierExternalId}:${code}:${amountCents}`,
+          // Unique per quote, as ShipStation's are; the purchase reads the price back from it.
+          providerRateId: `se-rate:${carrierExternalId}:${code}:${amountCents}:${shipmentId}`,
           providerShipmentId: shipmentId,
           carrierExternalId,
           serviceCode: code,

@@ -175,6 +175,53 @@ class Purchase {
     return sets.find(same)?.rate;
   }
 
+  /**
+   * The provider ids to buy with. Alike shipments are quoted once and the answer copied to each
+   * set (SPEC-shipment-plans "Quoting"), so two shipments of one plan can hold the same provider
+   * rate, which a provider buying by rate id sells once. A grouping's rate that another of the
+   * order's selected shipments also holds is quoted again for this shipment alone; null when that
+   * quote no longer offers the service at the selected price or less.
+   */
+  private async rateIds(
+    provider: ShippingProvider,
+    rate: NonNullable<Awaited<ReturnType<Purchase["selectedRate"]>>>,
+    shipment: RateRequest,
+  ): Promise<{ providerRateId?: string; providerShipmentId?: string } | null> {
+    const own = {
+      providerRateId: rate.providerRateId ?? undefined,
+      providerShipmentId: rate.providerShipmentId ?? undefined,
+    };
+    // Only groupings are copied: a one-box set's rate is its own quote.
+    if (!rate.providerRateId) return own;
+    if ((await this.db.rateSetPackage.count({ where: { rateSetId: rate.rateSetId } })) < 2) {
+      return own;
+    }
+    const shared = await this.db.shippingRate.count({
+      where: {
+        id: { not: rate.id },
+        selected: true,
+        providerRateId: rate.providerRateId,
+        rateSet: { orderId: this.orderId },
+      },
+    });
+    if (shared === 0) return own;
+    const service = {
+      carrierExternalId: rate.carrier.externalId,
+      code: rate.service.code,
+      providerData: z.record(z.string(), z.unknown()).catch({}).parse(rate.service.providerData),
+    };
+    const quotes = await withTimeout(
+      provider.getRates({ ...shipment, services: [service] }),
+      this.timeoutMs,
+    );
+    const fresh = quotes.find(
+      (q) => q.carrierExternalId === service.carrierExternalId && q.serviceCode === service.code,
+    );
+    // QA and the cost guard approved the selected price: a dearer one is a changed rate.
+    if (!fresh?.providerRateId || fresh.amountCents > rate.amountCents) return null;
+    return { providerRateId: fresh.providerRateId, providerShipmentId: fresh.providerShipmentId };
+  }
+
   /** Settles one label; never throws, so one package can't stop the others. */
   async settle(label: Label): Promise<Outcome> {
     try {
@@ -200,6 +247,8 @@ class Purchase {
       }
       const shipment = await this.shipment(packages);
       if (typeof shipment === "string") return await this.fail(label, shipment);
+      const ids = await this.rateIds(provider, rate, shipment);
+      if (!ids) return await this.fail(label, "errors.qa.rateExpired");
 
       // The intent, committed before the paid call. Compare-and-set on what this run read, so a
       // second job racing on the same label sees the claim and doesn't buy: the first run
@@ -216,8 +265,7 @@ class Purchase {
       const purchased = await withTimeout(
         provider.purchaseLabel({
           rate: {
-            providerRateId: rate.providerRateId ?? undefined,
-            providerShipmentId: rate.providerShipmentId ?? undefined,
+            ...ids,
             carrierExternalId: rate.carrier.externalId,
             serviceCode: rate.service.code,
             providerData: z

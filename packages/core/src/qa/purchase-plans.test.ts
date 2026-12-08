@@ -46,11 +46,13 @@ async function planned(
   const provider = fakeProvider();
   const storage = createMemoryStorage();
   const payload = { orderId: built.order.id, requestedById: built.qa.userId };
-  const complete = async () => {
+  /** `confirmCost` stands for QA's Buy anyway when the labels cost more than the guard allows. */
+  const complete = async (confirmCost = false) => {
     const fresh = await db.order.findUniqueOrThrow({ where: { id: built.order.id } });
     return completeQaWithLabels(db, built.qa, {
       orderId: built.order.id,
       expectedVersion: fresh.version,
+      confirmCost,
     });
   };
   const run = () => purchaseLabels(db, { providers: [provider], storage }, payload);
@@ -119,6 +121,58 @@ describe("buying one label per shipment", () => {
     expect(await status(order.id)).toBe("READY");
   });
 
+  it("buys alike shipments that share a copied rate with a fresh rate each", async () => {
+    // Boxes 1+2 and 3+4 are alike: the grouping was quoted once and copied to both sets.
+    const { complete, run, provider, order } = await planned(4, [
+      { boxes: [1, 2], cents: 1500, selected: true },
+      { boxes: [3, 4], cents: 1500, selected: true },
+    ]);
+    const bought = vi.spyOn(provider, "purchaseLabel");
+    await complete(true);
+
+    await run();
+
+    const rateIds = bought.mock.calls.map(([input]) => input.rate.providerRateId);
+    expect(rateIds).toHaveLength(2);
+    expect(new Set(rateIds).size).toBe(2);
+    expect(rateIds).not.toContain("se-rate:se-demo-ground:demo_ground:1500");
+    expect((await labelBoxes()).map((l) => [l.status, l.boxes])).toEqual([
+      ["ACTIVE", [1, 2]],
+      ["ACTIVE", [3, 4]],
+    ]);
+    expect(await status(order.id)).toBe("READY");
+  });
+
+  it("fails a copied rate whose fresh quote is dearer than the one QA approved", async () => {
+    const { complete, run } = await planned(4, [
+      { boxes: [1, 2], cents: 300, selected: true },
+      { boxes: [3, 4], cents: 300, selected: true },
+    ]);
+    await complete();
+
+    await run();
+
+    const labels = await db.shippingLabel.findMany({ select: { status: true, error: true } });
+    expect(labels).toEqual([
+      { status: "PURCHASE_FAILED", error: "errors.qa.rateExpired" },
+      { status: "PURCHASE_FAILED", error: "errors.qa.rateExpired" },
+    ]);
+  });
+
+  it("buys a grouping's own rate as quoted when no other shipment holds it", async () => {
+    const { complete, run, provider } = await planned(3, [
+      { boxes: [1, 2], cents: 700, selected: true },
+    ]);
+    const bought = vi.spyOn(provider, "purchaseLabel");
+    await complete();
+
+    await run();
+
+    expect(bought.mock.calls.map(([input]) => input.rate.providerRateId)).toContain(
+      "se-rate:se-demo-ground:demo_ground:700",
+    );
+  });
+
   it("a retried purchase never buys twice", async () => {
     const { complete, run, provider } = await planned(3, [
       { boxes: [1, 2], cents: 700, selected: true },
@@ -153,12 +207,13 @@ describe("buying one label per shipment", () => {
   });
 
   it("when one shipment fails, the bought label stays and the next Complete QA buys only the failed one", async () => {
+    // Alike shipments share a copied rate, so each is quoted again at purchase (at most 1500).
     const { complete, run, provider, order } = await planned(4, [
-      { boxes: [1, 2], cents: 700, selected: true },
-      { boxes: [3, 4], cents: 700, selected: true },
+      { boxes: [1, 2], cents: 1500, selected: true },
+      { boxes: [3, 4], cents: 1500, selected: true },
     ]);
     await db.order.update({ where: { id: order.id }, data: { shipTo: shipToWith("FAIL-BUY-3") } });
-    await complete();
+    await complete(true);
 
     await run();
 
@@ -169,7 +224,7 @@ describe("buying one label per shipment", () => {
     expect(await status(order.id)).toBe("QA");
 
     await db.order.update({ where: { id: order.id }, data: { shipTo: shipToWith("") } });
-    await complete();
+    await complete(true);
     await run();
 
     expect(purchaseCalls(provider)).toBe(3);
