@@ -27,6 +27,7 @@ export * from "./boxes/groups";
 export * from "./boxes/service";
 export * from "./carriers/address";
 export * from "./carriers/carriers";
+export * from "./carriers/groups";
 export * from "./carriers/providers";
 export * from "./carriers/rates";
 export * from "./carriers/ship-to";

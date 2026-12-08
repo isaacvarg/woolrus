@@ -46,6 +46,7 @@ function earlierSuiteFetches(run: { id: string; createdAt: Date }, alias: string
     JOIN rate_lab_runs r ON r.id = f.lab_run_id
     WHERE f.lab_address_id = ${pair}.address_id AND f.lab_parcel_id = ${pair}.parcel_id
       AND f.fake = ${pair}.fake
+      AND f.parcel_count = 1
       AND r.kind = 'SUITE'
       AND (r.created_at, r.id) < (${run.createdAt}, ${run.id}::uuid)
     `;
@@ -162,7 +163,8 @@ export async function getLabRun(
   if (!run) throw notFound();
 
   const fetches = await db.rateFetch.findMany({
-    where: { labRunId: run.id },
+    // Insights compare one parcel per combination (SPEC-shipment-plans "Rate history").
+    where: { labRunId: run.id, parcelCount: 1 },
     select: {
       id: true,
       labAddressId: true,

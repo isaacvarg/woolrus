@@ -24,6 +24,8 @@ export const queues = {
   storageSweep: "storage.sweep",
   /** Ask every enabled shipping provider for each package's rates (FR-PACK-07, SPEC-carriers "Rate fetch"). */
   ratesFetch: "rates.fetch",
+  /** Quote every grouping of 2+ boxes after the singles, and pick the cheapest plan (SPEC-shipment-plans "Quoting"). */
+  ratesGroups: "rates.groups",
   /** Daily: anonymize old orders, redact old webhook payloads, drop old idempotency records (SPEC-operations "PII anonymization"). */
   piiPurge: "ops.piiPurge",
   /** Every minute: record that the worker is consuming jobs (SPEC-operations "Worker heartbeat"). */
@@ -72,6 +74,8 @@ export type JobPayloads = {
    * `trigger` is what the quote log records; jobs queued before it existed count as packing.
    */
   [queues.ratesFetch]: { orderId: string; generation: number; trigger?: OrderRateFetchTrigger };
+  /** Enqueued by `rates.fetch` once its singles are written, with the same generation and trigger. */
+  [queues.ratesGroups]: { orderId: string; generation: number; trigger?: OrderRateFetchTrigger };
   [queues.piiPurge]: Record<string, never>;
   [queues.opsHeartbeat]: Record<string, never>;
   /** `requestedById` pressed Complete QA; the job moves the order to Ready as them. */
@@ -104,6 +108,9 @@ const keep = { deleteAfterSeconds: JOB_RETENTION_SECONDS };
  */
 export const RATE_LAB_RUN_EXPIRE_SECONDS = 4 * 60 * 60;
 
+/** How long a `rates.groups` job may run: an hour covers 10 different boxes (1,013 quotes per provider). */
+export const RATES_GROUPS_EXPIRE_SECONDS = 60 * 60;
+
 type QueueSettings = {
   deleteAfterSeconds: number;
   expireInSeconds?: number;
@@ -130,6 +137,15 @@ export const queueOptions: Record<QueueName, QueueSettings> = {
   [queues.storageDelete]: { ...keep, retryLimit: 5, retryDelay: 60, retryBackoff: true },
   // Only a fetch where every provider failed transiently throws; a partial one is QA's to refresh.
   [queues.ratesFetch]: { ...keep, retryLimit: 2, retryDelay: 20, retryBackoff: true },
+  // A throw (the database, credentials) is retried; provider failures are retried inside the job.
+  // A 10-box order can take several minutes of quotes, past pg-boss's 15-minute default when slow.
+  [queues.ratesGroups]: {
+    ...keep,
+    retryLimit: 2,
+    retryDelay: 20,
+    retryBackoff: true,
+    expireInSeconds: RATES_GROUPS_EXPIRE_SECONDS,
+  },
   // Provider outages while buying: 5 attempts over a few minutes (SPEC-qa "The labels.purchase job").
   [queues.labelsPurchase]: { ...keep, retryLimit: 4, retryDelay: 15, retryBackoff: true },
   // WooCommerce down or rate-limiting: 9 attempts over several hours; then the order shows a push error.
