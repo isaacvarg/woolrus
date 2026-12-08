@@ -48,10 +48,11 @@ beforeAll(async () => {
     await db.query(readFileSync(path.join(migrations, dir, "migration.sql"), "utf8"));
   }
 }, 120_000);
+// Dropping a database waits on a checkpoint, which takes a while when the whole suite is running.
 afterAll(async () => {
   await db?.end();
   await admin(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-});
+}, 120_000);
 beforeEach(async () => {
   await db.query(
     `TRUNCATE shipping_label_packages, shipping_labels, shipping_rates, rate_set_packages,
