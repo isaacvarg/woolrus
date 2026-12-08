@@ -455,6 +455,16 @@ describe.each([
     expect(group.map((r) => r.serviceCode)).not.toContain(named);
     expect(group.map((r) => r.serviceCode)).toContain(other);
   });
+
+  it("quotes nothing for more boxes than a MAX-BOXES-<n> line allows, n boxes as usual", async () => {
+    const provider = make();
+    const req = await request(provider);
+    req.shipTo = { ...req.shipTo, address2: "Unit 4 MAX-BOXES-2" };
+    const two = await provider.getRates({ ...req, packages: [...req.packages, second] });
+    expect(two.length).toBeGreaterThan(0);
+    const three = await provider.getRates({ ...req, packages: [...req.packages, second, second] });
+    expect(three).toEqual([]);
+  });
 });
 
 describe("fake multi-box labels", () => {
