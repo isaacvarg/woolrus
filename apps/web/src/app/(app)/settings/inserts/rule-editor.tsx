@@ -8,7 +8,7 @@ import type {
   LineItemCondition,
   UpdateInsertRuleInput,
 } from "@woolrus/contracts";
-import { useTranslations } from "next-intl";
+import { useTimeZone, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
@@ -26,6 +26,7 @@ import { toast } from "@/components/ui/toast";
 import { useErrorMessage, useFieldErrors } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { randomUUID } from "@/lib/uuid";
+import { dayBoundIn, dayIn } from "@/lib/zoned-day";
 import { ItemLabel, ItemSearch } from "../kits/kits-manager";
 import { useConditionTargets, useImpactMessage, useInvalidateInserts } from "./rule-summary";
 
@@ -122,17 +123,6 @@ const blank = (): FormState => ({
   exclusive: false,
 });
 
-const pad = (n: number) => String(n).padStart(2, "0");
-/** The local calendar day of an instant, as the date input shows it. */
-export const toDay = (date: Date | null) =>
-  date ? `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` : "";
-/** A day's first or last instant in the browser's time zone (SPEC-inserts "When": inclusive). */
-export function fromDay(day: string, end: boolean): Date | null {
-  const [y, m, d] = day.split("-").map(Number);
-  if (!y || !m || !d) return null;
-  return end ? new Date(y, m - 1, d, 23, 59, 59, 999) : new Date(y, m - 1, d);
-}
-
 const cents = (dollars: number) => Math.round(dollars * 100);
 const capOf = (n: number) => (Number.isNaN(n) ? null : n);
 
@@ -200,7 +190,8 @@ function toCondition(form: ConditionForm): InsertRuleConditionInput {
   }
 }
 
-function toForm(rule: InsertRule): FormState {
+/** `timeZone`: the warehouse zone the rules list shows dates in (SPEC-inserts "When": inclusive days). */
+function toForm(rule: InsertRule, timeZone: string): FormState {
   return {
     name: rule.name,
     enabled: rule.enabled,
@@ -215,14 +206,17 @@ function toForm(rule: InsertRule): FormState {
     maxPer7d: rule.maxPer7d ?? Number.NaN,
     maxTotal: rule.maxTotal ?? Number.NaN,
     onlyInStock: rule.onlyInStock,
-    startDay: toDay(rule.startsAt),
-    endDay: toDay(rule.endsAt),
+    startDay: dayIn(rule.startsAt, timeZone),
+    endDay: dayIn(rule.endsAt, timeZone),
     customsValue: rule.customsValueCents / 100,
     exclusive: rule.exclusive,
   };
 }
 
-function toFields(form: FormState): Omit<UpdateInsertRuleInput, "id" | "expectedRevision"> {
+function toFields(
+  form: FormState,
+  timeZone: string,
+): Omit<UpdateInsertRuleInput, "id" | "expectedRevision"> {
   return {
     name: form.name,
     enabled: form.enabled,
@@ -242,8 +236,8 @@ function toFields(form: FormState): Omit<UpdateInsertRuleInput, "id" | "expected
     maxPer7d: capOf(form.maxPer7d),
     maxTotal: capOf(form.maxTotal),
     onlyInStock: form.onlyInStock,
-    startsAt: fromDay(form.startDay, false),
-    endsAt: fromDay(form.endDay, true),
+    startsAt: dayBoundIn(form.startDay, timeZone, false),
+    endsAt: dayBoundIn(form.endDay, timeZone, true),
     customsValueCents: cents(form.customsValue),
     exclusive: form.exclusive,
   };
@@ -259,7 +253,9 @@ export function RuleDialog({ rule }: { rule?: InsertRule }) {
   const invalidate = useInvalidateInserts();
   const withImpact = useImpactMessage();
   const kits = useQuery(orpc.kits.list.queryOptions({ input: { includeArchived: false } }));
-  const [form, setForm] = useState<FormState>(() => (rule ? toForm(rule) : blank()));
+  // The warehouse zone from next-intl; the browser's own only if it was never configured.
+  const timeZone = useTimeZone() ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const [form, setForm] = useState<FormState>(() => (rule ? toForm(rule, timeZone) : blank()));
   // The revision the form was filled from: a save made since then (a refetch may already show it)
   // must refuse this one, so it's captured on open, not read from props at save time.
   const [revision, setRevision] = useState(rule?.revision);
@@ -274,7 +270,7 @@ export function RuleDialog({ rule }: { rule?: InsertRule }) {
 
   const save = useMutation({
     mutationFn: (input: FormState) => {
-      const fields = toFields(input);
+      const fields = toFields(input, timeZone);
       return rule
         ? client.inserts.update({
             ...fields,
@@ -308,7 +304,7 @@ export function RuleDialog({ rule }: { rule?: InsertRule }) {
     <DialogTrigger
       onOpenChange={(open) => {
         if (!open) return;
-        setForm(rule ? toForm(rule) : blank());
+        setForm(rule ? toForm(rule, timeZone) : blank());
         setRevision(rule?.revision);
         setIdempotencyKey(randomUUID());
         save.reset();
