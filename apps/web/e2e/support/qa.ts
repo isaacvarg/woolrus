@@ -1,5 +1,10 @@
 import { expect, type Page } from "@playwright/test";
-import { createFakeShippingProvider, createMemoryStorage, purchaseLabels } from "@woolrus/core";
+import {
+  createFakeShippingProvider,
+  createMemoryStorage,
+  type ObjectStorage,
+  purchaseLabels,
+} from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { createOrder } from "./orders";
 import { ensureShipFrom } from "./rates";
@@ -106,9 +111,12 @@ export async function qaJourneyOrder({
     customerName,
     sku: line.sku as string,
     packageIds,
-    /** Runs the `labels.purchase` job as the worker would (CI starts none), against the fake. */
-    runPurchase(requestedById: string, providerLabels = new Map()) {
-      return runDemoPurchase(order.id, requestedById, providerLabels);
+    /**
+     * Runs the `labels.purchase` job as the worker would (CI starts none), against the fake. Pass
+     * `storage` to keep the PDFs where printing reads them.
+     */
+    runPurchase(requestedById: string, providerLabels = new Map(), storage?: ObjectStorage) {
+      return runDemoPurchase(order.id, requestedById, providerLabels, storage);
     },
     async cleanup() {
       await db.shippingLabel.deleteMany({ where: { package: { orderId: order.id } } });
@@ -156,13 +164,10 @@ export async function runDemoPurchase(
   orderId: string,
   requestedById: string,
   providerLabels = new Map(),
+  storage: ObjectStorage = createMemoryStorage(),
 ) {
   const provider = createFakeShippingProvider("SHIPSTATION", { labels: providerLabels });
-  await purchaseLabels(
-    db,
-    { providers: [provider], storage: createMemoryStorage() },
-    { orderId, requestedById },
-  );
+  await purchaseLabels(db, { providers: [provider], storage }, { orderId, requestedById });
 }
 
 /**

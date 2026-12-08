@@ -125,7 +125,8 @@ function PlansDialog({ orderId, onClose }: { orderId: string; onClose: () => voi
   const t = useTranslations();
   const format = useFormatter();
   const settle = useQaRefetch(orderId);
-  const plans = useQuery(orpc.qa.listPlans.queryOptions({ input: { orderId } }));
+  // Not kept once the dialog closes: a plan or rate chosen since would show a stale "Current".
+  const plans = useQuery({ ...orpc.qa.listPlans.queryOptions({ input: { orderId } }), gcTime: 0 });
   const [picked, setPicked] = useState<QaPlan | null>(null);
   const [reason, setReason] = useState<RateSelectionReason | null>(null);
   const [note, setNote] = useState("");

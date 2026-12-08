@@ -170,6 +170,8 @@ abstract class FakeProvider implements ShippingProvider {
    * The catalog service a request names, if it ships to that country and takes that many boxes.
    * Dev trigger: `NO-MULTI-<service code>` in the ship-to's second line makes that service quote no
    * rate for a shipment of 2+ boxes, as a carrier without multi-package shipments does.
+   * `MAX-BOXES-<n>` makes every service quote no rate for a shipment of more than n boxes, as a
+   * carrier with a box limit does (the dev seed's 3-box order, so its cheapest plan groups two).
    */
   protected service(
     request: RateRequest,
@@ -184,6 +186,8 @@ abstract class FakeProvider implements ShippingProvider {
     const noMulti: string[] =
       (request.shipTo.address2 ?? "").match(/NO-MULTI-[A-Za-z0-9_]+/g) ?? [];
     if (request.packages.length > 1 && noMulti.includes(`NO-MULTI-${code}`)) return null;
+    const maxBoxes = /MAX-BOXES-(\d+)/.exec(request.shipTo.address2 ?? "")?.[1];
+    if (maxBoxes !== undefined && request.packages.length > Number(maxBoxes)) return null;
     return { carrier, service };
   }
 
