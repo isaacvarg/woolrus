@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 import { ToggleButton } from "react-aria-components";
+import { BackToQueue } from "@/components/back-to-queue";
 import { AllVoidedBanner } from "@/components/exceptions/all-voided-banner";
 import { ReportIssueFlow } from "@/components/exceptions/report-issue-flow";
 import { VoidDialog } from "@/components/exceptions/void-dialog";
@@ -431,9 +432,12 @@ function PickHeader({ view }: { view: PickView }) {
             {t("pick.inBatch", { slot: view.batch.slot, number: view.batch.number })}
           </Link>
         )}
-        <Link href={`/orders/${order.id}`} className="btn btn-ghost btn-sm ms-auto">
-          {t("pick.orderDetails")}
-        </Link>
+        <span className="ms-auto flex items-center gap-2">
+          <BackToQueue stage="PICKING" />
+          <Link href={`/orders/${order.id}`} className="btn btn-ghost btn-sm">
+            {t("pick.orderDetails")}
+          </Link>
+        </span>
       </div>
       <p className="text-lg">{order.customerName}</p>
       <div className="flex items-center gap-3">
