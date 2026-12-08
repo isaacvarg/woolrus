@@ -34,7 +34,7 @@ import { packageMeasuresSelect, toPackageMeasures } from "../packing/measures";
 import { type Actor, assertCan } from "../permissions";
 import { logRateFetch } from "../rate-history/log";
 import { loadSettings } from "../settings/service";
-import { buildCustoms, customsLines } from "../shipping/customs";
+import { buildCustoms, customsLines, customsOrderItemInclude } from "../shipping/customs";
 import { toNumber } from "../units";
 import { isFreight, orderFlow } from "../workflow/flow";
 import { liveLabelStatuses } from "../workflow/gates";
@@ -115,7 +115,7 @@ const orderInclude = {
     orderBy: { number: "asc" },
     include: {
       box: true,
-      items: { include: { orderItem: { include: { product: true } } } },
+      items: { include: { orderItem: { include: customsOrderItemInclude } } },
       labels: { select: { status: true } },
     },
   },

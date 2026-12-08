@@ -90,6 +90,31 @@ export type SetLineKitInput = z.infer<typeof SetLineKitInput>;
 export const ResetLineKitInput = OrderVersionInput.extend({ lineId: Id });
 export type ResetLineKitInput = z.infer<typeof ResetLineKitInput>;
 
+/** An inserted line an Admin removes, with a reason, before it's worked (SPEC-inserts). */
+export const RemoveInsertInput = OrderReasonInput.extend({ lineId: Id });
+export type RemoveInsertInput = z.infer<typeof RemoveInsertInput>;
+
+/**
+ * An insert an Admin adds by hand to a Pending order (SPEC-inserts "Changing or removing an inserted
+ * line"): a kit, or a product or one of its variations, the same shape as a rule's `what`. It
+ * ignores the rules' caps and conditions.
+ */
+export const AddInsertInput = OrderReasonInput.extend({
+  what: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("kit"), kitId: Id }),
+    z.object({
+      kind: z.literal("product"),
+      productId: Id,
+      /** A variation of `productId`; null means the product itself. */
+      variationId: Id.nullable().default(null),
+    }),
+  ]),
+  quantity: z.int().min(1).max(20).default(1),
+  /** Declared on customs per unit (per component unit for a kit), $0–$100. */
+  customsValueCents: z.int().min(0).max(10_000).default(100),
+});
+export type AddInsertInput = z.infer<typeof AddInsertInput>;
+
 /** The zone to move the order to (SPEC-zones "Moving an order"). */
 export const MoveZoneInput = OrderReasonInput.extend({ zoneId: Id });
 export type MoveZoneInput = z.infer<typeof MoveZoneInput>;
@@ -396,6 +421,26 @@ export const KitLineFields = {
   kitOutOfDate: KitOutOfDate.nullable(),
 };
 
+/**
+ * Who added an inserted line (SPEC-inserts "Model"): the rule, by id and name, or the person who
+ * added it by hand, with their reason.
+ */
+export const OrderLineInsert = z.object({
+  ruleId: Id.nullable(),
+  ruleName: z.string().nullable(),
+  /** Null on a rule's insert (and once the person's account is gone). */
+  insertedBy: z.object({ id: Id, name: z.string() }).nullable(),
+  /** Why it was added by hand; null on a rule's insert. */
+  reason: z.string().nullable(),
+});
+export type OrderLineInsert = z.infer<typeof OrderLineInsert>;
+
+/** Every order line DTO carries this: null on a line the customer bought. */
+export const InsertLineFields = {
+  /** On an inserted line (never on its kit components, which nest under it). */
+  insert: OrderLineInsert.nullable(),
+};
+
 export const OrderLine = z.object({
   id: Id,
   name: z.string(),
@@ -426,6 +471,7 @@ export const OrderLine = z.object({
   /** Notes on this line. */
   noteCount: z.number().int(),
   ...KitLineFields,
+  ...InsertLineFields,
 });
 export type OrderLine = z.infer<typeof OrderLine>;
 
@@ -607,6 +653,10 @@ export const OrderView = OrderDetail.extend({
   allowedActions: z.array(OrderAction),
   /** Store lines the caller may change the kit of (SPEC-kits "Per-order correction"); [] without kit.manage. */
   kitCorrectableLineIds: z.array(Id),
+  /** Inserted lines the caller may remove, untouched (SPEC-inserts); [] without insert.manage. */
+  removableInsertLineIds: z.array(Id),
+  /** The caller may add an insert by hand: insert.manage, and the order is Pending (SPEC-inserts). */
+  canAddInsert: z.boolean(),
   wooPush: WooPushView,
   zone: OrderZone,
   combined: OrderCombined,
@@ -810,6 +860,26 @@ export const orders = {
       summary: "Return a corrected store line to the kit rules; before it's worked (admin)",
     })
     .input(ResetLineKitInput)
+    .output(OrderDetail),
+
+  addInsert: base
+    .route({
+      method: "POST",
+      path: "/orders/{id}/inserts",
+      tags,
+      summary:
+        "Add a kit or product the customer didn't buy, at $0, with a reason; Pending only (admin)",
+    })
+    .input(AddInsertInput)
+    .output(OrderDetail),
+  removeInsert: base
+    .route({
+      method: "POST",
+      path: "/orders/{id}/inserts/{lineId}/remove",
+      tags,
+      summary: "Remove an inserted line, with a reason; before it's worked (admin)",
+    })
+    .input(RemoveInsertInput)
     .output(OrderDetail),
 
   claim: move("claim", "Claim an order"),

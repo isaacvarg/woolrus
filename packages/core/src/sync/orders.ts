@@ -3,6 +3,7 @@ import type { Db, DbTx, Prisma, SyncStatus } from "@woolrus/db";
 import type { ListOrdersQuery, StoreAdapter, WooOrder } from "../adapters/woocommerce/adapter";
 import { recordAudit } from "../audit";
 import { orderAddressKey } from "../combine/address-key";
+import { evaluateInserts } from "../inserts/evaluate";
 import { systemActor } from "../permissions";
 import { integrationEnvFallback } from "../settings/env";
 import { notifyOrderChanged } from "../workflow/notify";
@@ -313,6 +314,8 @@ async function createOrder(
     placement.zoneSource === "RULE"
       ? await tx.order.update({ where: { id: created.id }, data: placement })
       : created;
+  // SPEC-inserts "Evaluation": every rule in its window decides once, reading the order as placed.
+  await evaluateInserts(tx, order.id, { now });
 
   // Import has no prior status, so it writes the first stage event itself rather than `transition`.
   await tx.orderStageEvent.create({

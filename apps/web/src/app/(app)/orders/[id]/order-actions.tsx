@@ -24,6 +24,7 @@ import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { useReasonText } from "@/lib/reasons";
 import { CombineDialog } from "./combine-dialog";
+import { AddInsertDialog } from "./insert-actions";
 import { MoveZoneDialog } from "./move-zone-dialog";
 
 export type Unmet = { messageKey: string; params: Record<string, string | number> };
@@ -72,7 +73,14 @@ const moves = [
 type Move = (typeof moves)[number];
 
 /** The dialogs the More menu opens, one at a time. */
-type MenuDialog = "hold" | "cancel" | "forceStatus" | "moveZone" | "combine" | "split";
+type MenuDialog =
+  | "hold"
+  | "cancel"
+  | "forceStatus"
+  | "moveZone"
+  | "addInsert"
+  | "combine"
+  | "split";
 
 const priorityBadge: Record<number, string> = { 1: "badge-warning", 2: "badge-error" };
 
@@ -221,6 +229,7 @@ export function OrderBar({
     others.length > 0 ||
     can("hold") ||
     can("moveZone") ||
+    order.canAddInsert ||
     can("combine") ||
     canSplit ||
     can("forceStatus") ||
@@ -415,6 +424,11 @@ export function OrderBar({
                   {t("order.actions.moveZone")}
                 </MenuItem>
               )}
+              {order.canAddInsert && (
+                <MenuItem onAction={() => setDialog("addInsert")}>
+                  {t("order.inserts.add")}
+                </MenuItem>
+              )}
               {can("combine") && (
                 <MenuItem onAction={() => setDialog("combine")}>
                   {t("order.actions.combine")}
@@ -542,6 +556,7 @@ export function OrderBar({
           }
         />
       )}
+      {dialog === "addInsert" && <AddInsertDialog order={order} onClose={closeDialog} />}
       {dialog === "combine" && <CombineDialog order={order} onClose={closeDialog} />}
       {dialog === "split" && order.combined && (
         <SplitDialog

@@ -38,7 +38,8 @@ function toDto(product: Product, onInternational: boolean): CustomsProduct {
   };
 }
 
-function countryOf(address: Prisma.JsonValue | null): string | null {
+/** An address's country, upper-cased; null when it has none. */
+export function countryOf(address: Prisma.JsonValue | null): string | null {
   if (typeof address !== "object" || address === null || Array.isArray(address)) return null;
   const country = address.country;
   return typeof country === "string" && country !== "" ? country.toUpperCase() : null;
@@ -143,8 +144,43 @@ export type CustomsLine = {
   name: string;
   quantity: number;
   unitPriceCents: number;
+  /**
+   * An inserted unit's declared value (SPEC-inserts "Customs, prices and weights"), which replaces
+   * its $0 price; absent or null on any other line.
+   */
+  insertValueCents?: number | null;
   product: CustomsLineProduct | null;
 };
+
+/** What a hand-added insert is declared at when it has no value of its own (the rule default). */
+const DEFAULT_INSERT_VALUE_CENTS = 100;
+
+const insertSource = {
+  insertRuleId: true,
+  insertedById: true,
+  insertCustomsValueCents: true,
+  insertRule: { select: { customsValueCents: true } },
+} satisfies Prisma.OrderItemSelect;
+
+/**
+ * Include with a package row's order line for `customsLines`: its product, and the insert it
+ * belongs to, its own or (on a kit insert's component) its sold-as line's.
+ */
+export const customsOrderItemInclude = {
+  product: true,
+  insertRule: insertSource.insertRule,
+  soldAs: { select: insertSource },
+} satisfies Prisma.OrderItemInclude;
+
+type InsertSource = Prisma.OrderItemGetPayload<{ select: typeof insertSource }>;
+
+/** An inserted line's value per unit: a hand-added line's own, else its rule's; null if not inserted. */
+function insertValueOf(line: InsertSource): number | null {
+  if (line.insertRuleId === null && line.insertedById === null) return null;
+  return (
+    line.insertCustomsValueCents ?? line.insertRule?.customsValueCents ?? DEFAULT_INSERT_VALUE_CENTS
+  );
+}
 
 export type CustomsResult =
   | { complete: true; customs: CustomsDeclaration }
@@ -171,7 +207,7 @@ export function buildCustoms(lines: readonly CustomsLine[]): CustomsResult {
       sku: line.sku,
       description: product.customsDescription ?? product.name,
       quantity: line.quantity,
-      valueCents: line.unitPriceCents * line.quantity,
+      valueCents: (line.insertValueCents ?? line.unitPriceCents) * line.quantity,
       currency: "USD",
       hsCode: product.hsCode,
       countryOfOrigin: product.countryOfOrigin,
@@ -215,9 +251,7 @@ export async function missingCustomsByPackage(
           items: {
             select: {
               quantity: true,
-              orderItem: {
-                select: { kitId: true, sku: true, name: true, unitPriceCents: true, product: true },
-              },
+              orderItem: { include: customsOrderItemInclude },
             },
           },
         },
@@ -253,16 +287,20 @@ export async function orderCustoms(
   };
 }
 
-/** Package rows (with their order line and its product) as the declaration reads them. */
+/**
+ * Package rows (with their order line read through `customsOrderItemInclude`) as the declaration
+ * reads them. An inserted unit, or a component of an inserted kit, is declared at its insert's value.
+ */
 export function customsLines(
   items: readonly {
     quantity: number;
-    orderItem: {
+    orderItem: InsertSource & {
       kitId: string | null;
       sku: string | null;
       name: string;
       unitPriceCents: number;
       product: CustomsLineProduct | null;
+      soldAs: InsertSource | null;
     };
   }[],
 ): CustomsLine[] {
@@ -272,6 +310,8 @@ export function customsLines(
     name: orderItem.name,
     quantity,
     unitPriceCents: orderItem.unitPriceCents,
+    insertValueCents:
+      insertValueOf(orderItem) ?? (orderItem.soldAs ? insertValueOf(orderItem.soldAs) : null),
     product: orderItem.product,
   }));
 }

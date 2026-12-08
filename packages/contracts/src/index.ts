@@ -4,6 +4,7 @@ import { carriers } from "./carriers";
 import { combine } from "./combine";
 import { freight, freightCarriers } from "./freight";
 import { freightPaperwork } from "./freight-paperwork";
+import { inserts } from "./inserts";
 import { invitations } from "./invitations";
 import { issues } from "./issues";
 import { kitSuggestionRoutes, kits } from "./kits";
@@ -35,6 +36,7 @@ export * from "./carriers";
 export * from "./combine";
 export * from "./freight";
 export * from "./freight-paperwork";
+export * from "./inserts";
 export * from "./invitations";
 export * from "./issues";
 export * from "./kits";
@@ -84,6 +86,7 @@ export const contract = {
   pickBatches,
   pickGroups,
   kits: { ...kits, ...kitSuggestionRoutes },
+  inserts,
   priorityRules,
   zoneRules,
   sync,

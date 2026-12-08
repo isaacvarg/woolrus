@@ -18,7 +18,7 @@ import { parcel } from "../carriers/rates";
 import { AppError } from "../errors";
 import { type Actor, can } from "../permissions";
 import { loadSettings } from "../settings/service";
-import { buildCustoms, customsLines } from "../shipping/customs";
+import { buildCustoms, customsLines, customsOrderItemInclude } from "../shipping/customs";
 import { liveLabelStatuses } from "../workflow/gates";
 import { lockUnit } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
@@ -68,7 +68,7 @@ const labelInclude = {
   package: {
     include: {
       box: true,
-      items: { include: { orderItem: { include: { product: true } } } },
+      items: { include: { orderItem: { include: customsOrderItemInclude } } },
       rates: {
         where: { selected: true },
         include: { carrier: true, service: true },

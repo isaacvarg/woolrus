@@ -198,5 +198,12 @@ export async function kitCorrectableLineIds(
   now: Date,
 ): Promise<string[]> {
   if (!can(actor, "kit.manage")) return [];
-  return [...(await resolvableLineIds(db, orderId, now))];
+  const resolvable = await resolvableLineIds(db, orderId, now);
+  if (resolvable.size === 0) return [];
+  // Inserted lines are resolvable too, but they're removed (SPEC-inserts), never corrected.
+  const lines = await db.orderItem.findMany({
+    where: { id: { in: [...resolvable] }, wooLineItemId: { not: null } },
+    select: { id: true },
+  });
+  return lines.map((l) => l.id);
 }

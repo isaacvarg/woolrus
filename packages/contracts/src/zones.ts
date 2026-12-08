@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { base, Id, IdempotencyKey, QueryBoolean } from "./base";
-import { LineItemCondition, ShippingMethodCondition } from "./rule-conditions";
+import {
+  ItemQuantityCondition,
+  LineItemCondition,
+  OrderWeightCondition,
+  ShippingMethodCondition,
+} from "./rule-conditions";
 
 /** The order a zone's stages run in (SPEC-zones "Zone model"). Every zone picks first and QAs. */
 export const StageOrder = z.enum(["PICK_PACK_QA", "PICK_QA_PACK"]);
@@ -115,10 +120,8 @@ export const zones = {
 export const ZoneRuleCondition = z.discriminatedUnion("type", [
   LineItemCondition,
   ShippingMethodCondition,
-  /** The active units across physical lines total at least this many. */
-  z.object({ type: z.literal("itemQuantity"), min: z.int().min(1).max(100_000) }),
-  /** The lines weigh at least this many pounds, from stored product weights (none counts as 0). */
-  z.object({ type: z.literal("orderWeight"), minLb: z.number().positive().max(100_000) }),
+  ItemQuantityCondition,
+  OrderWeightCondition,
 ]);
 export type ZoneRuleCondition = z.infer<typeof ZoneRuleCondition>;
 

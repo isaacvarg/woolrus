@@ -110,6 +110,8 @@ export const permissions = [
   "lumexia.manage",
   /** Kits: what a store pack is made of, and an order line's kit (SPEC-kits). */
   "kit.manage",
+  /** Insert rules, and adding or removing an insert on an order (SPEC-inserts). */
+  "insert.manage",
   /** Fulfillment zones and zone rules (SPEC-zones). */
   "zone.manage",
   /** Freight carriers, their note templates and the freight settings (SPEC-freight). */

@@ -16,6 +16,7 @@ import {
   reconcileLabels,
   recordWorkerHeartbeat,
   runEmailJob,
+  runEvaluateJob,
   runLabelsPurchaseJob,
   runLabRunJob,
   runLumexiaRefreshJob,
@@ -254,6 +255,17 @@ await boss.work(
   runJob<JobPayloads[typeof queues.kitsReresolve]>(queues.kitsReresolve, async (job) => ({
     kitId: job.data.kitId,
     ...(await runReresolveJob(db, job.data)),
+  })),
+);
+
+// New and changed insert rules (SPEC-inserts "Evaluation"): the untouched open orders get the rule
+// decided. An order that fails throws after the rest are done, and the queue's policy retries.
+await boss.work(
+  queues.insertsEvaluate,
+  META,
+  runJob<JobPayloads[typeof queues.insertsEvaluate]>(queues.insertsEvaluate, async (job) => ({
+    ruleId: job.data.ruleId,
+    ...(await runEvaluateJob(db, job.data)),
   })),
 );
 

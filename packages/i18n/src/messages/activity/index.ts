@@ -1,5 +1,6 @@
 import combine from "./combine.json" with { type: "json" };
 import freight from "./freight.json" with { type: "json" };
+import inserts from "./inserts.json" with { type: "json" };
 import notes from "./notes.json" with { type: "json" };
 import packing from "./packing.json" with { type: "json" };
 import picking from "./picking.json" with { type: "json" };
@@ -27,6 +28,7 @@ const parts: Part[] = [
   scanMisses,
   notes,
   store,
+  inserts,
 ];
 
 export const activityActions = {

@@ -333,8 +333,8 @@ describe("orderItemsCsv", () => {
     );
 
     expect((await lines(csv)).slice(1)).toEqual([
-      "5003,BASE1548F,4 Pack,2,0,PENDING,,,,,,,0,4 Pack 8lb Gallons,",
-      "5003,BASE1548G,Gallon,8,0,PENDING,,,,,,,0,,BASE1548F",
+      "5003,BASE1548F,4 Pack,2,0,PENDING,,,,,,,0,4 Pack 8lb Gallons,,",
+      "5003,BASE1548G,Gallon,8,0,PENDING,,,,,,,0,,BASE1548F,",
     ]);
   });
 
@@ -381,12 +381,12 @@ describe("orderItemsCsv", () => {
     );
 
     const [header, ...rows] = await lines(csv);
-    expect(header?.endsWith(",Kit,Part of")).toBe(true);
+    expect(header?.endsWith(",Kit,Part of,Insert")).toBe(true);
     expect(rows).toEqual([
-      "5004,BASE1548F,4 Pack,1,0,PENDING,,,,,,,0,4 Pack 8lb Gallons,",
-      "5004,BASE1548G,Gallon,4,0,PENDING,,,,,,,0,,BASE1548F",
-      "5004,MP-004P3,3 Pack,1,0,PENDING,,,,,,,0,3 Pack 20lb Blocks,",
-      "5004,MP-004B,Block,3,0,PENDING,,,,,,,0,,MP-004P3",
+      "5004,BASE1548F,4 Pack,1,0,PENDING,,,,,,,0,4 Pack 8lb Gallons,,",
+      "5004,BASE1548G,Gallon,4,0,PENDING,,,,,,,0,,BASE1548F,",
+      "5004,MP-004P3,3 Pack,1,0,PENDING,,,,,,,0,3 Pack 20lb Blocks,,",
+      "5004,MP-004B,Block,3,0,PENDING,,,,,,,0,,MP-004P3,",
     ]);
   });
 
@@ -439,9 +439,80 @@ describe("orderItemsCsv", () => {
     );
     expect(csv.filename).toBe("woolrus-order-items-2026-11-01-2026-11-03.csv");
     expect(await lines(csv)).toEqual([
-      "Order,SKU,Product,Ordered qty,Picked qty,Pick status,Picked by,Picked at,Packed by,Packed at,QA by,QA at,Voided qty,Kit,Part of",
-      "5001,MUG-1,Mug,3,3,PICKED,Pia,2026-11-02T08:00:00-06:00,Paco,2026-11-02T09:00:00-06:00,Quinn,2026-11-02T10:00:00-06:00,1,,",
-      "5001,CAP-1,Cap,1,0,PENDING,,,,,,,0,,",
+      "Order,SKU,Product,Ordered qty,Picked qty,Pick status,Picked by,Picked at,Packed by,Packed at,QA by,QA at,Voided qty,Kit,Part of,Insert",
+      "5001,MUG-1,Mug,3,3,PICKED,Pia,2026-11-02T08:00:00-06:00,Paco,2026-11-02T09:00:00-06:00,Quinn,2026-11-02T10:00:00-06:00,1,,,",
+      "5001,CAP-1,Cap,1,0,PENDING,,,,,,,0,,,",
+    ]);
+  });
+
+  it("names the rule or the person that added an inserted line in Insert (SPEC-inserts)", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const isaac = await user("Isaac");
+    const built = await createOrder(db, {
+      number: "5005",
+      lines: [{ sku: "MUG-1", name: "Mug", quantity: 1, pickStatus: "PENDING" }],
+    });
+    await db.order.update({
+      where: { id: built.order.id },
+      data: { createdAt: new Date("2026-11-02T12:00:00Z") },
+    });
+    const sample = await db.product.create({
+      data: {
+        wooProductId: 990_021,
+        type: "simple",
+        name: "Sample",
+        sku: "SAMPLE1",
+        rawPayload: {},
+        syncedAt: new Date(),
+      },
+    });
+    const kit = await db.kit.create({
+      data: {
+        name: "Autumn sample pack",
+        components: { create: [{ productId: sample.id, quantity: 2, position: 0 }] },
+      },
+    });
+    const rule = await db.insertRule.create({
+      data: { name: "Autumn samples", position: 0, kitId: kit.id },
+    });
+    const inserted = { orderId: built.order.id, unitPriceCents: 0, quantity: 1 };
+    const pack = await db.orderItem.create({
+      data: { ...inserted, insertRuleId: rule.id, kitId: kit.id, kitVersion: 1, name: kit.name },
+    });
+    await db.orderItem.create({
+      data: {
+        ...inserted,
+        soldAsId: pack.id,
+        productId: sample.id,
+        name: "Sample",
+        sku: "SAMPLE1",
+        quantity: 2,
+      },
+    });
+    await db.orderItem.create({
+      data: {
+        ...inserted,
+        insertedById: isaac.id,
+        insertCustomsValueCents: 100,
+        insertReason: "Sorry",
+        productId: sample.id,
+        name: "Sample",
+        sku: "SAMPLE1",
+      },
+    });
+
+    const csv = await orderItemsCsv(
+      db,
+      admin,
+      { from: "2026-11-01", to: "2026-11-03", timeZone: en.timeZone },
+      { locale: "en", now },
+    );
+
+    expect((await lines(csv)).slice(1)).toEqual([
+      "5005,MUG-1,Mug,1,0,PENDING,,,,,,,0,,,",
+      "5005,,Autumn sample pack,1,0,PENDING,,,,,,,0,Autumn sample pack,,Autumn samples",
+      "5005,SAMPLE1,Sample,2,0,PENDING,,,,,,,0,,,",
+      "5005,SAMPLE1,Sample,1,0,PENDING,,,,,,,0,,,Isaac",
     ]);
   });
 

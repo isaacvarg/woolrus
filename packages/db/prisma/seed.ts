@@ -1,6 +1,7 @@
 import { createDb } from "../src/index";
 import { seedFreightCarriers } from "./seed-freight";
 import { seedDemoFreight } from "./seed-freight-demo";
+import { seedDemoInserts } from "./seed-inserts";
 import { seedDemoKits } from "./seed-kits";
 import { seedDemoOrders } from "./seed-orders";
 import { seedPickGroups } from "./seed-pick-groups";
@@ -93,6 +94,8 @@ async function main() {
     console.log(`Seeded ${await seedDemoFreight(db)} freight orders for the Freight board`);
     // The 4-pack and 3-pack kits and a pack order, resolved into gallons (SPEC-kits, #306).
     console.log(`Seeded ${await seedDemoKits(db)} kits and the pack order`);
+    // The Autumn sample pack kit and the Autumn samples rule (SPEC-inserts, #330).
+    console.log(`Seeded ${await seedDemoInserts(db)} insert rules`);
     console.log(`Seeded Rate Lab data and ${await seedRateLab(db, { fakeShipping })} lab runs`);
     // 30 days of shipped orders, so every report has something to show (SPEC-reporting "Dev data").
     console.log(`Seeded ${await seedReportingHistory(db)} shipped orders of report history`);

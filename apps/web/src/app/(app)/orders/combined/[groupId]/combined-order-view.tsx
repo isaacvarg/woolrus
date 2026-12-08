@@ -14,10 +14,11 @@ import { useId } from "react";
 import { useOrderNumbers } from "@/components/combined/combined-badge";
 import { SharedPackages } from "@/components/combined/shared-packages";
 import { SplitDialog } from "@/components/combined/split-dialog";
+import { InsertHeading } from "@/components/inserts/insert-heading";
 import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
-import { isSoldAs, nestKitLines } from "@/lib/kit-lines";
+import { isSoldAs, sectionLines } from "@/lib/kit-lines";
 import { client, orpc } from "@/lib/orpc";
 import { useReasonText } from "@/lib/reasons";
 import { Entry } from "../../[id]/activity-panel";
@@ -318,25 +319,30 @@ function MemberItems({ member }: { member: CombinedOrderMember }) {
             </tr>
           </thead>
           <tbody>
-            {nestKitLines(member.lines).map(({ line, component }) => (
-              <tr key={line.id} data-testid={component ? "component-line" : "order-line"}>
-                <td className={component ? "ps-10" : undefined}>
-                  {line.name}
-                  {isSoldAs(line) ? (
-                    <span className="badge badge-info badge-sm ms-2">
-                      {t("order.boughtAsPack")}
-                    </span>
-                  ) : (
-                    !line.floor && (
-                      <span className="ms-2 text-sm opacity-70">{t("order.notPhysical")}</span>
-                    )
-                  )}
-                </td>
-                <td>{line.sku ?? "—"}</td>
-                <td className="tabular-nums">{line.quantity}</td>
-                <td className="tabular-nums">{line.activeQuantity}</td>
-              </tr>
-            ))}
+            {sectionLines(member.lines).flatMap((section) => [
+              section.insert && (
+                <InsertHeading key={`insert-${section.key}`} insert={section.insert} colSpan={4} />
+              ),
+              ...section.rows.map(({ line, component }) => (
+                <tr key={line.id} data-testid={component ? "component-line" : "order-line"}>
+                  <td className={component ? "ps-10" : undefined}>
+                    {line.name}
+                    {isSoldAs(line)
+                      ? line.insert === null && (
+                          <span className="badge badge-info badge-sm ms-2">
+                            {t("order.boughtAsPack")}
+                          </span>
+                        )
+                      : !line.floor && (
+                          <span className="ms-2 text-sm opacity-70">{t("order.notPhysical")}</span>
+                        )}
+                  </td>
+                  <td>{line.sku ?? "—"}</td>
+                  <td className="tabular-nums">{line.quantity}</td>
+                  <td className="tabular-nums">{line.activeQuantity}</td>
+                </tr>
+              )),
+            ])}
           </tbody>
         </table>
       </div>

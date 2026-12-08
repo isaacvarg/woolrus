@@ -23,6 +23,7 @@ const line = (over: Partial<OrderLine> = {}): OrderLine => ({
   floor: true,
   soldAsId: null,
   kit: null,
+  insert: null,
   resolution: null,
   kitOutOfDate: null,
   pickStatus: "PENDING",
