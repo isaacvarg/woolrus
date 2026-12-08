@@ -17,7 +17,7 @@ import { notifyOrdersChanged } from "../workflow/notify";
 import { completeStage, transition } from "../workflow/service";
 import { labelCostCents, needsCostConfirmation } from "./cost-guard";
 import type { QaOptions } from "./queries";
-import { selectedRateSets } from "./shipments";
+import { cheapestPlanCents, selectedRateSets } from "./shipments";
 import { lockForQa } from "./verify";
 
 // Complete QA (SPEC-qa "Complete QA"): the request checks the preconditions and records the intent
@@ -91,6 +91,11 @@ async function packagesToBuy(tx: DbTx, owner: string) {
     select: {
       id: true,
       number: true,
+      box: true,
+      lengthIn: true,
+      widthIn: true,
+      heightIn: true,
+      weightOz: true,
       labelLinks: {
         where: { live: true },
         select: { label: { select: { status: true, storageKey: true } } },
@@ -101,19 +106,21 @@ async function packagesToBuy(tx: DbTx, owner: string) {
     tx,
     packages.map((p) => p.id),
   );
-  return packages.map((p) => ({
-    id: p.id,
-    number: p.number,
-    labels: p.labelLinks.map((l) => l.label),
-    // The gate refuses a package two sets cover, so the first is the one.
-    rate: sets.find((s) => s.packageIds.includes(p.id))?.rate ?? null,
-  }));
+  return {
+    sets,
+    packages: packages.map((p) => ({
+      ...p,
+      labels: p.labelLinks.map((l) => l.label),
+      // The gate refuses a package two sets cover, so the first is the one.
+      rate: sets.find((s) => s.packageIds.includes(p.id))?.rate ?? null,
+    })),
+  };
 }
 
 /** The packages and providers `purchasePreconditions` reads: the lead's, in a combined order. */
 async function loadPurchaseInputs(tx: DbTx, orderId: string) {
   const owner = await packageOwner(tx, orderId);
-  const [packages, accounts, customsMissing] = await Promise.all([
+  const [{ packages }, accounts, customsMissing] = await Promise.all([
     packagesToBuy(tx, owner),
     tx.shippingProviderAccount.findMany({ where: { enabled: true }, select: { provider: true } }),
     missingCustomsByPackage(tx, owner),
@@ -153,8 +160,9 @@ export type CompleteQaInput = {
 /**
  * Complete QA. In a freight zone it only makes the move, through the zone's QA gate: to Ready, or
  * to Packing when QA comes before packing. No purchase and no cost guard (SPEC-zones). With every package's label bought and stored,
- * it only moves the order to Ready. Otherwise it records a `PURCHASING` label for each package
- * without one, queues `labels.purchase` and returns at once: the job buys the labels and makes the
+ * it only moves the order to Ready. Otherwise it records a `PURCHASING` label for each selected
+ * rate set covering packages without one (a shipment: SPEC-shipment-plans "QA"), with a link row
+ * per box, queues `labels.purchase` and returns at once: the job buys the labels and makes the
  * move. A combined order buys one set of labels, on the lead's packages, and the job moves the
  * whole group (SPEC-combined-orders "QA, rates and labels").
  */
@@ -180,7 +188,7 @@ export async function completeQaWithLabels(
     }
 
     const { leadId: owner, orderIds: members, groupId } = await unitOrders(tx, orderId);
-    const packages = await packagesToBuy(tx, owner);
+    const { packages, sets } = await packagesToBuy(tx, owner);
     if (packages.every((p) => p.labels.length > 0 && p.labels.every(isStored))) {
       // The retry after a final move that didn't happen: nothing to buy.
       return transition(
@@ -212,13 +220,20 @@ export async function completeQaWithLabels(
     }
 
     const toBuy = packages.filter((p) => p.labels.length === 0);
-    for (const pkg of toBuy) {
-      const rate = pkg.rate;
-      if (!rate) continue; // refused above
-      // The old form (`packageId`) until the contract migration: a trigger adds the label's link.
-      await tx.shippingLabel.create({
+    const unlabelled = new Set(toBuy.map((p) => p.id));
+    // The purchase conditions refused any box without a selected set, so these cover `toBuy`.
+    const shipments = sets.filter((set) => set.packageIds.every((id) => unlabelled.has(id)));
+    const plan = await tx.order.findUniqueOrThrow({
+      where: { id: owner },
+      select: { planSelectionReason: true, planSelectionNote: true },
+    });
+    for (const { packageIds, rate } of shipments) {
+      const [first, ...others] = packageIds;
+      // The old form (`packageId` = the first box) until the contract migration: a trigger adds
+      // the first box's link; the others are linked here, in the same transaction.
+      const label = await tx.shippingLabel.create({
         data: {
-          packageId: pkg.id,
+          packageId: first,
           orderId: owner,
           status: "PURCHASING",
           provider: rate.provider,
@@ -231,13 +246,30 @@ export async function completeQaWithLabels(
           // Set with the intent, so a failed or reconciled purchase still says what it was bought
           // from (SPEC-rate-history decision 1). Null for rates older than the quote log.
           rateQuoteId: rate.quoteId,
-          selectionReason: rate.selectionReason,
-          selectionNote: rate.selectionNote,
+          // A pricier plan's reason covers every shipment in it; otherwise the rate's own.
+          selectionReason: plan.planSelectionReason ?? rate.selectionReason,
+          selectionNote: plan.planSelectionReason ? plan.planSelectionNote : rate.selectionNote,
           currency: rate.currency,
           purchasedById: actor.userId,
         },
       });
+      if (others.length > 0) {
+        await tx.shippingLabelPackage.createMany({
+          data: others.map((packageId, i) => ({ labelId: label.id, packageId, position: i + 2 })),
+        });
+      }
     }
+
+    // What was bought against the cheapest plan: labels already live count in both.
+    const keptCents = labelCost - shipments.reduce((sum, s) => sum + s.rate.amountCents, 0);
+    const cheapest = await cheapestPlanCents(tx, owner, toBuy, now);
+    await tx.order.update({
+      where: { id: owner },
+      data: {
+        chosenPlanCents: labelCost,
+        cheapestPlanCents: cheapest === null ? null : keptCents + cheapest,
+      },
+    });
 
     await tx.order.updateMany({
       where: { id: { in: members } },
@@ -254,6 +286,7 @@ export async function completeQaWithLabels(
       orderId,
       after: {
         packages: toBuy.map((p) => p.number),
+        shipments: shipments.map((set) => set.key),
         costConfirmed: confirmCost && needsCostConfirmation(labelCost, chargedCents, guard),
         labelCostCents: labelCost,
         chargedCents,

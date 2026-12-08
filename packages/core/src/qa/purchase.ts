@@ -303,6 +303,14 @@ class Purchase {
           error: null,
         },
       });
+      // One tracking number per box, in request order (the links' position order).
+      for (const [i, link] of label.packages.entries()) {
+        const trackingNumber = purchased.packages[i]?.trackingNumber ?? purchased.trackingNumber;
+        await tx.shippingLabelPackage.update({
+          where: { labelId_packageId: { labelId: label.id, packageId: link.packageId } },
+          data: { trackingNumber },
+        });
+      }
       await recordAudit(tx, this.actor, {
         entityType: "ShippingLabel",
         entityId: label.id,

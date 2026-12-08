@@ -382,6 +382,47 @@ describe("choosing the plan (SC 2, 5)", () => {
   });
 });
 
+describe("a partly bought order (#345)", () => {
+  it("re-rates and regroups only the boxes no live label covers, a label's second box included", async () => {
+    await catalog("SHIPSTATION", ["demo_ground"]);
+    const singles: number[] = [];
+    const provider = priced((r) => {
+      if (r.packages.length === 1) singles.push(r.packages[0]?.weightOz ?? 0);
+      return 900;
+    });
+    const { order, packages } = await quotedOrder(
+      [{ weightOz: 10 }, { weightOz: 20 }, { weightOz: 30 }, { weightOz: 40 }],
+      [provider],
+    );
+    const [one, two] = packages;
+    // Shipment 1+2 was bought; 3+4's purchase failed, so its boxes have no live label.
+    await createLinkedLabel(db, {
+      orderId: order.id,
+      packageIds: [one?.id as string, two?.id as string],
+      status: "ACTIVE",
+    });
+    const kept = await db.shippingRate.findMany({ where: { packageId: two?.id } });
+    await db.order.update({ where: { id: order.id }, data: { rateGeneration: 2 } });
+    const payload = { orderId: order.id, generation: 2 };
+    singles.length = 0;
+
+    await fetchRates(db, [provider], payload);
+
+    // Boxes 3 and 4 asked again, alone; box 2's rates untouched.
+    expect(singles.toSorted()).toEqual([30, 40]);
+    expect(await db.shippingRate.findMany({ where: { packageId: two?.id } })).toEqual(kept);
+    expect((await groupJobs(order.id)).filter((j) => j.data.generation === 2)).toHaveLength(1);
+    provider.state.groupCalls = 0;
+
+    expect(await fetchGroupRates(db, [provider], payload)).toEqual({ status: "done" });
+
+    expect(provider.state.groupCalls).toBe(1);
+    expect((await setsOf(order.id)).filter((s) => s.key.includes("+")).map((s) => s.key)).toEqual([
+      "3+4",
+    ]);
+  });
+});
+
 describe("staleness (SC 5)", () => {
   it("writes nothing when a newer rate generation was requested", async () => {
     await catalog("SHIPSTATION", ["demo_ground"]);

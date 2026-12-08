@@ -6,14 +6,7 @@ import {
   type RefreshRatesInput,
   ShipFromAddress,
 } from "@woolrus/contracts";
-import {
-  type Db,
-  type DbTx,
-  type LabelStatus,
-  Prisma,
-  type RatesStatus,
-  type WorkflowStatus,
-} from "@woolrus/db";
+import { type Db, type DbTx, Prisma, type RatesStatus, type WorkflowStatus } from "@woolrus/db";
 import { z } from "zod";
 import {
   type Parcel,
@@ -37,7 +30,6 @@ import { loadSettings } from "../settings/service";
 import { buildCustoms, customsLines, customsOrderItemInclude } from "../shipping/customs";
 import { toNumber } from "../units";
 import { isFreight, orderFlow } from "../workflow/flow";
-import { liveLabelStatuses } from "../workflow/gates";
 import { lockOrder } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { resolveShipTo } from "./address";
@@ -117,16 +109,14 @@ const orderInclude = {
     include: {
       box: true,
       items: { include: { orderItem: { include: customsOrderItemInclude } } },
-      labels: { select: { status: true } },
+      // Live labels through their links, so a box on another box's label counts.
+      labelLinks: { where: { live: true }, select: { labelId: true } },
     },
   },
 } as const satisfies Prisma.OrderInclude;
 
-const isLive = (label: { status: LabelStatus }) => liveLabelStatuses.includes(label.status);
-
 const hasLiveLabel = async (tx: DbTx, packageId: string) =>
-  (await tx.shippingLabel.count({ where: { packageId, status: { in: [...liveLabelStatuses] } } })) >
-  0;
+  (await tx.shippingLabelPackage.count({ where: { packageId, live: true } })) > 0;
 
 type FetchOrder = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 type FetchPackage = FetchOrder["packages"][number];
@@ -154,7 +144,7 @@ export function parcel(
  */
 const withoutLiveLabel = {
   discardedAt: null,
-  labels: { none: { status: { in: [...liveLabelStatuses] } } },
+  labelLinks: { none: { live: true } },
 } as const satisfies Prisma.PackageWhereInput;
 
 /**
@@ -280,7 +270,7 @@ export async function fetchRates(
 
   const asked = await Promise.all(
     order.packages
-      .filter((pkg) => !pkg.labels.some(isLive))
+      .filter((pkg) => pkg.labelLinks.length === 0)
       .map(async (pkg) => {
         const size = parcel(pkg);
         // `quoted` is the parcel the providers were asked about. Without one (no parcel yet, or
@@ -492,8 +482,8 @@ async function lockInQa(tx: DbTx, orderId: string) {
  */
 export async function lockRerate(tx: DbTx, orderId: string) {
   const order = await lockInQa(tx, orderId);
-  const live = await tx.shippingLabel.count({
-    where: { package: { orderId }, status: { in: [...liveLabelStatuses] } },
+  const live = await tx.shippingLabelPackage.count({
+    where: { live: true, package: { orderId } },
   });
   if (live > 0) throw new AppError("CONFLICT", "errors.qa.addressLockedByLabel");
   return order;
@@ -536,15 +526,15 @@ export async function refreshRates(
     if (isFreight(await orderFlow(tx, orderId))) {
       throw new AppError("CONFLICT", "errors.carriers.freightNoRates");
     }
-    const labels = await tx.shippingLabel.findMany({
-      where: { package: { orderId }, status: { in: [...liveLabelStatuses] } },
-      select: { status: true, packageId: true },
+    const links = await tx.shippingLabelPackage.findMany({
+      where: { live: true, package: { orderId } },
+      select: { packageId: true, label: { select: { status: true } } },
     });
-    if (labels.some((l) => l.status === "PURCHASING")) {
+    if (links.some((l) => l.label.status === "PURCHASING")) {
       throw new AppError("CONFLICT", "errors.qa.purchaseInProgress");
     }
     const packages = await tx.package.count({ where: { orderId, discardedAt: null } });
-    if (packages > 0 && new Set(labels.map((l) => l.packageId)).size === packages) {
+    if (packages > 0 && new Set(links.map((l) => l.packageId)).size === packages) {
       throw new AppError("CONFLICT", "errors.qa.allPackagesLabelled");
     }
     const generation = await refetch(tx, orderId, "REFRESH");
@@ -604,7 +594,7 @@ export async function getOrderShipping(
               service: { select: { label: true } },
             },
           },
-          labels: { where: { status: { in: [...liveLabelStatuses] } }, select: { id: true } },
+          labelLinks: { where: { live: true }, select: { labelId: true } },
         },
       },
     },
@@ -613,7 +603,7 @@ export async function getOrderShipping(
   const quoteOnly = await quoteOnlyProviders(db);
   return {
     orderId: order.id,
-    refreshable: order.status === "QA" && order.packages.every((p) => p.labels.length === 0),
+    refreshable: order.status === "QA" && order.packages.every((p) => p.labelLinks.length === 0),
     shipTo: {
       status: order.shipToStatus,
       address: storedAddress(order.shipTo),
