@@ -5,7 +5,6 @@ import { AppError, notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { isFloorLine } from "../workflow/floor-lines";
 import { orderFlow } from "../workflow/flow";
-import { liveLabelStatuses } from "../workflow/gates";
 import { type LockedOrder, type LockedUnit, lockUnit } from "../workflow/lock";
 import { stageTarget, type ZoneFlow } from "../workflow/machine";
 import { notifyOrderChanged } from "../workflow/notify";
@@ -128,8 +127,8 @@ async function splitMembers(
   const dissolves = staying.length < 2;
 
   // The label is bought for the group's boxes: void it first (SPEC-combined-orders "Out").
-  const labelled = await tx.shippingLabel.count({
-    where: { status: { in: [...liveLabelStatuses] }, package: { orderId: group.leadOrderId } },
+  const labelled = await tx.shippingLabelPackage.count({
+    where: { live: true, package: { orderId: group.leadOrderId } },
   });
   if (labelled > 0) {
     throw new AppError("CONFLICT", "errors.combine.labelBought", undefined, {
@@ -287,10 +286,10 @@ async function removeFromBoxes(
   }
   const emptied = await tx.package.findMany({
     where: { id: { in: ids }, items: { none: {} } },
-    select: { id: true, _count: { select: { labels: true } } },
+    select: { id: true, _count: { select: { labelLinks: true } } },
   });
-  const withLabels = emptied.filter((p) => p._count.labels > 0).map((p) => p.id);
-  const bare = emptied.filter((p) => p._count.labels === 0).map((p) => p.id);
+  const withLabels = emptied.filter((p) => p._count.labelLinks > 0).map((p) => p.id);
+  const bare = emptied.filter((p) => p._count.labelLinks === 0).map((p) => p.id);
   if (withLabels.length > 0) {
     await tx.package.updateMany({ where: { id: { in: withLabels } }, data: { discardedAt: now } });
   }

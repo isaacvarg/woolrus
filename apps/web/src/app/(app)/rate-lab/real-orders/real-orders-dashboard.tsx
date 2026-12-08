@@ -634,7 +634,11 @@ function Alternatives({ data, cents }: { data: RealOrders; cents: Cents }) {
               <tr key={p.labelId} className="align-top">
                 <td>
                   <a className="link" href={`/orders/${p.orderId}`}>
-                    {t("packageOf", { order: p.orderNumber, number: p.packageNumber })}
+                    {t("packageOf", {
+                      order: p.orderNumber,
+                      number: p.packageNumbers.join("+"),
+                      count: p.packageNumbers.length,
+                    })}
                   </a>
                 </td>
                 <td>{format.dateTime(p.purchasedAt, { dateStyle: "medium" })}</td>

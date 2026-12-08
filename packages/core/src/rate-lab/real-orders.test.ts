@@ -55,11 +55,18 @@ type Spec = {
   status?: LabelStatus;
   fake?: boolean;
   linked?: boolean;
+  /** Indexes of the order's extra boxes (after one per spec) the label also covers, in label order. */
+  covers?: number[];
 };
 
-/** One order per entry of `packages`, its packages bought as each spec says. */
-async function order(chargedCents: number, packages: Spec[]) {
-  const built = await createOrder(db, { packages: packages.map(() => ({})) });
+/**
+ * One order per entry of `packages`, its packages bought as each spec says; `extraBoxes` more
+ * packages have no label of their own.
+ */
+async function order(chargedCents: number, packages: Spec[], extraBoxes = 0) {
+  const built = await createOrder(db, {
+    packages: [...packages, ...Array.from({ length: extraBoxes })].map(() => ({})),
+  });
   await db.order.update({
     where: { id: built.order.id },
     data: { shippingChargedCents: chargedCents },
@@ -111,7 +118,7 @@ async function order(chargedCents: number, packages: Spec[]) {
     }
     const bought = quotes[spec.buy];
     if (!bought) throw new Error("missing quote");
-    await db.shippingLabel.create({
+    const label = await db.shippingLabel.create({
       data: {
         packageId: pkg.id,
         status: spec.status ?? "ACTIVE",
@@ -129,6 +136,14 @@ async function order(chargedCents: number, packages: Spec[]) {
         selectionReason: spec.reason ?? null,
       },
     });
+    // A multi-box label: its first box rides the old columns, the others are link rows.
+    for (const [i, extra] of (spec.covers ?? []).entries()) {
+      const covered = built.packages[packages.length + extra];
+      if (!covered) throw new Error("missing extra box");
+      await db.shippingLabelPackage.create({
+        data: { labelId: label.id, packageId: covered.id, position: i + 2 },
+      });
+    }
   }
   return { ...built, boxIds: built.packages.map((p) => p.boxId) };
 }
@@ -308,7 +323,7 @@ describe("realOrders", () => {
       a.order.number,
     ]);
     expect(result.alternatives.packages[0]).toMatchObject({
-      packageNumber: 1,
+      packageNumbers: [1],
       country: "US",
       state: "TX",
       reason: "FASTER_DELIVERY",
@@ -427,6 +442,24 @@ describe("realOrders", () => {
     expect(real.costVsCharged).toMatchObject({ orders: 1, costCents: 300, chargedCents: 2000 });
     const withFake = await realOrders(db, admin, { includeFake: true }, { now });
     expect(withFake.costVsCharged).toMatchObject({ orders: 1, costCents: 1000 });
+  });
+
+  it("lists a multi-box label once, with its boxes in label order, and costs it once", async () => {
+    const { services } = await carrier("USPS", null, ["usps_ga"]);
+    const quotes = [{ service: services[0] as Service, amountCents: 900 }];
+    const built = await order(
+      2000,
+      [{ quotes, buy: 0, costCents: 900, covers: [0], purchasedAt: "2026-11-01T10:00:00Z" }],
+      1,
+    );
+    const admin = await createActor(db, ["ADMIN"]);
+
+    const result = await realOrders(db, admin, {}, { now });
+    expect(result.choice.packages).toBe(1);
+    expect(result.alternatives.packages).toEqual([
+      expect.objectContaining({ orderId: built.order.id, packageNumbers: [1, 2] }),
+    ]);
+    expect(result.costVsCharged).toMatchObject({ orders: 1, costCents: 900, chargedCents: 2000 });
   });
 
   it("caps the alternatives table, newest first", async () => {

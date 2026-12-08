@@ -5,7 +5,6 @@ import { cancelOpenBooking, isFreightBooked } from "../freight/gates";
 import { clearTrips } from "../packing/trips";
 import { type Actor, assertCan } from "../permissions";
 import { orderFlow } from "../workflow/flow";
-import { liveLabelStatuses } from "../workflow/gates";
 import { lockOrder } from "../workflow/lock";
 import type { ZoneFlow } from "../workflow/machine";
 import { notifyOrderChanged } from "../workflow/notify";
@@ -103,8 +102,8 @@ export async function moveOrderToZone(
     if (!target) throw notFound();
     if (target.archived_at !== null) throw new AppError("CONFLICT", "errors.zones.archived");
 
-    const liveLabels = await tx.shippingLabel.count({
-      where: { status: { in: [...liveLabelStatuses] }, package: { orderId } },
+    const liveLabels = await tx.shippingLabelPackage.count({
+      where: { live: true, package: { orderId } },
     });
     if (liveLabels > 0) throw new AppError("CONFLICT", "errors.zones.liveLabels");
     if (await isFreightBooked(tx, orderId)) {

@@ -27,7 +27,6 @@ import { toNumber } from "../units";
 import { claimExpiryMinutes, holdsClaim, isClaimLive, touchClaim } from "../workflow/claims";
 import { isFloorLine } from "../workflow/floor-lines";
 import { isFreight, orderFlow } from "../workflow/flow";
-import { liveLabelStatuses } from "../workflow/gates";
 import { type LockedOrder, lockUnit } from "../workflow/lock";
 import { notifyOrdersChanged } from "../workflow/notify";
 import { loadCheckSettings } from "./check-inputs";
@@ -139,11 +138,17 @@ export async function lockPackage(tx: DbTx, actor: Actor, packageId: string, now
 }
 
 /**
- * Rates fetched for the package no longer fit it: they go, and a package that had some says it's
- * `STALE`, so QA sees Refresh rates (SPEC-carriers "Rate fetch").
+ * Rates fetched for the package no longer fit it: they go, with those of every rate set it is in
+ * (SPEC-shipment-plans "Quoting"), and a package or set that had some says it's `STALE`, so QA sees
+ * Refresh rates (SPEC-carriers "Rate fetch").
  */
 async function dropRates(tx: DbTx, packageId: string) {
-  await tx.shippingRate.deleteMany({ where: { packageId } });
+  const inSet = { packages: { some: { packageId } } };
+  await tx.shippingRate.deleteMany({ where: { rateSet: inSet } });
+  await tx.rateSet.updateMany({
+    where: { ...inSet, ratesStatus: { not: "NONE" } },
+    data: { ratesStatus: "STALE" },
+  });
   await tx.package.updateMany({
     where: { id: packageId, ratesStatus: { not: "NONE" } },
     data: { ratesStatus: "STALE" },
@@ -394,14 +399,15 @@ export async function deletePackage(
   assertCan(actor, "order.pack");
   return db.$transaction(async (tx) => {
     const { order, pkg } = await lockPackage(tx, actor, packageId, now);
-    const labels = await tx.shippingLabel.findMany({
+    // Through the label's link rows, so a box a multi-box label covers counts too.
+    const links = await tx.shippingLabelPackage.findMany({
       where: { packageId },
-      select: { status: true },
+      select: { live: true },
     });
-    if (labels.some((l) => liveLabelStatuses.includes(l.status))) {
+    if (links.some((l) => l.live)) {
       throw new AppError("CONFLICT", "errors.packing.packageHasLabels");
     }
-    if (labels.length > 0) {
+    if (links.length > 0) {
       await tx.packageItem.deleteMany({ where: { packageId } });
       await tx.package.update({
         where: { id: packageId },

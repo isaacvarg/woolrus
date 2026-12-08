@@ -17,7 +17,6 @@ import { invalidate } from "../packing/service";
 import { type Actor, assertCan } from "../permissions";
 import { reconcilePick } from "../picking/service";
 import { claimExpiryMinutes, touchClaim } from "../workflow/claims";
-import { liveLabelStatuses } from "../workflow/gates";
 import { type LockedOrder, lockOrder, lockOrders } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { displayName, nameFields } from "../workflow/people";
@@ -114,8 +113,8 @@ async function assertVoidable(tx: DbTx, order: LockedOrder) {
   if (order.status === "COMPLETED" || order.status === "CANCELLED") {
     throw new AppError("CONFLICT", "errors.voids.orderClosed");
   }
-  const labels = await tx.shippingLabel.count({
-    where: { package: { orderId: order.id }, status: { in: [...liveLabelStatuses] } },
+  const labels = await tx.shippingLabelPackage.count({
+    where: { live: true, package: { orderId: order.id } },
   });
   if (labels > 0) throw new AppError("CONFLICT", "errors.voids.liveLabels");
 }

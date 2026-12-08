@@ -16,7 +16,6 @@ import { voidListFilter } from "../exceptions/voids-queries";
 import { type Actor, assertCan } from "../permissions";
 import type { CsvExport } from "../rate-lab/exports";
 import { floorLineSql } from "../workflow/floor-lines";
-import { liveLabelStatuses } from "../workflow/gates";
 import { orderListOrderBy, orderListWhere } from "../workflow/queries";
 
 // CSV exports of the All orders, Issues and Voids lists, and of order lines (SPEC-reporting "CSV
@@ -192,10 +191,10 @@ export async function ordersCsv(
     SELECT o.id, o.number, ${customerSql} AS "customerName", o.ordered_at AS "orderedAt",
       o.created_at AS "importedAt", o.status::text AS status, o.priority, o.completed_at AS "completedAt",
       COALESCE(lines.items, 0)::int AS items, COALESCE(lines.units, 0)::int AS units,
-      (SELECT string_agg(l.tracking_number, ' ' ORDER BY pk.number, l.id)
-        FROM packages pk JOIN shipping_labels l ON l.package_id = pk.id
-        WHERE pk.order_id = o.id AND pk.discarded_at IS NULL AND l.tracking_number IS NOT NULL
-          AND l.status::text = ANY(${[...liveLabelStatuses]})) AS tracking
+      (SELECT string_agg(lp.tracking_number, ' ' ORDER BY pk.number, lp.label_id)
+        FROM packages pk JOIN shipping_label_packages lp ON lp.package_id = pk.id AND lp.live
+        WHERE pk.order_id = o.id AND pk.discarded_at IS NULL AND lp.tracking_number IS NOT NULL
+      ) AS tracking
     FROM orders o
     LEFT JOIN LATERAL (
       -- Floor lines and their active units, as the queues count them.

@@ -146,7 +146,8 @@ export const RealOrdersPackage = z.object({
   labelId: Id,
   orderId: Id,
   orderNumber: z.string(),
-  packageNumber: z.number().int(),
+  /** The boxes the label covers, in label order. */
+  packageNumbers: z.array(z.number().int()).min(1),
   purchasedAt: z.date(),
   country: z.string(),
   state: z.string().nullable(),
