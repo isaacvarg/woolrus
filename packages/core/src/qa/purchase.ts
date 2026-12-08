@@ -150,7 +150,7 @@ class Purchase {
       shipFrom: from.data,
       shipTo,
       residential: order.shipToResidential ?? !shipTo.company,
-      package: size,
+      packages: [size],
       items: pkg.items.map((item) => ({
         sku: item.orderItem.sku,
         name: item.orderItem.name,
@@ -224,7 +224,7 @@ class Purchase {
               },
             ],
           },
-          packageNumber: pkg.number,
+          packageNumbers: [pkg.number],
           idempotencyKey: label.idempotencyKey,
           reference: shipment.orderNumber,
           format: "pdf",

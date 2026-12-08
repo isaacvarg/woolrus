@@ -16,11 +16,11 @@ import {
 } from "@woolrus/db";
 import { z } from "zod";
 import {
+  type Parcel,
   PROVIDER_TIMEOUT_MS,
   type ProviderId,
   providerCanPurchase,
   providerIds,
-  type RateRequest,
   type ShipAddress,
   type ShippingProvider,
 } from "../adapters/shipping/provider";
@@ -134,7 +134,7 @@ type FetchPackage = FetchOrder["packages"][number];
 /** The package's outer size and weight, or null when it can't be rated yet. */
 export function parcel(
   pkg: Pick<FetchPackage, "lengthIn" | "widthIn" | "heightIn" | "weightOz" | "box">,
-): RateRequest["package"] | null {
+): Parcel | null {
   const dims = (
     own: Prisma.Decimal | null,
     outer?: Prisma.Decimal | null,
@@ -298,7 +298,7 @@ export async function fetchRates(
           lane,
           {
             ...base,
-            package: size,
+            packages: [size],
             ...(declaration && { customs: declaration.customs }),
             items: pkg.items.map((item) => ({
               sku: item.orderItem.sku,

@@ -27,7 +27,7 @@ const request: Omit<RateRequest, "services"> = {
   shipFrom: { ...shipTo, name: "Warehouse", phone: "512-555-0000" },
   shipTo,
   residential: true,
-  package: { lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 16 },
+  packages: [{ lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 16 }],
   items: [{ sku: "A", name: "A", quantity: 1 }],
 };
 

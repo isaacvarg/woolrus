@@ -1,11 +1,6 @@
 import type { RateError } from "@woolrus/contracts";
 import type { DbTx, Prisma, RateFetchSource, RateFetchTrigger } from "@woolrus/db";
-import type {
-  ProviderId,
-  ProviderRate,
-  RateRequest,
-  ShipAddress,
-} from "../adapters/shipping/provider";
+import type { Parcel, ProviderId, ProviderRate, ShipAddress } from "../adapters/shipping/provider";
 import { compareRates } from "../carriers/compare";
 import { uuidv7 } from "../ids";
 
@@ -35,7 +30,7 @@ export type LogRateFetchInput = {
   residential: boolean;
   international: boolean;
   boxId?: string | null;
-  parcel: RateRequest["package"];
+  parcel: Parcel;
   providerErrors: RateError[];
   rates: LoggedRate[];
   /** The providers of this fetch that are fake adapters (decision 6). */
