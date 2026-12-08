@@ -38,3 +38,12 @@ export const keptLabelsOf = (orderId: string | Prisma.UuidFilter) =>
     orderId,
     packages: { some: { package: { discardedAt: null } } },
   }) satisfies Prisma.ShippingLabelWhereInput;
+
+/** A label's boxes in package order, each with its own tracking number ("Boxes 1+2"). */
+export function boxesOf(label: {
+  packages: { trackingNumber: string | null; package: { number: number } }[];
+}): { number: number; trackingNumber: string | null }[] {
+  return label.packages
+    .map((p) => ({ number: p.package.number, trackingNumber: p.trackingNumber }))
+    .sort((a, b) => a.number - b.number);
+}

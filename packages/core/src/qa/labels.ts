@@ -1,9 +1,10 @@
 import type { MarkLabelNotBoughtInput, QaResult, VoidLabelInput } from "@woolrus/contracts";
-import type { Db } from "@woolrus/db";
+import type { Db, DbTx } from "@woolrus/db";
 import { shippingErrorFromCause } from "../adapters/shipping/errors";
 import { type ShippingProvider, withTimeout } from "../adapters/shipping/provider";
 import { type AdapterFactories, createShippingProviders } from "../adapters/shipping/registry";
 import { recordAudit } from "../audit";
+import { refetch } from "../carriers/rates";
 import { enqueue } from "../enqueue";
 import { AppError, notFound } from "../errors";
 import { JOBS_SCHEMA, queues } from "../jobs";
@@ -133,13 +134,36 @@ export async function voidLabelStep(
       after: { status: approved ? "VOIDED" : "VOID_REJECTED" },
       at: now,
     });
-    const order = await tx.order.findUniqueOrThrow({
-      where: { id: orderId },
-      select: { id: true, status: true },
-    });
-    await notifyOrderChanged(tx, order);
+    const order = await lockOrder(tx, orderId);
+    if (approved && order.status === "QA") await rerateShared(tx, labelId);
+    await notifyOrderChanged(tx, { id: order.id, status: order.status });
     return { orderId, status: approved ? "VOIDED" : "VOID_REJECTED" } as const;
   });
+}
+
+/**
+ * A voided label that covered several boxes leaves them all unlabelled, and the grouping it was
+ * bought for may no longer be the cheapest (SPEC-shipment-plans "Shipping"): their rates, and every
+ * rate set holding one of them, are dropped and the order is quoted again. Boxes on other labels
+ * keep theirs. A one-box label keeps its rates, so QA can buy it again at once, as before.
+ */
+async function rerateShared(tx: DbTx, labelId: string): Promise<void> {
+  const boxes = await tx.shippingLabelPackage.findMany({
+    where: { labelId },
+    select: { packageId: true, package: { select: { orderId: true } } },
+  });
+  const orderId = boxes[0]?.package.orderId;
+  if (boxes.length < 2 || !orderId) return;
+  const packageIds = boxes.map((b) => b.packageId);
+  await tx.shippingRate.deleteMany({
+    where: {
+      OR: [
+        { packageId: { in: packageIds } },
+        { rateSet: { packages: { some: { packageId: { in: packageIds } } } } },
+      ],
+    },
+  });
+  await refetch(tx, orderId, "REFRESH");
 }
 
 // Settling labels whose purchase outcome is unknown, and the sweep for jobs that died

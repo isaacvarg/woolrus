@@ -21,6 +21,7 @@ import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lineAndPackageNoteCounts } from "../notes/targets";
 import { packageMeasuresSelect, toPackageMeasures } from "../packing/measures";
 import { type Actor, assertCan } from "../permissions";
+import { boxesOf, labelBoxes } from "../shipping/label-links";
 import { toOrderDetails } from "../workflow/detail";
 import { orderFlow } from "../workflow/flow";
 import { evaluateGate, type GateSnapshot, loadGateSnapshot } from "../workflow/gates";
@@ -58,7 +59,9 @@ const packageInclude = {
   // Its labels through their links, newest first (SPEC-shipment-plans "QA").
   labelLinks: {
     orderBy: { label: { createdAt: "desc" } },
-    include: { label: { include: { purchasedBy: { select: nameFields } } } },
+    include: {
+      label: { include: { purchasedBy: { select: nameFields }, packages: labelBoxes.packages } },
+    },
   },
 } as const satisfies Prisma.PackageInclude;
 
@@ -184,6 +187,7 @@ const toLabel = (label: LabelRow): QaLabel => ({
   error: label.error,
   purchasedBy: label.purchasedBy ? displayName(label.purchasedBy) : null,
   purchasedAt: label.purchasedAt,
+  packages: boxesOf(label),
 });
 
 type TripRow = PackageRow["checkTrips"][number];

@@ -529,7 +529,15 @@ export async function getOrder(
             where: { live: true },
             select: {
               position: true,
-              label: { select: { quotedAmountCents: true, costCents: true, currency: true } },
+              trackingNumber: true,
+              label: {
+                select: {
+                  quotedAmountCents: true,
+                  costCents: true,
+                  currency: true,
+                  packages: { select: { package: { select: { number: true } } } },
+                },
+              },
             },
             orderBy: { label: { createdAt: "desc" } },
           },
@@ -628,6 +636,10 @@ export async function getOrder(
       liveLabel: p.labelLinks.length > 0,
       // A label covering several boxes is priced once, on its first box.
       labelCost: p.labelLinks[0]?.position === 1 ? labelCost(p.labelLinks[0].label) : null,
+      labelBoxes: (p.labelLinks[0]?.label.packages ?? [])
+        .map((link) => link.package.number)
+        .sort((a, b) => a - b),
+      trackingNumber: p.labelLinks[0]?.trackingNumber ?? null,
       discarded: p.discardedAt !== null,
       noteCount: notes.packages.get(p.id) ?? 0,
     })),

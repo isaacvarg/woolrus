@@ -598,6 +598,11 @@ function PackageCard({
   const format = useFormatter();
   const verified = pkg.rows.filter((r) => r.verifiedQuantity === r.quantity).length;
   const { label } = pkg;
+  // This box's own tracking number: a label covering several boxes has one per box.
+  const boxTracking =
+    label?.packages.find((p) => p.number === pkg.number)?.trackingNumber ??
+    label?.trackingNumber ??
+    null;
   const title =
     pkg.kind === "PALLET"
       ? t("qa.pallet", { number: pkg.number, total })
@@ -644,7 +649,7 @@ function PackageCard({
       {!freight && label && (
         <div className="rounded-box bg-base-200 p-3 text-sm" data-testid="qa-label">
           <div className="font-semibold">{t(labelKeys[label.status])}</div>
-          {label.trackingNumber && <div>{t("qa.tracking", { number: label.trackingNumber })}</div>}
+          {boxTracking && <div>{t("qa.tracking", { number: boxTracking })}</div>}
           {label.costCents !== null && label.quotedAmountCents !== null && (
             <div>
               {t("qa.cost", {
@@ -654,7 +659,9 @@ function PackageCard({
             </div>
           )}
           {label.error && t.has(label.error as never) && <div>{t(label.error as never)}</div>}
-          {canVoid && isVoidable(label) && <VoidLabelButton orderId={orderId} label={label} />}
+          {canVoid && isVoidable(label) && (
+            <VoidLabelButton orderId={orderId} label={label} packageNumber={pkg.number} />
+          )}
           {canSettle && isUnknownPurchase(pkg) && (
             <MarkNotBought orderId={orderId} orderNumber={orderNumber} pkg={pkg} />
           )}
