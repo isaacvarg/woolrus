@@ -78,7 +78,9 @@ test("QA changes a 3-box order's grouping to a dearer one, with a reason", async
 
       // All three boxes on one label: $1.50 more than the cheapest.
       await plans.filter({ hasText: "Boxes 1+2+3" }).click();
-      await expect(dialog.getByText("This grouping costs $1.50 more than the cheapest.")).toBeVisible();
+      await expect(
+        dialog.getByText("This grouping costs $1.50 more than the cheapest."),
+      ).toBeVisible();
       await dialog.getByLabel("Why this grouping? (optional)").click();
       await page.getByRole("option", { name: "Customer requested" }).click();
       await dialog.getByTestId("qa-plan-confirm").click();
