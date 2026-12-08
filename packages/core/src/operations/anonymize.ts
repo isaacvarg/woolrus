@@ -198,7 +198,7 @@ export async function anonymizeOrder(
   if ((await tx.order.count({ where: { id: orderId, ...eligible(cutoff) } })) === 0) return false;
   const order = await tx.order.findUnique({
     where: { id: orderId },
-    include: { packages: { select: { id: true, labels: { select: { id: true } } } } },
+    include: { packages: { select: { id: true, labelLinks: { select: { labelId: true } } } } },
   });
   if (!order || order.piiRedactedAt) return false;
 
@@ -230,7 +230,11 @@ export async function anonymizeOrder(
   const legacy = [
     { entityType: "Order", ids: [orderId] },
     { entityType: "Package", ids: order.packages.map((p) => p.id) },
-    { entityType: "ShippingLabel", ids: order.packages.flatMap((p) => p.labels.map((l) => l.id)) },
+    {
+      entityType: "ShippingLabel",
+      // A multi-box label covers several of the order's boxes: once each.
+      ids: [...new Set(order.packages.flatMap((p) => p.labelLinks.map((l) => l.labelId)))],
+    },
   ].filter(({ ids }) => ids.length > 0);
   const events = await tx.auditEvent.findMany({
     where: {

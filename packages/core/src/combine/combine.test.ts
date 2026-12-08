@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { fullActivity } from "../../test/activity";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder, type OrderSpec } from "../../test/factories";
+import { createLinkedLabel } from "../../test/labels";
 import type { Actor } from "../permissions";
 import { combineOrders } from "./combine";
 
@@ -324,6 +325,30 @@ describe("combineOrders", () => {
       });
       await combine(actor, [a, b]);
       expect(await row(b.id)).toMatchObject({ status: "PENDING" });
+    });
+  });
+
+  it("reads live labels through link rows, and moves a dead label's order with its boxes", async () => {
+    const actor = await admin();
+    const a = await pending({ orderedAt: minutesAgo(60) });
+    const { order: b, packages } = await createOrder(db, {
+      status: "PENDING",
+      shippingAddress: address,
+      orderedAt: minutesAgo(10),
+      packages: [{}, {}],
+    });
+    const label = await createLinkedLabel(db, {
+      orderId: b.id,
+      packageIds: packages.map((p) => p.id),
+    });
+    await expect(combine(actor, [a, b])).rejects.toMatchObject({
+      messageKey: "errors.combine.labelBought",
+    });
+
+    await db.shippingLabel.update({ where: { id: label.id }, data: { status: "VOIDED" } });
+    await combine(actor, [a, b]);
+    expect(await db.shippingLabel.findUniqueOrThrow({ where: { id: label.id } })).toMatchObject({
+      orderId: a.id,
     });
   });
 

@@ -329,8 +329,8 @@ const qa: Stage<QaResult> = {
     });
     if (!row || row.discardedAt) throw notFound();
     // Labels are being bought for what QA saw; nothing on the order changes under them.
-    const buying = await tx.shippingLabel.count({
-      where: { package: { orderId: pkg.orderId }, status: "PURCHASING" },
+    const buying = await tx.shippingLabelPackage.count({
+      where: { package: { orderId: pkg.orderId }, label: { status: "PURCHASING" } },
     });
     if (buying > 0) throw new AppError("CONFLICT", "errors.qa.purchaseInProgress");
     return order;

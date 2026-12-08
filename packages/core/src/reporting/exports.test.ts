@@ -135,6 +135,44 @@ describe("ordersCsv", () => {
     ]);
   });
 
+  it("writes a multi-box label's tracking per box, in package order", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const { order, packages } = await createOrder(db, {
+      number: "1001",
+      packages: [{}, { label: "ACTIVE" }, {}],
+    });
+    const [one, two, three] = packages.map((p) => p.id as string);
+    await db.shippingLabel.updateMany({
+      where: { packageId: two },
+      data: { trackingNumber: "BOX2" },
+    });
+    // One label for boxes 1 and 3: its first box rides the old columns, the second is a link row.
+    const label = await db.shippingLabel.create({
+      data: {
+        packageId: one,
+        status: "ACTIVE",
+        provider: "SHIPSTATION",
+        idempotencyKey: "multi-box",
+        carrierCode: "usps",
+        serviceCode: "usps_ground_advantage",
+        currency: "USD",
+        trackingNumber: "BOX1",
+      },
+    });
+    await db.shippingLabelPackage.create({
+      data: { labelId: label.id, packageId: three as string, position: 2, trackingNumber: "BOX3" },
+    });
+
+    const csv = await ordersCsv(
+      db,
+      admin,
+      { sort: "number", dir: "asc", timeZone: en.timeZone },
+      { locale: "en", now },
+    );
+    const row = (await lines(csv)).find((line) => line.startsWith(`${order.number},`));
+    expect(row?.endsWith(",BOX1 BOX2 BOX3")).toBe(true);
+  });
+
   it("applies the search and writes Spanish headers", async () => {
     const admin = await createActor(db, ["ADMIN"]);
     await createOrder(db, { number: "2001", customerName: "Maria Lopez" });

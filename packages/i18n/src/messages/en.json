@@ -3017,7 +3017,7 @@
       "overNone": "No order cost more than was charged.",
       "alternatives": "Alternatives",
       "alternativesNote": "Showing the newest {shown} of {total} packages.",
-      "packageOf": "#{order} · package {number}",
+      "packageOf": "#{order} · {count, plural, one {package} other {packages}} {number}",
       "days": "{count, plural, one {# day} other {# days}}",
       "bought": "Bought",
       "cheapest": "Cheapest",

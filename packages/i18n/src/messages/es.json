@@ -3017,7 +3017,7 @@
       "overNone": "Ningún pedido costó más de lo cobrado.",
       "alternatives": "Alternativas",
       "alternativesNote": "Se muestran los {shown} paquetes más recientes de {total}.",
-      "packageOf": "#{order} · paquete {number}",
+      "packageOf": "#{order} · {count, plural, one {paquete} other {paquetes}} {number}",
       "days": "{count, plural, one {# día} other {# días}}",
       "bought": "Comprada",
       "cheapest": "Más barata",
