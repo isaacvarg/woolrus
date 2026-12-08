@@ -85,6 +85,7 @@ export type GatePackage = {
     lotUnits: number;
     wrongItemLots: string[];
   }[];
+  /** Selected rate sets covering the package: a plan covers each package exactly once. */
   selectedRates: number;
   activeLabels: number;
   liveLabels: number;
@@ -417,8 +418,13 @@ const snapshotPackageSelect = {
       },
     },
   },
-  rates: { where: { selected: true }, select: { id: true } },
-  labels: { where: { status: { in: [...liveLabelStatuses] } }, select: { status: true } },
+  // SPEC-shipment-plans "QA": the rate sets with a selected rate covering the package, and its live
+  // labels through their links.
+  rateSets: {
+    where: { rateSet: { rates: { some: { selected: true } } } },
+    select: { rateSetId: true },
+  },
+  labelLinks: { where: { live: true }, select: { label: { select: { status: true } } } },
 } satisfies Prisma.PackageSelect;
 
 /**
@@ -535,9 +541,9 @@ export async function loadGateSnapshot(tx: DbTx, orderId: string): Promise<GateS
           .filter((l) => l.status === "WRONG_ITEM")
           .map((l) => l.lotNumber ?? l.lumexiaLotId ?? ""),
       })),
-      selectedRates: p.rates.length,
-      activeLabels: p.labels.filter((l) => l.status === "ACTIVE").length,
-      liveLabels: p.labels.length,
+      selectedRates: p.rateSets.length,
+      activeLabels: p.labelLinks.filter((l) => l.label.status === "ACTIVE").length,
+      liveLabels: p.labelLinks.length,
     })),
   };
 }

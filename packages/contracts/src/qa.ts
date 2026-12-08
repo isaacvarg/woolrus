@@ -108,6 +108,8 @@ export const QaPackage = z.object({
   rows: z.array(QaRow),
   /** The package's live label, or its latest attempt when none is live. */
   label: QaLabel.nullable(),
+  /** The package's own rate set, whose rates the table shows; null before its first fetch. */
+  rateSetId: Id.nullable(),
   /** Every rate fetched for the package, cheapest first, for the rates table. */
   rates: z.array(QaRate),
   /** The selected rate, for the drawer, with QA's reason for it when it isn't the cheapest. */
@@ -186,7 +188,8 @@ const noteNeedsOtherIssue = { path: ["note"], message: "errors.qa.reasonNoteNeed
 
 export const SelectRateInput = z
   .object({
-    packageId: Id,
+    /** The shipment (rate set) the rate belongs to: a single package's set for now. */
+    rateSetId: Id,
     rateId: Id,
     /** Only for a rate that isn't the cheapest one that can be bought. */
     reason: RateSelectionReason.optional(),
@@ -195,10 +198,10 @@ export const SelectRateInput = z
   .refine(noteNeedsOther, noteNeedsOtherIssue);
 export type SelectRateInput = z.infer<typeof SelectRateInput>;
 
-/** Adds, changes or (null) clears the reason for the package's selected rate. */
+/** Adds, changes or (null) clears the reason for the rate set's selected rate. */
 export const SetRateSelectionReasonInput = z
   .object({
-    packageId: Id,
+    rateSetId: Id,
     /** The rate the reason is for: refused when another one was selected meanwhile. */
     rateId: Id,
     reason: RateSelectionReason.nullable(),
@@ -274,18 +277,18 @@ export const qa = {
   selectRate: base
     .route({
       method: "POST",
-      path: "/packages/{packageId}/rates/{rateId}/select",
+      path: "/rate-sets/{rateSetId}/rates/{rateId}/select",
       tags,
-      summary: "Select another of the package's rates",
+      summary: "Select another of the shipment's rates",
     })
     .input(SelectRateInput)
     .output(QaResult),
   setRateSelectionReason: base
     .route({
       method: "POST",
-      path: "/packages/{packageId}/selected-rate/reason",
+      path: "/rate-sets/{rateSetId}/selected-rate/reason",
       tags,
-      summary: "Add, change or clear why the package's selected rate isn't the cheapest",
+      summary: "Add, change or clear why the shipment's selected rate isn't the cheapest",
     })
     .input(SetRateSelectionReasonInput)
     .output(QaResult),

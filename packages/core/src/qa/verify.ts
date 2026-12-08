@@ -95,9 +95,7 @@ export async function setVerified(
     // Read after the lock, so a concurrent repack can't slip in between.
     const row = await tx.packageItem.findUnique({ where: { id: packageItemId } });
     if (!row) throw notFound();
-    if (
-      (await tx.shippingLabel.count({ where: { package: { orderId }, status: "PURCHASING" } })) > 0
-    ) {
+    if ((await tx.shippingLabel.count({ where: { orderId, status: "PURCHASING" } })) > 0) {
       throw new AppError("CONFLICT", "errors.qa.purchaseInProgress");
     }
 

@@ -73,7 +73,11 @@ export function RatesTable({
   const settle = useQaRefetch(orderId);
   const [open, setOpen] = useState(false);
   const select = useMutation({
-    mutationFn: (rateId: string) => client.qa.selectRate({ packageId: pkg.id, rateId }),
+    mutationFn: (rateId: string) => {
+      // Rates always come with their rate set; the table renders none without one.
+      if (!pkg.rateSetId) throw new Error("rates without a rate set");
+      return client.qa.selectRate({ rateSetId: pkg.rateSetId, rateId });
+    },
     ...settle,
   });
   const locked = disabled || hasLiveLabel(pkg);
@@ -170,12 +174,12 @@ export function RatesTable({
           </>
         )}
       </Dialog>
-      {selected && !selected.cheapest && !locked && pkg.selectedRate && (
+      {selected && !selected.cheapest && !locked && pkg.selectedRate && pkg.rateSetId && (
         // Keyed by the rate, so picking another one starts from its (cleared) reason.
         <RateReason
           key={selected.id}
           orderId={orderId}
-          packageId={pkg.id}
+          rateSetId={pkg.rateSetId}
           rateId={selected.id}
           reason={pkg.selectedRate.reason}
           note={pkg.selectedRate.note}
@@ -193,13 +197,13 @@ const noReason = "NONE";
  */
 function RateReason({
   orderId,
-  packageId,
+  rateSetId,
   rateId,
   reason,
   note,
 }: {
   orderId: string;
-  packageId: string;
+  rateSetId: string;
   rateId: string;
   reason: RateSelectionReason | null;
   note: string | null;
@@ -210,7 +214,7 @@ function RateReason({
   const save = useMutation({
     mutationKey: reasonKey(orderId),
     mutationFn: (input: { reason: RateSelectionReason | null; note?: string }) =>
-      client.qa.setRateSelectionReason({ packageId, rateId, ...input }),
+      client.qa.setRateSelectionReason({ rateSetId, rateId, ...input }),
     ...settle,
   });
   const options = [

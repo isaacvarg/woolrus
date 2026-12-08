@@ -12,16 +12,12 @@ import { loadSettings } from "../settings/service";
 import { missingCustomsByPackage } from "../shipping/customs";
 import { toOrderDetails } from "../workflow/detail";
 import { isFreight, orderFlow } from "../workflow/flow";
-import {
-  evaluateGate,
-  type GateSnapshot,
-  liveLabelStatuses,
-  loadGateSnapshot,
-} from "../workflow/gates";
+import { evaluateGate, type GateSnapshot, loadGateSnapshot } from "../workflow/gates";
 import { notifyOrdersChanged } from "../workflow/notify";
 import { completeStage, transition } from "../workflow/service";
 import { labelCostCents, needsCostConfirmation } from "./cost-guard";
 import type { QaOptions } from "./queries";
+import { selectedRateSets } from "./shipments";
 import { lockForQa } from "./verify";
 
 // Complete QA (SPEC-qa "Complete QA"): the request checks the preconditions and records the intent
@@ -33,7 +29,7 @@ export type PurchasePackage = {
   rate: { provider: string; expiresAt: Date | null } | null;
   /** Products missing customs data when the package ships abroad. */
   customsMissing?: readonly string[];
-  /** Statuses of the package's live labels. */
+  /** The package's live labels, through its label links. */
   labels: readonly { status: LabelStatus; storageKey: string | null }[];
 };
 
@@ -84,29 +80,48 @@ export function purchasePreconditions({
   return conditions;
 }
 
+/**
+ * The order's packages (the lead's, in a combined order) with their live labels, read through the
+ * label links, and the selected rate of the rate set covering each (SPEC-shipment-plans "QA").
+ */
+async function packagesToBuy(tx: DbTx, owner: string) {
+  const packages = await tx.package.findMany({
+    where: { orderId: owner, discardedAt: null },
+    orderBy: { number: "asc" },
+    select: {
+      id: true,
+      number: true,
+      labelLinks: {
+        where: { live: true },
+        select: { label: { select: { status: true, storageKey: true } } },
+      },
+    },
+  });
+  const sets = await selectedRateSets(
+    tx,
+    packages.map((p) => p.id),
+  );
+  return packages.map((p) => ({
+    id: p.id,
+    number: p.number,
+    labels: p.labelLinks.map((l) => l.label),
+    // The gate refuses a package two sets cover, so the first is the one.
+    rate: sets.find((s) => s.packageIds.includes(p.id))?.rate ?? null,
+  }));
+}
+
 /** The packages and providers `purchasePreconditions` reads: the lead's, in a combined order. */
 async function loadPurchaseInputs(tx: DbTx, orderId: string) {
   const owner = await packageOwner(tx, orderId);
   const [packages, accounts, customsMissing] = await Promise.all([
-    tx.package.findMany({
-      where: { orderId: owner, discardedAt: null },
-      orderBy: { number: "asc" },
-      select: {
-        number: true,
-        rates: { where: { selected: true }, select: { provider: true, expiresAt: true } },
-        labels: {
-          where: { status: { in: [...liveLabelStatuses] } },
-          select: { status: true, storageKey: true },
-        },
-      },
-    }),
+    packagesToBuy(tx, owner),
     tx.shippingProviderAccount.findMany({ where: { enabled: true }, select: { provider: true } }),
     missingCustomsByPackage(tx, owner),
   ]);
   return {
     packages: packages.map((p) => ({
       number: p.number,
-      rate: p.rates[0] ?? null,
+      rate: p.rate,
       customsMissing: customsMissing.get(p.number),
       labels: p.labels,
     })),
@@ -165,17 +180,7 @@ export async function completeQaWithLabels(
     }
 
     const { leadId: owner, orderIds: members, groupId } = await unitOrders(tx, orderId);
-    const packages = await tx.package.findMany({
-      where: { orderId: owner, discardedAt: null },
-      orderBy: { number: "asc" },
-      include: {
-        rates: { where: { selected: true } },
-        labels: {
-          where: { status: { in: [...liveLabelStatuses] } },
-          select: { status: true, storageKey: true },
-        },
-      },
-    });
+    const packages = await packagesToBuy(tx, owner);
     if (packages.every((p) => p.labels.length > 0 && p.labels.every(isStored))) {
       // The retry after a final move that didn't happen: nothing to buy.
       return transition(
@@ -208,11 +213,13 @@ export async function completeQaWithLabels(
 
     const toBuy = packages.filter((p) => p.labels.length === 0);
     for (const pkg of toBuy) {
-      const rate = pkg.rates[0];
+      const rate = pkg.rate;
       if (!rate) continue; // refused above
+      // The old form (`packageId`) until the contract migration: a trigger adds the label's link.
       await tx.shippingLabel.create({
         data: {
           packageId: pkg.id,
+          orderId: owner,
           status: "PURCHASING",
           provider: rate.provider,
           idempotencyKey: uuidv7(),

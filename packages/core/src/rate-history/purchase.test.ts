@@ -1,6 +1,7 @@
 import type { Db, ShippingRate } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb, testDb } from "../../test/db";
+import { singleRateSetId } from "../../test/factories";
 import { demoService, fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { ShippingError } from "../adapters/shipping/errors";
 import { createMemoryStorage } from "../adapters/storage/memory";
@@ -165,7 +166,7 @@ describe("the whole chain", () => {
     });
 
     await selectRate(db, built.qa, {
-      packageId: pkg.id,
+      rateSetId: await singleRateSetId(db, pkg.id),
       rateId: pricier.id,
       reason: "CARRIER_RELIABILITY",
     });

@@ -62,7 +62,7 @@ export type PackageSpec = {
   /** A freight pallet: no box, 48 × 40 × 50 in unless `dimensions` says otherwise. */
   pallet?: boolean;
   weightOz?: number | null;
-  rates?: { selected: boolean }[];
+  rates?: { selected?: boolean }[];
   label?: LabelStatus | null;
 };
 
@@ -345,6 +345,34 @@ export async function createRate(
       ...overrides,
       carrierId,
       serviceId,
+    },
+  });
+}
+
+/** The package's single-package rate set: its rates' set, made by the first rate written for it. */
+export async function singleRateSetId(db: Db, packageId: string): Promise<string> {
+  const link = await db.rateSetPackage.findFirstOrThrow({
+    where: { packageId, rateSet: { packages: { every: { packageId } } } },
+    select: { rateSetId: true },
+  });
+  return link.rateSetId;
+}
+
+/** A rate set over several of an order's packages (a grouping), keyed by their numbers. */
+export async function createRateSet(
+  db: Db,
+  orderId: string,
+  packages: readonly { id: string; number: number }[],
+) {
+  return db.rateSet.create({
+    data: {
+      orderId,
+      generation: 0,
+      key: packages
+        .map((p) => p.number)
+        .sort((a, b) => a - b)
+        .join("+"),
+      packages: { create: packages.map((p) => ({ packageId: p.id })) },
     },
   });
 }
