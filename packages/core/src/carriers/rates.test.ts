@@ -176,6 +176,46 @@ describe("fetchRates fan-out (SC 8)", () => {
     });
   });
 
+  it("writes each package's rates as its single-package rate set too (SPEC-shipment-plans)", async () => {
+    await catalog("SHIPSTATION", ["demo_ground", "demo_ground_saver"]);
+    const { shipStation } = fakes();
+    const { order, packages, payload } = await inQa({}, 2);
+
+    await fetchRates(db, [shipStation], payload);
+
+    const sets = await db.rateSet.findMany({
+      where: { orderId: order.id },
+      include: { packages: true, rates: { orderBy: { amountCents: "asc" } } },
+      orderBy: { key: "asc" },
+    });
+    expect(sets.map((s) => s.key)).toEqual(["1", "2"]);
+    for (const [i, set] of sets.entries()) {
+      const pkg = packages[i]?.id as string;
+      expect(set).toMatchObject({
+        generation: 1,
+        ratesStatus: "READY",
+        rateErrors: [],
+        fetchedAt: expect.any(Date),
+        packages: [{ packageId: pkg }],
+      });
+      // The same rows as the old per-package form, selection included.
+      const old = await ratesOf(pkg);
+      expect(set.rates.map((r) => [r.id, r.selected])).toEqual(old.map((r) => [r.id, r.selected]));
+      expect(set.rates.filter((r) => r.selected)).toHaveLength(1);
+    }
+
+    // A refetch replaces the rates in the same set.
+    await db.order.update({ where: { id: order.id }, data: { rateGeneration: 2 } });
+    await fetchRates(db, [shipStation], { ...payload, generation: 2 });
+    const again = await db.rateSet.findMany({
+      where: { orderId: order.id },
+      include: { _count: { select: { rates: true } } },
+    });
+    expect(again.map((s) => [s.id, s.generation, s._count.rates]).sort()).toEqual(
+      sets.map((s) => [s.id, 2, s.rates.length]).sort(),
+    );
+  });
+
   it("skips a discarded package: no request for it, no rates stored", async () => {
     await catalog("SHIPSTATION", ["demo_ground"]);
     const { shipStation } = fakes();
