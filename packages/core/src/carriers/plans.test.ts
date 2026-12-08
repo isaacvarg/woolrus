@@ -105,6 +105,46 @@ describe("listPlans", () => {
     expect(plans.map(keys)).not.toContain("2+3 · 1");
   });
 
+  it("doesn't treat alike boxes as one when their own quotes differ", () => {
+    // Boxes 1 and 2 alike, 3 different. Box 2's own quote timed out; the groups came back.
+    const pkgs = packages(3, (i) => (i < 3 ? "a" : "b"));
+    const prices: Record<string, number | null> = {
+      "1": 1000,
+      "2": null,
+      "3": 2000,
+      "1+2": 4000,
+      "1+3": 1500,
+      "2+3": 1500,
+      "1+2+3": 4000,
+    };
+    const sets = allSets(pkgs, (n) => prices[n.join("+")] ?? null);
+
+    const { cheapest } = choosePlan(pkgs, sets, none);
+
+    // 2+3 · 1 = 2500 beats 1+2+3 and 1+2 · 3 (4000); it needs box 1's own quote, which box 2 lacks.
+    expect(cheapest && keys(cheapest)).toBe("1 · 2+3");
+    expect(cheapest?.totalCents).toBe(2500);
+  });
+
+  it("picks the alike box whose own quote is cheaper", () => {
+    const pkgs = packages(3, (i) => (i < 3 ? "a" : "b"));
+    const prices: Record<string, number> = {
+      "1": 1200,
+      "2": 1000,
+      "3": 2000,
+      "1+2": 4000,
+      "1+3": 1500,
+      "2+3": 1500,
+      "1+2+3": 4000,
+    };
+    const sets = allSets(pkgs, (n) => prices[n.join("+")] ?? null);
+
+    const { cheapest } = choosePlan(pkgs, sets, none);
+
+    expect(cheapest && keys(cheapest)).toBe("1+3 · 2");
+    expect(cheapest?.totalCents).toBe(2500);
+  });
+
   it("lists every plan up to 8 packages", () => {
     const pkgs = packages(8);
     expect(listPlans(pkgs, allSets(pkgs, surcharge), none)).toHaveLength(4140);

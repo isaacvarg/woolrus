@@ -113,6 +113,31 @@ function at<T>(items: readonly T[], i: number): T {
   return item;
 }
 
+/** Each package's own (one-box) set's best purchasable rate: its price and service. */
+function singleQuotes<R extends ComparableRate>(
+  sets: readonly PlanRateSet<R>[],
+  quoteOnly: ReadonlySet<ProviderId>,
+): Map<string, string> {
+  const quotes = new Map<string, string>();
+  for (const set of sets) {
+    const [id, ...more] = set.packageIds;
+    if (id === undefined || more.length > 0) continue;
+    const best = cheapestPurchasable(set.rates, quoteOnly);
+    if (!best) continue;
+    quotes.set(
+      id,
+      [
+        best.amountCents,
+        best.deliveryDays ?? "",
+        best.provider,
+        best.serviceCode,
+        best.serviceName,
+      ].join("|"),
+    );
+  }
+  return quotes;
+}
+
 /** A set's kind: how many boxes of each shape it holds, as a mixed-radix index. */
 type SetType = { index: number; digits: number[]; amountCents: number };
 type Cost = { total: number; count: number };
@@ -138,11 +163,15 @@ class PlanSearch<R extends ComparableRate> {
     quoteOnly: ReadonlySet<ProviderId>,
   ) {
     const sorted = [...packages].sort((a, b) => a.number - b.number);
+    const single = singleQuotes(sets, quoteOnly);
     const shapeOf = new Map<string, number>();
     const shapeIndex = new Map<string, number>();
     for (const pkg of sorted) {
       this.numbers.set(pkg.id, pkg.number);
-      const shape = pkg.shape ?? `id:${pkg.id}`;
+      // Group answers are copied between alike sets, but each box's own quote is fetched on its
+      // own: alike boxes are only interchangeable while those match too (a timeout, a price move).
+      const shape =
+        pkg.shape === undefined ? `id:${pkg.id}` : `${pkg.shape}\n${single.get(pkg.id) ?? "-"}`;
       let s = shapeIndex.get(shape);
       if (s === undefined) {
         s = this.shapes.length;
