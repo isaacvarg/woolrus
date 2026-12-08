@@ -75,8 +75,8 @@ test("Pick screen: the opened menu drawer covers the pinned bars", async ({ page
     await expect
       .poll(() =>
         page.evaluate(
-          ([px, py]) => !!document.elementFromPoint(px, py)?.closest(".drawer-side"),
-          [x, y],
+          (point) => !!document.elementFromPoint(point.x, point.y)?.closest(".drawer-side"),
+          { x, y },
         ),
       )
       .toBe(true);
