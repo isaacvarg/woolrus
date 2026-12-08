@@ -5,6 +5,7 @@ import { signInAs } from "./support/auth";
 import { openInQueue, storeWithOrder } from "./support/import";
 import { addSkuCondition, deleteInsertRules, insertsTag } from "./support/inserts";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { pickWholeLine } from "./support/picking";
 import { inZone } from "./support/zones";
 
 // The inserts journey end to end (SPEC-inserts success criterion 15, #330), desktop and tablet. An
@@ -84,7 +85,6 @@ async function importOrder(tag: string, sku: string) {
 // take longer than the default 5 s.
 const slowRender = { timeout: 30_000 };
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" });
 
 test("an Admin adds a rule; imported orders get the samples, picked like any line, and one is removed", async ({
@@ -161,17 +161,20 @@ test("an Admin adds a rule; imported orders get the samples, picked like any lin
     const card = cards.filter({ hasText: sample.name });
     await expect(card).toHaveCount(1, slowRender);
     await expect(card.locator(".badge")).toHaveCount(0);
-    await card.getByRole("button", { name: new RegExp(`^${escapeRegExp(sample.name)}`) }).click();
-    await expect(card.getByTestId("pick-status")).toContainText("Picked");
+    await pickWholeLine(card);
   }
   await expect(page.getByText(kit.name)).toHaveCount(0);
   await expect(page.getByText(ruleName)).toHaveCount(0);
   await expect(page.getByText(/Added by/)).toHaveCount(0);
   // Then the rest of the order, whatever else it holds.
-  const open = page.locator('[data-testid="pick-card"] button[aria-pressed="false"]');
+  // A card's first button is its body, disabled once the line is picked.
+  const open = page.locator('[data-testid="pick-card"]:has(> button:first-child:not([disabled]))');
   while ((await open.count()) > 0) {
     const before = await open.count();
-    await open.first().click();
+    // Not pickWholeLine: a picked card moves down, so `open.first()` would be another card.
+    const all = open.first().getByRole("button", { name: /^Pick all of / });
+    if ((await all.count()) > 0) await all.click();
+    else await open.first().getByRole("button").first().click();
     await expect(open).toHaveCount(before - 1);
   }
   await expect(page.getByTestId("pick-progress")).toHaveText(/^(\d+) of \1 lines picked$/);

@@ -49,18 +49,26 @@ test("a batch completes its ready orders, says what the other still needs, and f
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
+  // Each order has 2 units and a tap counts one (#335): slot 1's first, then its last below.
+  const slot1 = page.getByRole("button", { name: /^Slot 1, order/ });
+  await slot1.click();
+  await expect(page.getByTestId("chip-1")).toContainText("1 of 2");
+  await expect(completeReady).toHaveText("Complete ready orders (0)");
   const pickLine = /\/rpc\/picking\/pickLine/;
   await page.route(pickLine, async (route) => {
     await held;
     await route.continue();
   });
-  await page.getByRole("button", { name: /^Slot 1, order/ }).click();
+  await slot1.click();
   await expect(completeReady).toHaveText("Complete ready orders (1)");
   await expect(completeReady).toBeDisabled();
   release();
   await expect(completeReady).toBeEnabled();
   await page.unroute(pickLine);
-  await page.getByRole("button", { name: /^Slot 3, order/ }).click();
+  const slot3 = page.getByRole("button", { name: /^Slot 3, order/ });
+  await slot3.click();
+  await expect(page.getByTestId("chip-3")).toContainText("1 of 2");
+  await slot3.click();
   await expect(page.getByTestId("chip-3")).toHaveAttribute("data-status", "PICKED");
   await expect(completeReady).toHaveText("Complete ready orders (2)");
 

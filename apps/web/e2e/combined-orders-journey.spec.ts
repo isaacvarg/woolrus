@@ -3,6 +3,7 @@ import { createStoreAdapter, pushToWoo, syncOrders } from "@woolrus/core";
 import { createDb, type Order } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { pickWholeLine } from "./support/picking";
 import { rateWithDemo, runDemoPurchase } from "./support/qa";
 import { withSettingsLock } from "./support/settings-lock";
 import { createStoreOrder, deleteStoreOrder } from "./support/woo";
@@ -151,7 +152,7 @@ test("combine from suggestions, pick and pack on a tablet, one label, ship, both
         new RegExp(`#${escapeRegExp(lead.number)}`),
         new RegExp(`#${escapeRegExp(member.number)}`),
       ]);
-      await pick.getByRole("button", { name: new RegExp(`^${product}`) }).click();
+      await pickWholeLine(pick);
       await expect(tablet.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked");
       await tablet.getByRole("button", { name: "Done", exact: true }).click();
       await expect(tablet).toHaveURL(inZone("/queue/pending"), slowRender);

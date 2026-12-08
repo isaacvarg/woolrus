@@ -81,8 +81,9 @@ taken.
 
 1. As a picker, I tap **Begin Picking** on a Pending order and get its pick screen: a card per line with the
    image, name, SKU, size/pack and checkout options, and the quantity in large type. Lines are in shelf order.
-2. I tap a card and it turns green and drops to the bottom; tapping again undoes it. For a line of 6, a stepper
-   lets me record 4 so far.
+2. I tap a card and it counts one unit, as packing does; a line of 1 turns green and drops to the bottom. For a
+   line of 6, four taps record 4 so far, and **Pick all** fills the rest. A picked card can't be tapped; − takes
+   one back. *(Amendment 4)*
 3. I scan the jar with the Bluetooth scanner. The matching card counts one more and flashes green. If I scanned
    the wrong product, the screen goes red, says what I scanned, and nothing changes.
 4. A line isn't on the shelf. I mark it **Out of Stock** with how many I did find and a short note. The order
@@ -205,8 +206,8 @@ stale after a burst of optimistic taps. Transitions keep checking `expectedVersi
 | `markOutOfStock` | `itemId`, `foundQuantity` (0…active − 1), `note` (1–500) | `OUT_OF_STOCK`, `pickedQuantity = foundQuantity`, plus an internal note on the line. `idempotencyKey` (it creates a note). |
 | `substitute` | `itemId`, `substitute` (1–200), `note?` (≤500) | `SUBSTITUTED`, `pickedQuantity = active`, `substitutionNote = substitute`, plus an internal note on the line ("Substituted: …"). `idempotencyKey`. |
 
-A tap on a card is `pickLine` (full) when the line isn't `PICKED`, else `unpickLine`. The stepper sends `pickLine`
-with a quantity. The client applies each result optimistically and rolls back on error (NFR-PERF-02: server
+A tap on a card or batch chip is `pickLine` with one more than is picked, and does nothing on a done line
+(Amendment 4). − sends `pickLine` with one fewer (`unpickLine` at 0), and **Pick all** sends `pickLine` (full). The client applies each result optimistically and rolls back on error (NFR-PERF-02: server
 confirm under 300 ms p95).
 
 **Line notes.** `notes` gains `createTextNote(tx, actor, { orderId, orderItemId, content })`: an internal,
@@ -562,8 +563,8 @@ in the service like other enums. No hand-written SQL.
 
 - **`pick/[orderId]`:** the pick screen. Header with order number, customer, priority, customer note, and
   done/total. Cards at least 160 px tall (NFR-UX-01) in one or two columns by width: image, name, SKU, attributes,
-  bin, big quantity ("2 of 3"), status colour and icon (not colour alone, NFR-UX-05), note count. Tap toggles; a
-  menu on each card has quantity, Out of Stock, Substituted, Unpick, Add note. Out of Stock and Substituted open
+  bin, big quantity ("2 of 3"), status colour and icon (not colour alone, NFR-UX-05), note count. A tap adds one
+  unit; under the card, − and (for more than one) **Pick all (n left)**; a on each card has quantity, Out of Stock, Substituted, Unpick, Add note. Out of Stock and Substituted open
   React Aria dialogs. A scan result banner (green with the line, red with the reason, or the admin's **Link this
   code** button) with a short sound, announced through an `aria-live` region. Footer: **Done**, **Done, next
   order**, **Done, open in Packing** (only with `order.pack`), Hold. A refused completion shows the unmet gate list.
@@ -869,6 +870,18 @@ batch-card,queue-table}.tsx`, `apps/web/src/app/(app)/settings/{pick-groups/**,p
 4. **A turned-away order moves on** like any non-matching order: next group, then the catch-all. No new
    "excluded" bucket; the admin controls the outcome with the group order.
 5. **Default `any`,** so the migration changes nothing on the floor until an admin opts a group in.
+
+### Amendment 4 (2026-12-08, issue #335)
+
+One tap is one unit, not the whole line, the same as a tap on a packing card. Pickers count units off the shelf
+one at a time, and a tap that picked a stack of 6 hid a miscount.
+
+1. **A tap adds one unit** on the pick card and on a batch chip (`pickLine` with `pickedQuantity + 1`).
+2. **A done card can't be tapped,** as packing disables a card with nothing left. Undo is − (one unit back), so a
+   stray tap never wipes a picked line. A batch chip sets or clears its count from **How many picked** in its menu.
+3. **+ becomes Pick all (n left)** on lines of more than one, since + now does what a tap does. Packing's
+   **Put everything left here** is the model.
+4. **No server change:** `pickLine` already takes a quantity; the client sends the new count.
 
 ## Open questions
 

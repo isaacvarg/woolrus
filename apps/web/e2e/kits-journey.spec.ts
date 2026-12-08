@@ -3,6 +3,7 @@ import { syncOrders } from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { openInQueue, storeWithOrder } from "./support/import";
+import { pickWholeLine } from "./support/picking";
 import { inZone } from "./support/zones";
 
 // The kits journey end to end (SPEC-kits success criterion 14, #306), desktop and tablet. An Admin
@@ -131,10 +132,7 @@ test("an Admin creates the 4-pack's kit, and an imported pack order is picked, p
   await expect(cards.first()).toContainText("0 of 8");
   await expect(page.getByText(pack.name)).toHaveCount(0);
   await expect(page.getByText("Bought as a pack")).toHaveCount(0);
-  await cards
-    .first()
-    .getByRole("button", { name: new RegExp(`^${escapeRegExp(gallon.name)}`) })
-    .click();
+  await pickWholeLine(cards.first());
   await expect(page.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked");
   await page.getByRole("button", { name: "Done, open in Packing" }).click();
   await expect(page).toHaveURL(inZone(`/pack/${order.id}`), slowRender);

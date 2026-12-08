@@ -12,7 +12,7 @@ import type {
 } from "@woolrus/contracts";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { ToggleButton } from "react-aria-components";
+import { Button } from "react-aria-components";
 import { StationBar } from "@/components/station-bar";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
@@ -20,9 +20,9 @@ import { client, orpc } from "@/lib/orpc";
 import { playScanSound, useScanner } from "@/lib/scanner";
 import { randomUUID } from "@/lib/uuid";
 import { LineMenu } from "../../../z/[zone]/pick/[orderId]/line-dialogs";
+import { OrderChips } from "../../../z/[zone]/pick/[orderId]/pick-card";
 import {
   canLinkOf,
-  OrderChips,
   ScanBanner,
   type ScanOutcome,
 } from "../../../z/[zone]/pick/[orderId]/pick-screen";
@@ -401,10 +401,10 @@ function Chip({
       data-scanned={scanned || undefined}
       data-status={line.pickStatus}
     >
-      <ToggleButton
-        isSelected={done}
-        isDisabled={!canAct}
-        onChange={() => write.mutate(done ? 0 : line.quantity)}
+      <Button
+        // A tap counts one unit (#335); "How many picked" in the menu sets or undoes a count.
+        isDisabled={!canAct || done}
+        onPress={() => write.mutate(line.pickedQuantity + 1)}
         aria-label={t("pickBatch.chip", {
           slot: chip.slot,
           number: chip.number,
@@ -428,7 +428,7 @@ function Chip({
             {statusText}
           </span>
         </span>
-      </ToggleButton>
+      </Button>
       <LineMenu line={line} disabled={!canAct} scope={scope} quantity onResult={apply} />
     </li>
   );

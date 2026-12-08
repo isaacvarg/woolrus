@@ -4,6 +4,7 @@ import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { crew, openInQueue, storeWithOrder } from "./support/import";
 import { chooseOrderAction } from "./support/orders";
+import { pickWholeLine } from "./support/picking";
 import { withSettings, withSettingsLock } from "./support/settings-lock";
 import { fakeStoreFor } from "./support/shipping";
 
@@ -127,10 +128,7 @@ test("a freight order goes from import to picked up, booked twice, and is comple
   await expect(page.getByRole("heading", { name: `Pick #${order.number}` })).toBeVisible(
     slowRender,
   );
-  await page
-    .getByTestId("pick-card")
-    .getByRole("button", { name: /^E2E pail/ })
-    .click();
+  await pickWholeLine(page.getByTestId("pick-card"));
   await expect(page.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked", slowRender);
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect.poll(async () => (await orderRow(order.id)).status, slowRender).toBe("QA");
