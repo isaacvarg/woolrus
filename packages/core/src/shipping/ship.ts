@@ -34,7 +34,7 @@ export async function shipOrders(
     const unprinted = await db.order.findMany({
       where: {
         id: { in: [...new Set(owners.values())] },
-        packages: { some: { labels: { some: { status: "ACTIVE", printCount: 0 } } } },
+        shippingLabels: { some: { status: "ACTIVE", printCount: 0 } },
       },
       select: { number: true },
       orderBy: { number: "asc" },

@@ -215,35 +215,53 @@ export function noteText(note: NoteToPush): string {
 }
 
 /**
- * The order's active labels that have a number, in package order: in a combined order, the lead's,
- * which every member shares.
+ * The tracking numbers of the order's active labels, one per box they cover, in package order: in
+ * a combined order, the lead's, which every member shares. A box is read from its label link
+ * (SPEC-shipment-plans "Shipping"), so a label covering several boxes gives one entry per box.
  */
-async function numberedLabels(db: Db, orderId: string) {
-  return db.shippingLabel.findMany({
+async function numberedBoxes(db: Db, orderId: string) {
+  const links = await db.shippingLabelPackage.findMany({
     where: {
-      status: "ACTIVE",
       trackingNumber: { not: null },
-      package: { orderId: await packageOwner(db, orderId), discardedAt: null },
+      package: { discardedAt: null },
+      label: { status: "ACTIVE", orderId: await packageOwner(db, orderId) },
     },
-    include: {
+    select: {
+      labelId: true,
+      packageId: true,
+      position: true,
+      trackingNumber: true,
+      wooTrackingId: true,
       package: { select: { number: true } },
-      carrier: { select: { name: true, label: true } },
+      label: {
+        select: {
+          carrierCode: true,
+          createdAt: true,
+          carrier: { select: { name: true, label: true } },
+        },
+      },
     },
-    orderBy: [{ package: { number: "asc" } }, { createdAt: "asc" }],
   });
+  return links
+    .map((l) => ({ ...l, trackingNumber: l.trackingNumber ?? "" }))
+    .sort(
+      (a, b) =>
+        a.package.number - b.package.number ||
+        a.label.createdAt.getTime() - b.label.createdAt.getTime(),
+    );
 }
 
-const providerOf = (label: Awaited<ReturnType<typeof numberedLabels>>[number]) =>
+const providerOf = (box: Awaited<ReturnType<typeof numberedBoxes>>[number]) =>
   trackingProvider(
-    label.carrierCode,
-    label.carrier?.label ?? label.carrier?.name ?? null,
-    label.trackingNumber ?? "",
+    box.label.carrierCode,
+    box.label.carrier?.label ?? box.label.carrier?.name ?? null,
+    box.trackingNumber,
   );
 
 /**
- * One AST item per label that has none stored. The order's items are listed once, so a label whose
- * add succeeded but whose response was lost is matched by its number instead of added again.
- * A label stores one item id, its owner's: a combined order's other members match by number only.
+ * One AST item per box whose link has none stored. The order's items are listed once, so a box
+ * whose add succeeded but whose response was lost is matched by its number instead of added again.
+ * A link stores one item id, its owner's: a combined order's other members match by number only.
  */
 async function pushTrackingItems(
   db: Db,
@@ -252,22 +270,22 @@ async function pushTrackingItems(
   wooId: number,
 ): Promise<void> {
   const owner = (await packageOwner(db, orderId)) === orderId;
-  const pending = (await numberedLabels(db, orderId)).filter(
-    (l) => !owner || l.wooTrackingId === null,
+  const pending = (await numberedBoxes(db, orderId)).filter(
+    (b) => !owner || b.wooTrackingId === null,
   );
   if (pending.length === 0) return;
   const items = await store.listShipmentTrackings(wooId);
   const taken = new Set<string>();
-  for (const label of pending) {
-    const number = label.trackingNumber ?? "";
+  for (const box of pending) {
+    const number = box.trackingNumber;
     const match = items.find((i) => i.trackingNumber === number && !taken.has(i.trackingId));
     let trackingId = match?.trackingId;
     if (trackingId === undefined) {
-      const provider = providerOf(label);
+      const provider = providerOf(box);
       trackingId = (
         await store.addShipmentTracking(wooId, {
           trackingNumber: number,
-          dateShipped: label.createdAt.toISOString().slice(0, 10),
+          dateShipped: box.label.createdAt.toISOString().slice(0, 10),
           provider: provider.custom
             ? { name: provider.name, custom: true, link: provider.link }
             : { name: provider.name, custom: false },
@@ -275,22 +293,37 @@ async function pushTrackingItems(
       ).trackingId;
     }
     taken.add(trackingId);
-    if (owner) {
-      await db.shippingLabel.update({
-        where: { id: label.id },
-        data: { wooTrackingId: trackingId },
-      });
-    }
+    if (owner) await storeWooTrackingId(db, box, trackingId);
   }
 }
 
-/** One line per active label, in package order; null when the order has no label with a number. */
+/**
+ * Stores the item id on the box's link. The label's own column is the old form, written for the
+ * first box until the contract migration drops it (SPEC-shipment-plans "Rollout").
+ */
+async function storeWooTrackingId(
+  db: Db,
+  box: { labelId: string; packageId: string; position: number },
+  wooTrackingId: string,
+): Promise<void> {
+  await db.$transaction(async (tx) => {
+    await tx.shippingLabelPackage.update({
+      where: { labelId_packageId: { labelId: box.labelId, packageId: box.packageId } },
+      data: { wooTrackingId },
+    });
+    if (box.position === 1) {
+      await tx.shippingLabel.update({ where: { id: box.labelId }, data: { wooTrackingId } });
+    }
+  });
+}
+
+/** One line per box of the active labels, in package order; null when none has a number. */
 async function trackingNoteText(db: Db, orderId: string): Promise<string | null> {
-  const labels = await numberedLabels(db, orderId);
-  if (labels.length === 0) return null;
-  const lines = labels.map((label) => {
-    const provider = providerOf(label);
-    return `Package ${label.package?.number}: ${provider.name} ${label.trackingNumber}${provider.link ? `, ${provider.link}` : ""}`;
+  const boxes = await numberedBoxes(db, orderId);
+  if (boxes.length === 0) return null;
+  const lines = boxes.map((box) => {
+    const provider = providerOf(box);
+    return `Package ${box.package.number}: ${provider.name} ${box.trackingNumber}${provider.link ? `, ${provider.link}` : ""}`;
   });
   return `Your order has shipped:\n${lines.join("\n")}`;
 }

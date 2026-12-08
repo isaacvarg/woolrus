@@ -4,6 +4,7 @@ import { PDFDocument } from "pdf-lib";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { coverBoxes } from "../../test/label-links";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import { AppError } from "../errors";
 import { createLabelPrint, labelPrintPdf, orderPrintableLabels, PRINT_TTL_MS } from "./print";
@@ -234,5 +235,59 @@ describe("Ready queue print columns", () => {
     expect((await row())?.printState).toEqual({ kind: "printed", times: 1 });
     await createLabelPrint(db, shipper, { orderIds: [a.order.id], idempotencyKey: key() });
     expect((await row())?.printState).toEqual({ kind: "printed", times: 2 });
+  });
+});
+
+describe("labels covering several boxes (SPEC-shipment-plans)", () => {
+  /** Boxes 1–3: box 2 has its own label (marker 200); box 3's label also covers box 1 (marker 130). */
+  async function sharedOrder() {
+    const built = await createOrder(db, {
+      status: "READY",
+      packages: [{}, { label: "ACTIVE" }, { label: "ACTIVE" }],
+    });
+    const [, two, three] = built.packages;
+    const own = await db.shippingLabel.findFirstOrThrow({ where: { packageId: two?.id } });
+    const shared = await db.shippingLabel.findFirstOrThrow({ where: { packageId: three?.id } });
+    await coverBoxes(db, shared.id, [built.packages[0]?.id as string]);
+    await storeLabel(own.id, 200);
+    await storeLabel(shared.id, 130);
+    return { order: built.order, own, shared };
+  }
+
+  it("prints a shared label once, sorted by its first box", async () => {
+    const shipper = await createActor(db, ["SHIPPER"]);
+    const { order, own, shared } = await sharedOrder();
+
+    const { printId, labelCount } = await createLabelPrint(db, shipper, {
+      orderIds: [order.id],
+      idempotencyKey: key(),
+    });
+    expect(labelCount).toBe(2);
+    expect(await widths(await labelPrintPdf(db, shipper, storage, printId))).toEqual([130, 200]);
+    expect(
+      (await orderPrintableLabels(db, shipper, { orderId: order.id })).map((l) => [
+        l.id,
+        l.packageNumber,
+        l.printCount,
+      ]),
+    ).toEqual([
+      [shared.id, 1, 1],
+      [own.id, 2, 1],
+    ]);
+  });
+
+  it("counts the Ready queue's print state per label", async () => {
+    const { listQueue } = await import("../workflow/queries");
+    const shipper = await createActor(db, ["SHIPPER"]);
+    const { order, shared } = await sharedOrder();
+    const row = async () =>
+      (
+        await listQueue(db, shipper, { zoneId: await standardZoneId(db), stage: "READY" })
+      ).rows.find((r) => r.id === order.id);
+
+    await createLabelPrint(db, shipper, { labelIds: [shared.id], idempotencyKey: key() });
+    expect(await row()).toMatchObject({ packageCount: 3, printState: { kind: "partial" } });
+    await createLabelPrint(db, shipper, { orderIds: [order.id], idempotencyKey: key() });
+    expect((await row())?.printState).toEqual({ kind: "printed", times: 1 });
   });
 });
