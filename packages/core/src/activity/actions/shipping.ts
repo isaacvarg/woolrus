@@ -34,6 +34,17 @@ export const shippingActions = defineActions({
     groups: false,
     describe: (row) => ({ params: { rateReason: rateReason(row.after) } }),
   },
+  /** QA chose how the boxes are grouped into shipments (SPEC-shipment-plans "QA"). */
+  "plan.select": {
+    category: "shipping",
+    groups: false,
+    describe: (row) => ({
+      params: {
+        shipments: list(row.after, "keys").length,
+        rateReason: rateReason(row.after),
+      },
+    }),
+  },
   "shipTo.useOriginal": { category: "shipping", groups: false },
   "shipTo.recheck": { category: "shipping", groups: false },
   "labels.purchaseRequested": {

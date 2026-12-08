@@ -1297,7 +1297,28 @@
     "pallet": "Tarima {number} de {total}",
     "palletTile": "Tarima {number}, {verified} de {total} verificados",
     "lines": "Artículos recolectados",
-    "linesHint": "Revisa los artículos recolectados antes de empacarlos."
+    "linesHint": "Revisa los artículos recolectados antes de empacarlos.",
+    "plans": {
+      "title": "Envíos",
+      "summary": "{count, plural, one {# etiqueta} other {# etiquetas}} · {total}",
+      "saving": "ahorra {amount} frente a una etiqueta por caja",
+      "fetching": "Buscando agrupaciones más baratas…",
+      "change": "Cambiar",
+      "boxes": "{count, plural, one {Caja {boxes}} other {Cajas {boxes}}}",
+      "ratesFor": "Envío de {boxes}",
+      "dialogTitle": "Agrupar las cajas en envíos",
+      "loading": "Cargando agrupaciones…",
+      "labels": "{count, plural, one {# etiqueta} other {# etiquetas}}",
+      "cheapest": "La más barata",
+      "onePerBox": "Una etiqueta por caja",
+      "current": "Actual",
+      "shipmentLine": "{boxes} · {service} · {price}",
+      "dearer": "Esta agrupación cuesta {amount} más que la más barata.",
+      "reasonLabel": "¿Por qué esta agrupación? (opcional)",
+      "back": "Atrás",
+      "use": "Usar esta agrupación",
+      "shipsWith": "Va con {boxes}"
+    }
   },
   "pick": {
     "title": "Surtir #{number}",
