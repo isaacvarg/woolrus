@@ -93,6 +93,7 @@ export function RateChoice({
   selectedRate,
   title,
   locked,
+  chipTestId = "qa-rate-chosen",
 }: {
   orderId: string;
   rateSetId: string | null;
@@ -100,6 +101,8 @@ export function RateChoice({
   selectedRate: { reason: RateSelectionReason | null; note: string | null } | null;
   title: string;
   locked: boolean;
+  /** The chosen-rate chip's test id; the Shipments panel's copy differs from the box card's. */
+  chipTestId?: string;
 }) {
   const t = useTranslations();
   const format = useFormatter();
@@ -127,7 +130,7 @@ export function RateChoice({
             service: selected.serviceName,
             price: money(format, selected.amountCents),
           })}
-          data-testid="qa-rate-chosen"
+          data-testid={chipTestId}
           data-expired={selected.expired || undefined}
           className={`btn-outline h-auto min-h-12 w-full flex-wrap justify-start gap-x-3 gap-y-1 whitespace-normal py-2 text-start ${
             selected.expired ? "btn-warning" : ""
@@ -142,7 +145,7 @@ export function RateChoice({
       ) : (
         <Button
           onPress={() => setOpen(true)}
-          data-testid="qa-rate-chosen"
+          data-testid={chipTestId}
           className={`h-auto min-h-12 w-full gap-2 whitespace-normal ${locked ? "btn-outline" : "btn-primary"}`}
         >
           <Truck className="size-5 shrink-0" aria-hidden="true" />

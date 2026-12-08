@@ -95,6 +95,7 @@ export function ShipmentsPanel({ view, disabled }: { view: QaView; disabled: boo
                 selectedRate={shipment.selectedRate}
                 title={t("qa.plans.ratesFor", { boxes: boxes(shipment.packageNumbers) })}
                 locked={disabled || liveLabel(shipment)}
+                chipTestId="qa-shipment-rate"
               />
             </li>
           ))}
