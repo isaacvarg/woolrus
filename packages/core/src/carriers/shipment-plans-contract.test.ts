@@ -140,6 +140,53 @@ async function leaveGaps(s: Awaited<ReturnType<typeof seed>>) {
   await db.query(`UPDATE shipping_labels SET order_id = NULL WHERE id = $1`, [s.labels[1]]);
 }
 
+/**
+ * A grouping as release 1 writes it: boxes 3 and 4 quoted together (set "3+4", its rate also
+ * carrying the old `package_id` = box 3) and bought on one ACTIVE label (old `package_id` = box 3,
+ * so the trigger writes link 1; link 2 inserted by the purchase), each box with its own tracking
+ * number and Woo id, the label's old columns matching box 3's.
+ */
+async function seedGroup(s: Awaited<ReturnType<typeof seed>>) {
+  const one = async <T>(sql: string, params: unknown[] = []) =>
+    (await db.query(sql, params)).rows[0] as T;
+  const [three, four] = (
+    await db.query<{ id: string }>(
+      `INSERT INTO packages (id, order_id, number, updated_at)
+       SELECT gen_random_uuid(), $1, n, now() FROM generate_series(3, 4) n RETURNING id`,
+      [s.orderId],
+    )
+  ).rows.map((r) => r.id) as [string, string];
+  const set = await one<{ id: string }>(
+    `INSERT INTO rate_sets (id, order_id, generation, key, rates_status, updated_at)
+     VALUES (gen_random_uuid(), $1, 1, '3+4', 'READY', now()) RETURNING id`,
+    [s.orderId],
+  );
+  await db.query(
+    `INSERT INTO rate_set_packages (rate_set_id, package_id) VALUES ($1, $2), ($1, $3)`,
+    [set.id, three, four],
+  );
+  const rate = await one<{ id: string }>(
+    `INSERT INTO shipping_rates (id, package_id, rate_set_id, provider, carrier_id, service_id,
+       carrier_code, service_code, service_name, amount_cents, currency, selected)
+     SELECT gen_random_uuid(), $1, $2, provider, carrier_id, service_id, carrier_code, service_code,
+       service_name, 1100, currency, true FROM shipping_rates LIMIT 1 RETURNING id`,
+    [three, set.id],
+  );
+  const label = await one<{ id: string }>(
+    `INSERT INTO shipping_labels (id, package_id, status, provider, idempotency_key, carrier_code,
+       service_code, currency, tracking_number, woo_tracking_id, updated_at)
+     VALUES (gen_random_uuid(), $1, 'ACTIVE', 'SHIPSTATION', gen_random_uuid()::text, 'usps',
+       'usps_ground_advantage', 'USD', '1Z3', 'w-3', now()) RETURNING id`,
+    [three],
+  );
+  await db.query(
+    `INSERT INTO shipping_label_packages (label_id, package_id, position, tracking_number,
+       woo_tracking_id) VALUES ($1, $2, 2, '1Z4', 'w-4')`,
+    [label.id, four],
+  );
+  return { boxes: [three, four], set: set.id, rate: rate.id, label: label.id };
+}
+
 describe("the contract migration", () => {
   // Each a bug in release 1's double writes, on box 1's rows (box 2's are the backfill's gaps).
   it.each([
@@ -190,6 +237,7 @@ describe("the contract migration", () => {
   it("backfills a last time, then drops the old columns and the double writes", async () => {
     const s = await seed();
     await leaveGaps(s);
+    const group = await seedGroup(s);
 
     await db.query(contractSql);
 
@@ -198,7 +246,33 @@ describe("the contract migration", () => {
       `SELECT r.id FROM shipping_rates r JOIN rate_set_packages m ON m.rate_set_id = r.rate_set_id
        ORDER BY m.package_id`,
     );
-    expect(rates.rows).toHaveLength(2);
+    // Box 1's and box 2's single rates, and the grouping's rate once per box of its set.
+    expect(rates.rows).toHaveLength(4);
+    const groupRate = await db.query(`SELECT rate_set_id FROM shipping_rates WHERE id = $1`, [
+      group.rate,
+    ]);
+    expect(groupRate.rows).toEqual([{ rate_set_id: group.set }]);
+    const groupLinks = await db.query(
+      `SELECT package_id, position, tracking_number, woo_tracking_id, live
+       FROM shipping_label_packages WHERE label_id = $1 ORDER BY position`,
+      [group.label],
+    );
+    expect(groupLinks.rows).toEqual([
+      {
+        package_id: group.boxes[0],
+        position: 1,
+        tracking_number: "1Z3",
+        woo_tracking_id: "w-3",
+        live: true,
+      },
+      {
+        package_id: group.boxes[1],
+        position: 2,
+        tracking_number: "1Z4",
+        woo_tracking_id: "w-4",
+        live: true,
+      },
+    ]);
     const links = await db.query(
       `SELECT l.id, l.order_id, lp.package_id, lp.position, lp.tracking_number, lp.woo_tracking_id,
          lp.live
