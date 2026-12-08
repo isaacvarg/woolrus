@@ -85,6 +85,15 @@ describe("qa.screen shipments", () => {
     expect(view.packages.map((p) => p.shipmentKey)).toEqual(["1+2", "1+2", "3"]);
   });
 
+  it("gives a grouped box its shipment's rate, as the drawer shows it", async () => {
+    const { qa, order, s3, g12 } = await threeBoxes();
+    await selectPlan(db, qa, { orderId: order.id, rateSetIds: [g12.set, s3] });
+
+    const view = await getQaScreen(db, qa, { orderId: order.id });
+
+    expect(view.packages.map((p) => p.selectedRate?.amountCents)).toEqual([1500, 1500, 1000]);
+  });
+
   it("shows one shipment per box before groupings", async () => {
     const { qa, order } = await threeBoxes();
     const view = await getQaScreen(db, qa, { orderId: order.id });

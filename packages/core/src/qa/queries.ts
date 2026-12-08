@@ -330,6 +330,11 @@ export async function qaResult(
     }),
   ]);
   const shipmentKey = new Map(shipments.flatMap((s) => s.packageIds.map((id) => [id, s.key])));
+  const shipmentRate = new Map(
+    shipments.flatMap(({ packageIds, selectedRate: { id: _, ...rate } }) =>
+      packageIds.map((id) => [id, rate] as const),
+    ),
+  );
   const chip = (number: string) => (unit.groupId ? number : null);
   const qaFirst = flow.stageOrder === "PICK_QA_PACK";
 
@@ -377,6 +382,7 @@ export async function qaResult(
       label: label ? toLabel(label) : null,
       rateSetId: set?.id ?? null,
       rates: toQaRates(rates, quoteOnly, now),
+      // A box shipping with others has no rate of its own: its shipment's is the one it ships on.
       selectedRate: rate
         ? {
             carrierCode: rate.carrierCode,
@@ -385,7 +391,7 @@ export async function qaResult(
             reason: rate.selectionReason,
             note: rate.selectionNote,
           }
-        : null,
+        : (shipmentRate.get(pkg.id) ?? null),
       noteCount: notes.packages.get(pkg.id) ?? 0,
       shipmentKey: shipmentKey.get(pkg.id) ?? null,
     };
