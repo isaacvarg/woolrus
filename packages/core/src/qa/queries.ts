@@ -2,8 +2,10 @@ import type {
   QaLabel,
   QaPackage,
   QaPurchase,
+  QaRate,
   QaResult,
   QaRow,
+  QaShipment,
   QaTrip,
   QaView,
   Trip,
@@ -25,6 +27,7 @@ import { evaluateGate, type GateSnapshot, loadGateSnapshot } from "../workflow/g
 import { displayName, nameFields } from "../workflow/people";
 import { toAttributes } from "../workflow/queries";
 import { purchaseConditions } from "./complete";
+import { planTotals } from "./plans";
 
 // What the QA screen reads (SPEC-qa "Reads"): each package's rows with their verified quantity,
 // its label, the open critical issues and what still stops the order leaving QA.
@@ -93,6 +96,82 @@ async function ownRateSets(tx: DbTx, packages: readonly { id: string; number: nu
 }
 
 const live = new Set(["PURCHASING", "ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]);
+
+type RateRow = Prisma.ShippingRateGetPayload<{
+  include: { service: { select: { label: true } } };
+}>;
+
+/** A set's rates for its table, cheapest first, flagging the cheapest one that can be bought. */
+function toQaRates(rates: readonly RateRow[], quoteOnly: ReadonlySet<string>, now: Date): QaRate[] {
+  const cheapest = cheapestPurchasable(rates, quoteOnly as ReadonlySet<RateRow["provider"]>);
+  return rates.map((r) => ({
+    id: r.id,
+    carrierCode: r.carrierCode,
+    serviceName: r.service.label ?? r.serviceName,
+    amountCents: r.amountCents,
+    deliveryDays: r.deliveryDays,
+    selected: r.selected,
+    expired: r.expiresAt !== null && r.expiresAt <= now,
+    quoteOnly: quoteOnly.has(r.provider),
+    cheapest: r === cheapest,
+  }));
+}
+
+/**
+ * The selected plan (SPEC-shipment-plans "QA"): every rate set with a selected rate covering the
+ * order's packages, by key, with its rates and the live label of its first box.
+ */
+async function shipmentsOf(
+  tx: DbTx,
+  packages: readonly PackageRow[],
+  quoteOnly: ReadonlySet<string>,
+  now: Date,
+): Promise<QaShipment[]> {
+  if (packages.length === 0) return [];
+  const byId = new Map(packages.map((p) => [p.id, p]));
+  const sets = await tx.rateSet.findMany({
+    where: {
+      packages: { some: { packageId: { in: [...byId.keys()] } } },
+      rates: { some: { selected: true } },
+    },
+    include: {
+      packages: { select: { packageId: true } },
+      rates: {
+        orderBy: [{ amountCents: "asc" }, { id: "asc" }],
+        include: { service: { select: { label: true } } },
+      },
+    },
+  });
+  return sets
+    .flatMap((set): QaShipment[] => {
+      const members = set.packages
+        .flatMap((m) => byId.get(m.packageId) ?? [])
+        .toSorted((a, b) => a.number - b.number);
+      const rate = set.rates.find((r) => r.selected);
+      const first = members[0];
+      if (!rate || !first) return [];
+      const label = labelsOf(first).find((l) => live.has(l.status));
+      return [
+        {
+          rateSetId: set.id,
+          key: set.key,
+          packageIds: members.map((p) => p.id),
+          packageNumbers: members.map((p) => p.number),
+          rates: toQaRates(set.rates, quoteOnly, now),
+          selectedRate: {
+            id: rate.id,
+            carrierCode: rate.carrierCode,
+            serviceName: rate.service.label ?? rate.serviceName,
+            amountCents: rate.amountCents,
+            reason: rate.selectionReason,
+            note: rate.selectionNote,
+          },
+          label: label ? toLabel(label) : null,
+        },
+      ];
+    })
+    .toSorted((a, b) => (a.packageNumbers[0] ?? 0) - (b.packageNumbers[0] ?? 0));
+}
 
 const toLabel = (label: LabelRow): QaLabel => ({
   id: label.id,
@@ -237,7 +316,16 @@ export async function qaResult(
     forcedIntoQa(tx, unit.leadId),
     orderFlow(tx, orderId),
   ]);
-  const rateSets = await ownRateSets(tx, packages);
+  const [rateSets, shipments, totals, lead] = await Promise.all([
+    ownRateSets(tx, packages),
+    shipmentsOf(tx, packages, quoteOnly, now),
+    planTotals(tx, unit.leadId, now),
+    tx.order.findUniqueOrThrow({
+      where: { id: unit.leadId },
+      select: { plansStatus: true, planSelectionReason: true, planSelectionNote: true },
+    }),
+  ]);
+  const shipmentKey = new Map(shipments.flatMap((s) => s.packageIds.map((id) => [id, s.key])));
   const chip = (number: string) => (unit.groupId ? number : null);
   const qaFirst = flow.stageOrder === "PICK_QA_PACK";
 
@@ -250,7 +338,6 @@ export async function qaResult(
     const set = rateSets.get(pkg.id);
     const rates = set?.rates ?? [];
     const rate = rates.find((r) => r.selected);
-    const cheapest = cheapestPurchasable(rates, quoteOnly);
     const labels = labelsOf(pkg);
     const label = labels.find((l) => live.has(l.status)) ?? labels[0];
     return {
@@ -285,17 +372,7 @@ export async function qaResult(
       })),
       label: label ? toLabel(label) : null,
       rateSetId: set?.id ?? null,
-      rates: rates.map((r) => ({
-        id: r.id,
-        carrierCode: r.carrierCode,
-        serviceName: r.service.label ?? r.serviceName,
-        amountCents: r.amountCents,
-        deliveryDays: r.deliveryDays,
-        selected: r.selected,
-        expired: r.expiresAt !== null && r.expiresAt <= now,
-        quoteOnly: quoteOnly.has(r.provider),
-        cheapest: r === cheapest,
-      })),
+      rates: toQaRates(rates, quoteOnly, now),
       selectedRate: rate
         ? {
             carrierCode: rate.carrierCode,
@@ -306,6 +383,7 @@ export async function qaResult(
           }
         : null,
       noteCount: notes.packages.get(pkg.id) ?? 0,
+      shipmentKey: shipmentKey.get(pkg.id) ?? null,
     };
   });
 
@@ -324,6 +402,12 @@ export async function qaResult(
       : gate.shippingMode === "FREIGHT"
         ? evaluateGate("verifiedNoLabels", gate)
         : await purchaseConditions(tx, orderId, now, gate),
+    shipments,
+    plansStatus: lead.plansStatus,
+    ...totals,
+    planReason: lead.planSelectionReason
+      ? { reason: lead.planSelectionReason, note: lead.planSelectionNote }
+      : null,
   };
 }
 

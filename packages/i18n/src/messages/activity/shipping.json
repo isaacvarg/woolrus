@@ -1,6 +1,7 @@
 {
   "en": {
     "rates_refresh": "Refreshed the shipping rates",
+    "plan_select": "Chose {shipments, plural, one {one shipment} other {# shipments}} for the boxes{rateReason, select, none {} FASTER_DELIVERY {, not the cheapest: faster delivery} CUSTOMER_REQUESTED {, not the cheapest: the customer asked} CARRIER_RELIABILITY {, not the cheapest: carrier reliability} CHEAPEST_UNAVAILABLE {, not the cheapest: the cheapest was unavailable or failed} other {, not the cheapest: another reason}}",
     "rate_select": "Chose the {service} rate{rateReason, select, none {} FASTER_DELIVERY {, not the cheapest: faster delivery} CUSTOMER_REQUESTED {, not the cheapest: the customer asked} CARRIER_RELIABILITY {, not the cheapest: carrier reliability} CHEAPEST_UNAVAILABLE {, not the cheapest: the cheapest was unavailable or failed} other {, not the cheapest: another reason}}",
     "rate_reason": "{rateReason, select, none {Cleared why the rate isn't the cheapest} FASTER_DELIVERY {Rate not the cheapest: faster delivery} CUSTOMER_REQUESTED {Rate not the cheapest: the customer asked} CARRIER_RELIABILITY {Rate not the cheapest: carrier reliability} CHEAPEST_UNAVAILABLE {Rate not the cheapest: the cheapest was unavailable or failed} other {Rate not the cheapest: another reason}}",
     "shipTo_useOriginal": "Used the original address",
@@ -19,6 +20,7 @@
   },
   "es": {
     "rates_refresh": "Actualizó las tarifas de envío",
+    "plan_select": "Eligió {shipments, plural, one {un envío} other {# envíos}} para las cajas{rateReason, select, none {} FASTER_DELIVERY {, no el más barato: entrega más rápida} CUSTOMER_REQUESTED {, no el más barato: lo pidió el cliente} CARRIER_RELIABILITY {, no el más barato: fiabilidad del transportista} CHEAPEST_UNAVAILABLE {, no el más barato: el más barato no estaba disponible o falló} other {, no el más barato: otro motivo}}",
     "rate_select": "Eligió la tarifa {service}{rateReason, select, none {} FASTER_DELIVERY {, no la más barata: entrega más rápida} CUSTOMER_REQUESTED {, no la más barata: lo pidió el cliente} CARRIER_RELIABILITY {, no la más barata: fiabilidad del transportista} CHEAPEST_UNAVAILABLE {, no la más barata: la más barata no estaba disponible o falló} other {, no la más barata: otro motivo}}",
     "rate_reason": "{rateReason, select, none {Quitó el motivo de no elegir la tarifa más barata} FASTER_DELIVERY {Tarifa no la más barata: entrega más rápida} CUSTOMER_REQUESTED {Tarifa no la más barata: lo pidió el cliente} CARRIER_RELIABILITY {Tarifa no la más barata: fiabilidad del transportista} CHEAPEST_UNAVAILABLE {Tarifa no la más barata: la más barata no estaba disponible o falló} other {Tarifa no la más barata: otro motivo}}",
     "shipTo_useOriginal": "Usó la dirección original",

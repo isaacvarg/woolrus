@@ -1297,7 +1297,28 @@
     "pallet": "Pallet {number} of {total}",
     "palletTile": "Pallet {number}, {verified} of {total} verified",
     "lines": "Picked items",
-    "linesHint": "Check the picked items before they are packed."
+    "linesHint": "Check the picked items before they are packed.",
+    "plans": {
+      "title": "Shipments",
+      "summary": "{count, plural, one {# label} other {# labels}} · {total}",
+      "saving": "saves {amount} vs one label per box",
+      "fetching": "Looking for cheaper groupings…",
+      "change": "Change",
+      "boxes": "{count, plural, one {Box {boxes}} other {Boxes {boxes}}}",
+      "ratesFor": "Shipping for {boxes}",
+      "dialogTitle": "Group the boxes into shipments",
+      "loading": "Loading groupings…",
+      "labels": "{count, plural, one {# label} other {# labels}}",
+      "cheapest": "Cheapest",
+      "onePerBox": "One label per box",
+      "current": "Current",
+      "shipmentLine": "{boxes} · {service} · {price}",
+      "dearer": "This grouping costs {amount} more than the cheapest.",
+      "reasonLabel": "Why this grouping? (optional)",
+      "back": "Back",
+      "use": "Use this grouping",
+      "shipsWith": "Ships with {boxes}"
+    }
   },
   "pick": {
     "title": "Pick #{number}",

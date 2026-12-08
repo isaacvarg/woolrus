@@ -121,6 +121,7 @@ export * from "./qa/complete";
 export * from "./qa/cost-guard";
 export * from "./qa/labels";
 export * from "./qa/pack-checks";
+export * from "./qa/plans";
 export * from "./qa/purchase";
 export * from "./qa/queries";
 export * from "./qa/rates";

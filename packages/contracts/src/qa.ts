@@ -123,6 +123,8 @@ export const QaPackage = z.object({
     })
     .nullable(),
   noteCount: z.number().int(),
+  /** The key of the shipment (selected rate set) the package ships in; null when none is selected. */
+  shipmentKey: z.string().nullable(),
 });
 export type QaPackage = z.infer<typeof QaPackage>;
 
@@ -132,6 +134,33 @@ export const QaPurchase = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("failed"), packages: z.array(z.number().int()) }),
 ]);
 export type QaPurchase = z.infer<typeof QaPurchase>;
+
+export const PlansStatus = z.enum(["NONE", "FETCHING", "READY", "FAILED"]);
+export type PlansStatus = z.infer<typeof PlansStatus>;
+
+/**
+ * A shipment of the order's plan (SPEC-shipment-plans "QA"): a selected rate set, its boxes, its
+ * rates for the rate table and the live label bought for it, if any.
+ */
+export const QaShipment = z.object({
+  rateSetId: Id,
+  /** Package numbers joined by `+` ("1+2"). */
+  key: z.string(),
+  packageIds: z.array(Id),
+  packageNumbers: z.array(z.number().int()),
+  /** Every rate of the set, cheapest first. */
+  rates: z.array(QaRate),
+  selectedRate: z.object({
+    id: Id,
+    carrierCode: z.string(),
+    serviceName: z.string(),
+    amountCents: z.number().int(),
+    reason: RateSelectionReason.nullable(),
+    note: z.string().nullable(),
+  }),
+  label: QaLabel.nullable(),
+});
+export type QaShipment = z.infer<typeof QaShipment>;
 
 const Unmet = z.object({
   messageKey: z.string(),
@@ -152,6 +181,16 @@ export const QaResult = z.object({
   purchase: QaPurchase,
   /** What still stops the order leaving QA; empty when it can. Freight asks no rate or label. */
   unmet: z.array(Unmet),
+  /** The selected plan's shipments, by key. */
+  shipments: z.array(QaShipment),
+  /** `FETCHING` while groupings are quoted ("Looking for cheaper groupings…"). */
+  plansStatus: PlansStatus,
+  /** The cheapest plan of the boxes without a live label; null when no plan covers them. */
+  cheapestPlanCents: z.number().int().nullable(),
+  /** Every box without a live label on its own cheapest rate; null when one has none. */
+  oneLabelPerBoxCents: z.number().int().nullable(),
+  /** QA's reason for a plan that isn't the cheapest. */
+  planReason: z.object({ reason: RateSelectionReason, note: z.string().nullable() }).nullable(),
 });
 export type QaResult = z.infer<typeof QaResult>;
 
@@ -209,6 +248,50 @@ export const SetRateSelectionReasonInput = z
   })
   .refine(noteNeedsOther, noteNeedsOtherIssue);
 export type SetRateSelectionReasonInput = z.infer<typeof SetRateSelectionReasonInput>;
+export const ListPlansInput = z.object({ orderId: Id });
+export type ListPlansInput = z.infer<typeof ListPlansInput>;
+
+/** One plan of the Change dialog: its shipments, each on its set's cheapest purchasable rate. */
+export const QaPlan = z.object({
+  rateSetIds: z.array(Id),
+  shipments: z.array(
+    z.object({
+      rateSetId: Id,
+      key: z.string(),
+      packageNumbers: z.array(z.number().int()),
+      carrierCode: z.string(),
+      serviceName: z.string(),
+      amountCents: z.number().int(),
+    }),
+  ),
+  totalCents: z.number().int(),
+  /** The cheapest plan, by the rule that pre-selects it. */
+  cheapest: z.boolean(),
+  /** Every box on its own label. */
+  oneLabelPerBox: z.boolean(),
+  /** The plan whose sets are selected now. */
+  selected: z.boolean(),
+});
+export type QaPlan = z.infer<typeof QaPlan>;
+
+export const QaPlans = z.object({
+  /** Cheapest first. */
+  plans: z.array(QaPlan),
+});
+export type QaPlans = z.infer<typeof QaPlans>;
+
+export const SelectPlanInput = z
+  .object({
+    orderId: Id,
+    /** The plan's rate sets: they must partition the boxes without a live label. */
+    rateSetIds: z.array(Id).min(1).max(64),
+    /** Only for a plan that isn't the cheapest. */
+    reason: RateSelectionReason.optional(),
+    note: RateSelectionNote.optional(),
+  })
+  .refine(noteNeedsOther, noteNeedsOtherIssue);
+export type SelectPlanInput = z.infer<typeof SelectPlanInput>;
+
 export const ScanVerifyInput = z.object({
   orderId: Id,
   /**
@@ -291,6 +374,24 @@ export const qa = {
       summary: "Add, change or clear why the shipment's selected rate isn't the cheapest",
     })
     .input(SetRateSelectionReasonInput)
+    .output(QaResult),
+  listPlans: base
+    .route({
+      method: "GET",
+      path: "/orders/{orderId}/qa/plans",
+      tags,
+      summary: "Every way to group the order's boxes into shipments, cheapest first",
+    })
+    .input(ListPlansInput)
+    .output(QaPlans),
+  selectPlan: base
+    .route({
+      method: "POST",
+      path: "/orders/{orderId}/qa/plan",
+      tags,
+      summary: "Choose how the order's boxes are grouped into shipments, with a reason if dearer",
+    })
+    .input(SelectPlanInput)
     .output(QaResult),
   scan: base
     .route({
