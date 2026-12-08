@@ -295,6 +295,33 @@ describe("combineOrders", () => {
       });
     });
 
+    it("drops the member's rate sets with the boxes that leave it", async () => {
+      const actor = await admin();
+      const { order: lead } = await createOrder(db, {
+        status: "READY",
+        orderedAt: minutesAgo(60),
+        shippingAddress: address,
+        lines: [{ pickStatus: "PICKED" }],
+        packages: [{ items: [{ line: 0, quantity: 1 }] }],
+      });
+      const { order: qa, packages } = await createOrder(db, {
+        status: "QA",
+        orderedAt: minutesAgo(30),
+        shippingAddress: address,
+        lines: [{ pickStatus: "PICKED" }],
+        packages: [{ items: [{ line: 0, quantity: 1 }], rates: [{ selected: true }] }],
+      });
+      expect(await db.rateSet.count({ where: { orderId: qa.id } })).toBe(1);
+
+      await combine(actor, [lead, qa]);
+
+      // Set "1" of the member would otherwise still hold the box now numbered 2 on the lead.
+      expect(await db.rateSet.count({ where: { orderId: qa.id } })).toBe(0);
+      expect(
+        await db.rateSetPackage.count({ where: { packageId: packages[0]?.id as string } }),
+      ).toBe(0);
+    });
+
     it("adds a Pending order to a group in Packing: the group goes back to Pending", async () => {
       const actor = await admin();
       const a = await pending({ status: "PACKING", orderedAt: minutesAgo(60) });

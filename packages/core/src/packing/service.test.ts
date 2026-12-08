@@ -1,7 +1,13 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { boxRates, createOrder, createRate, type LineSpec } from "../../test/factories";
+import {
+  boxRates,
+  createOrder,
+  createRate,
+  createRateSet,
+  type LineSpec,
+} from "../../test/factories";
 import { createLinkedLabel, onBox } from "../../test/labels";
 import { getPackView } from "./queries";
 import {
@@ -642,6 +648,38 @@ describe("deletePackage", () => {
       unassigned: 2,
       packedIn: [{ number: 2, quantity: 1 }],
     });
+  });
+
+  it("drops the rate sets of the deleted box and of every box renumbered after it", async () => {
+    const { packer, order } = await packing();
+    const box = await makeBox();
+    const add = () =>
+      addPackage(db, packer, { orderId: order.id, box: { boxId: box.id }, idempotencyKey: key() });
+    await add();
+    await add();
+    const { packages } = await add();
+    const [p1, p2, p3] = packages.map((p) => ({ id: p.id, number: p.number }));
+    if (!p1 || !p2 || !p3) throw new Error("fixture");
+    for (const p of [p1, p2, p3]) {
+      await createRate(db, p.id);
+      await db.package.update({ where: { id: p.id }, data: { ratesStatus: "READY" } });
+    }
+    await createRateSet(db, order.id, [p2, p3]);
+
+    await deletePackage(db, packer, { packageId: p1.id });
+
+    // Set "1" emptied, "2" holding the box now numbered 1, "2+3": none of them fits any more.
+    expect(await db.rateSet.count({ where: { orderId: order.id } })).toBe(0);
+    expect(await db.shippingRate.count({ where: { rateSet: { orderId: order.id } } })).toBe(0);
+    const left = await db.package.findMany({
+      where: { orderId: order.id },
+      orderBy: { number: "asc" },
+      select: { id: true, number: true, ratesStatus: true },
+    });
+    expect(left).toEqual([
+      { id: p2.id, number: 1, ratesStatus: "STALE" },
+      { id: p3.id, number: 2, ratesStatus: "STALE" },
+    ]);
   });
 
   const labelOn = async (packageId: string, status: "VOIDED" | "WRITTEN_OFF" | "ACTIVE") =>

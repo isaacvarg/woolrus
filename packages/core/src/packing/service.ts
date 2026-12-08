@@ -14,6 +14,7 @@ import {
 import type { Db, DbTx, PackageKind, Prisma } from "@woolrus/db";
 import { scanMisses } from "../activity/record-scan-miss";
 import { type ActionVerb, recordAudit } from "../audit";
+import { dropRateSetsOf } from "../carriers/rate-sets";
 import { AppError, notFound } from "../errors";
 import { requoteFreight } from "../freight/booking";
 import { palletsChanged } from "../freight/paperwork";
@@ -415,20 +416,26 @@ export async function deletePackage(
       });
       return finish(tx, actor, order, "delete", { packageId, before: pkg, discarded: true }, now);
     }
-    await tx.package.delete({ where: { id: packageId } });
     // A discarded package holds its number, so renumbering would collide with it.
-    if (
-      (await tx.package.count({ where: { orderId: order.id, discardedAt: { not: null } } })) === 0
-    ) {
-      // One at a time, lowest first: each takes the number just freed (the unique index is per row).
-      const later = await tx.package.findMany({
-        where: { orderId: order.id, number: { gt: pkg.number } },
-        orderBy: { number: "asc" },
-        select: { id: true, number: true },
-      });
-      for (const p of later) {
-        await tx.package.update({ where: { id: p.id }, data: { number: p.number - 1 } });
-      }
+    const renumber =
+      (await tx.package.count({ where: { orderId: order.id, discardedAt: { not: null } } })) === 0;
+    const later = renumber
+      ? await tx.package.findMany({
+          where: { orderId: order.id, number: { gt: pkg.number } },
+          orderBy: { number: "asc" },
+          select: { id: true, number: true },
+        })
+      : [];
+    // Sets are keyed by box number: the deleted box's sets and every renumbered box's no longer fit.
+    await dropRateSetsOf(tx, [packageId, ...later.map((p) => p.id)]);
+    await tx.package.updateMany({
+      where: { id: { in: later.map((p) => p.id) }, ratesStatus: { not: "NONE" } },
+      data: { ratesStatus: "STALE" },
+    });
+    await tx.package.delete({ where: { id: packageId } });
+    // One at a time, lowest first: each takes the number just freed (the unique index is per row).
+    for (const p of later) {
+      await tx.package.update({ where: { id: p.id }, data: { number: p.number - 1 } });
     }
     return finish(tx, actor, order, "delete", { packageId, before: pkg, deleted: true }, now);
   });
