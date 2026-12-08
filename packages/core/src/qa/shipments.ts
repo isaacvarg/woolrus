@@ -1,4 +1,10 @@
 import type { DbTx, Prisma } from "@woolrus/db";
+import { parcelShape } from "../carriers/groups";
+import { choosePlan, type PlanPackage } from "../carriers/plans";
+import { parcel, quoteOnlyProviders } from "../carriers/rates";
+
+/** A package as the plan rule reads it: its number and parcel. */
+export type PlanPackageInput = { id: string; number: number } & Parameters<typeof parcel>[0];
 
 // QA's reads of the new form (SPEC-shipment-plans "QA"): rate sets for the rates chosen, label
 // links for the labels bought. A box discarded by a repack leaves its sets: only packages still in
@@ -93,4 +99,38 @@ export async function labelledPackageIds(
     select: { packageId: true },
   });
   return new Set(links.map((l) => l.packageId));
+}
+
+/**
+ * The cheapest plan's total for `packages` (the order's unlabelled ones), by the rule the groups
+ * job pre-selects with: each set at its cheapest purchasable, unexpired rate. Null when the sets
+ * quoted for them can't cover them all.
+ */
+export async function cheapestPlanCents(
+  tx: DbTx,
+  orderId: string,
+  packages: readonly PlanPackageInput[],
+  now: Date,
+): Promise<number | null> {
+  if (packages.length === 0) return 0;
+  const ids = packages.map((p) => p.id);
+  const sets = await tx.rateSet.findMany({
+    where: { orderId, packages: { every: { packageId: { in: ids } } } },
+    include: {
+      packages: { select: { packageId: true } },
+      rates: { where: { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } },
+    },
+  });
+  const planPackages: PlanPackage[] = packages.map((p) => {
+    const size = parcel(p);
+    return { id: p.id, number: p.number, ...(size && { shape: parcelShape(size) }) };
+  });
+  const planSets = sets.map((s) => ({
+    id: s.id,
+    key: s.key,
+    packageIds: s.packages.map((m) => m.packageId),
+    rates: s.rates,
+  }));
+  const { cheapest } = choosePlan(planPackages, planSets, await quoteOnlyProviders(tx));
+  return cheapest?.totalCents ?? null;
 }
