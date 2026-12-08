@@ -146,6 +146,8 @@ model Order {
   returns          ReturnRequest[]
   pickBatches      PickBatchOrder[]
   rateFetches      RateFetch[]
+  rateSets         RateSet[]
+  shippingLabels   ShippingLabel[]
   scanMisses       ScanMiss[]
   freightBooking   FreightBooking?
   freightPaperwork FreightPaperwork?

@@ -128,6 +128,8 @@ model Package {
   items            PackageItem[]
   rates            ShippingRate[]
   labels           ShippingLabel[]
+  rateSets         RateSetPackage[]
+  labelLinks       ShippingLabelPackage[]
   notes            Note[]
   qualityIssues    QualityIssue[]
   rateFetches      RateFetch[]
@@ -306,9 +308,47 @@ model CarrierService {
   @@map("carrier_services")
 }
 
+/// A set of an order's packages quoted as one shipment (SPEC-shipment-plans "Concepts"). Its key is
+/// the package numbers joined with `+` ("1+2"). A single-package set is today's per-package quote.
+model RateSet {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  orderId     String      @map("order_id") @db.Uuid
+  /// The order's `rateGeneration` the set was last quoted in.
+  generation  Int
+  key         String
+  ratesStatus RatesStatus @default(NONE) @map("rates_status")
+  /// Providers whose quote failed: [{ provider, messageKey }], as on Package.rateErrors.
+  rateErrors  Json        @default("[]") @map("rate_errors")
+  fetchedAt   DateTime?   @map("fetched_at") @db.Timestamptz(3)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order    Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  packages RateSetPackage[]
+  rates    ShippingRate[]
+
+  @@unique([orderId, key])
+  @@map("rate_sets")
+}
+
+model RateSetPackage {
+  rateSetId String @map("rate_set_id") @db.Uuid
+  packageId String @map("package_id") @db.Uuid
+
+  rateSet RateSet @relation(fields: [rateSetId], references: [id], onDelete: Cascade)
+  package Package @relation(fields: [packageId], references: [id], onDelete: Cascade)
+
+  @@id([rateSetId, packageId])
+  @@index([packageId])
+  @@map("rate_set_packages")
+}
+
 model ShippingRate {
   id                  String               @id @default(uuid(7)) @db.Uuid
+  /// Old form, written beside `rateSetId` until the contract migration (SPEC-shipment-plans "Rollout").
   packageId           String               @map("package_id") @db.Uuid
+  /// Null only for rows written by code older than rate sets; a trigger fills it until the contract migration.
+  rateSetId           String?              @map("rate_set_id") @db.Uuid
   provider            ShippingProviderId
   carrierId           String               @map("carrier_id") @db.Uuid
   serviceId           String               @map("service_id") @db.Uuid
@@ -334,11 +374,13 @@ model ShippingRate {
   selectionNote       String?              @map("selection_note")
 
   package Package         @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  rateSet RateSet?        @relation(fields: [rateSetId], references: [id], onDelete: Cascade)
   carrier ShippingCarrier @relation(fields: [carrierId], references: [id], onDelete: Restrict)
   service CarrierService  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   quote   RateQuote?      @relation(fields: [quoteId], references: [id], onDelete: Restrict)
 
   @@index([packageId])
+  @@index([rateSetId])
   @@index([carrierId])
   @@index([serviceId])
   @@index([quoteId])
@@ -360,10 +402,14 @@ enum LabelStatus {
 }
 
 /// A purchased (or attempted) label. Voided labels are kept for history and billing reconciliation.
-/// Exactly one of packageId / returnId is set (check constraint in migration).
+/// Exactly one of packageId / returnId is set (check constraint in migration). The packages a label
+/// covers are its `ShippingLabelPackage` rows (SPEC-shipment-plans); `packageId` is the old form, kept
+/// in step by a trigger until the contract migration.
 model ShippingLabel {
   id                  String               @id @default(uuid(7)) @db.Uuid
   packageId           String?              @map("package_id") @db.Uuid
+  /// The order a package label ships for; null for return labels. Set from the package by a trigger.
+  orderId             String?              @map("order_id") @db.Uuid
   returnId            String?              @map("return_id") @db.Uuid
   status              LabelStatus
   provider            ShippingProviderId
@@ -411,6 +457,7 @@ model ShippingLabel {
   updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   package       Package?         @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  order         Order?           @relation(fields: [orderId], references: [id], onDelete: Restrict)
   return        ReturnRequest?   @relation(fields: [returnId], references: [id], onDelete: Restrict)
   purchasedBy   User?            @relation("LabelPurchasedBy", fields: [purchasedById], references: [id], onDelete: SetNull)
   voidedBy      User?            @relation("LabelVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
@@ -419,14 +466,40 @@ model ShippingLabel {
   service       CarrierService?  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   rateQuote     RateQuote?       @relation(fields: [rateQuoteId], references: [id], onDelete: Restrict)
   qualityIssues QualityIssue[]
+  packages      ShippingLabelPackage[]
 
   @@unique([provider, providerLabelId])
   @@index([packageId])
+  @@index([orderId])
   @@index([rateQuoteId])
   @@index([trackingNumber])
   /// Rate Lab's Real orders reads active labels by purchase date; status alone is its prefix.
   @@index([status, purchasedAt])
   @@map("shipping_labels")
+}
+
+/// A package a label covers, with its own tracking number (SPEC-shipment-plans "Model and constraints").
+/// `live` mirrors the label's status (PURCHASING, ACTIVE, VOID_REQUESTED, VOID_REJECTED): a trigger
+/// sets it in the statement that changes the status, and on insert. At most one live link per
+/// package (hand-written index).
+model ShippingLabelPackage {
+  labelId        String  @map("label_id") @db.Uuid
+  packageId      String  @map("package_id") @db.Uuid
+  /// 1-based order of the package on the label (the provider's request order).
+  position       Int
+  trackingNumber String? @map("tracking_number")
+  /// AST's `tracking_id` for this package's tracking item in WooCommerce.
+  wooTrackingId  String? @map("woo_tracking_id")
+  live           Boolean @default(false)
+
+  label   ShippingLabel @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  package Package       @relation(fields: [packageId], references: [id], onDelete: Restrict)
+
+  @@id([labelId, packageId])
+  @@unique([labelId, position])
+  @@index([packageId])
+  @@index([trackingNumber])
+  @@map("shipping_label_packages")
 }
 
 /// End-of-day SCAN form per carrier (FR-SHIP-14).

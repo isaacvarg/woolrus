@@ -43,6 +43,7 @@ import { notifyOrderChanged } from "../workflow/notify";
 import { resolveShipTo } from "./address";
 import { cheapestPurchasable, compareRates } from "./compare";
 import { checkAddress, laneProviders, type ProviderOutcome, quoteParcel } from "./quote";
+import { upsertSingleRateSet } from "./rate-sets";
 
 // The rate fetch (SPEC-carriers "Rate fetch", job `rates.fetch`): every enabled provider is asked
 // for every package in parallel, and the merged rates are stored with the cheapest selected. Each
@@ -362,11 +363,24 @@ export async function fetchRates(
             fakeProviders,
           })
         : null;
+      const ratesStatus = rates.length > 0 ? "READY" : "FAILED";
+      // Both forms until the contract migration (SPEC-shipment-plans "Rollout"): the package's
+      // columns and its single-package rate set.
+      const rateSetId = await upsertSingleRateSet(tx, {
+        orderId,
+        packageId: pkg.id,
+        packageNumber: pkg.number,
+        generation,
+        ratesStatus,
+        rateErrors: errors,
+        fetchedAt: now,
+      });
       await tx.shippingRate.deleteMany({ where: { packageId: pkg.id } });
       await tx.shippingRate.createMany({
         data: rates.map((rate, i) => ({
           quoteId: logged?.quoteIds[i] ?? null,
           packageId: pkg.id,
+          rateSetId,
           provider: rate.provider,
           carrierId: rate.service.carrierId,
           serviceId: rate.service.id,
@@ -389,7 +403,7 @@ export async function fetchRates(
       await tx.package.update({
         where: { id: pkg.id },
         data: {
-          ratesStatus: rates.length > 0 ? "READY" : "FAILED",
+          ratesStatus,
           ratesFetchedAt: now,
           rateErrors: errors,
         },
