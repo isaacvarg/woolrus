@@ -56,7 +56,8 @@ export function ShipmentsPanel({ view, disabled }: { view: QaView; disabled: boo
         </h2>
         <Button
           className="btn-outline btn-sm"
-          isDisabled={disabled || anyLive}
+          // Plans cover only the boxes without a live label: a partly bought order regroups the rest.
+          isDisabled={disabled || (shipments.length > 0 && shipments.every(liveLabel))}
           onPress={() => setChanging(true)}
           data-testid="qa-plan-change"
         >

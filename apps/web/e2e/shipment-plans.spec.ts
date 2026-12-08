@@ -55,6 +55,62 @@ async function groupRate(
   });
 }
 
+test("a partly bought order regroups the boxes still without a label", async ({ page }) => {
+  test.setTimeout(90_000);
+  const qa = await signInAs(page, ["QA"]);
+  await withSettingsLock(async () => {
+    const o = await qaJourneyOrder({ qaUserId: qa.id, packages: 3 });
+    try {
+      const [p1, p2, p3] = o.packageIds as [string, string, string];
+      // Box 3's label is bought; boxes 1+2 ship together (their label was refused).
+      await db.shippingRate.updateMany({
+        where: { rateSet: { packages: { some: { packageId: { in: [p1, p2] } } } } },
+        data: { selected: false },
+      });
+      await groupRate(o.order.id, [p1, p2], "1+2", 700, true);
+      await db.shippingLabel.create({
+        data: {
+          orderId: o.order.id,
+          status: "ACTIVE",
+          provider: "SHIPSTATION",
+          idempotencyKey: crypto.randomUUID(),
+          carrierCode: "demo_ground",
+          serviceCode: "demo_ground",
+          currency: "USD",
+          trackingNumber: "9400100000000000000003",
+          packages: { create: { packageId: p3, position: 1 } },
+        },
+      });
+
+      await page.goto(`/qa/${o.order.id}`);
+      const panel = page.getByTestId("qa-shipments");
+      await expect(panel.getByTestId("qa-shipment")).toHaveCount(2);
+      await expect(panel.getByTestId("qa-plan-change")).toBeEnabled();
+
+      await panel.getByTestId("qa-plan-change").click();
+      const dialog = page.getByRole("dialog", { name: "Group the boxes into shipments" });
+      const plans = dialog.getByTestId("qa-plan");
+      // Only boxes 1 and 2 are planned: together, or one label each.
+      await expect(plans).toHaveCount(2);
+      await plans.filter({ hasText: "One label per box" }).click();
+      const confirm = dialog.getByTestId("qa-plan-confirm");
+      if (await confirm.isVisible()) await confirm.click();
+      await expect(dialog).toHaveCount(0);
+
+      await expect(panel.getByTestId("qa-shipment")).toHaveCount(3);
+      const selected = await db.shippingRate.findMany({
+        where: { selected: true, rateSet: { orderId: o.order.id } },
+        include: { rateSet: true },
+      });
+      expect(selected.map((r) => r.rateSet?.key).sort()).toEqual(["1", "2", "3"]);
+    } finally {
+      await db.shippingLabel.deleteMany({ where: { orderId: o.order.id } });
+      await db.shippingRate.deleteMany({ where: { rateSet: { orderId: o.order.id } } });
+      await o.cleanup();
+    }
+  });
+});
+
 test("QA changes a 3-box order's grouping to a dearer one, with a reason", async ({ page }) => {
   test.setTimeout(90_000);
   const qa = await signInAs(page, ["QA"]);
