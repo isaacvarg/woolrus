@@ -1,6 +1,7 @@
 import { type ProviderId, providerIds } from "../adapters/shipping/provider";
 
-type Comparable = {
+/** What `compareRates` reads from a rate. */
+export type ComparableRate = {
   amountCents: number;
   deliveryDays?: number | null;
   provider: ProviderId;
@@ -15,7 +16,7 @@ type Comparable = {
  * the same price still order the same way everywhere. The one rule for "cheapest": carriers'
  * pre-selection, the quote log's `cheapest` and QA's reason check all use it.
  */
-export function compareRates(a: Comparable, b: Comparable): number {
+export function compareRates(a: ComparableRate, b: ComparableRate): number {
   return (
     a.amountCents - b.amountCents ||
     (a.deliveryDays ?? Number.POSITIVE_INFINITY) - (b.deliveryDays ?? Number.POSITIVE_INFINITY) ||
@@ -30,7 +31,7 @@ export function compareRates(a: Comparable, b: Comparable): number {
  * The rate carriers would pre-select: the cheapest whose provider can buy it. QA's reason for a
  * pricier pick is only asked for, and only accepted, when the selected rate isn't this one.
  */
-export function cheapestPurchasable<T extends Comparable>(
+export function cheapestPurchasable<T extends ComparableRate>(
   rates: readonly T[],
   quoteOnly: ReadonlySet<ProviderId>,
 ): T | undefined {
