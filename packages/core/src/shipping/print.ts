@@ -8,6 +8,7 @@ import { AppError, notFound } from "../errors";
 import { withIdempotency } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
 import { loadSettings } from "../settings/service";
+import { firstBox, keptLabelsOf, labelBoxes } from "./label-links";
 
 // Printing labels (SPEC-shipping "Print", FR-SHIP-11, SRS §7.1 #2). Two steps: `createLabelPrint`
 // records the print and counts it; the GET route then streams the merged PDF with no side effects,
@@ -59,12 +60,10 @@ export async function createLabelPrint(
       const where = {
         status: "ACTIVE" as const,
         storageKey: { not: null },
-        package: { discardedAt: null, order: { status: { in: [...PRINTABLE_ORDER] } } },
+        order: { status: { in: [...PRINTABLE_ORDER] } },
+        packages: { some: { package: { discardedAt: null } } },
       };
-      const select = {
-        id: true,
-        package: { select: { number: true, orderId: true } },
-      } as const;
+      const select = { id: true, orderId: true, ...labelBoxes } as const;
 
       let ordered: { id: string; orderId: string }[];
       if (input.orderIds) {
@@ -78,13 +77,11 @@ export async function createLabelPrint(
           (a, b) => sign * ((ready.get(a) ?? 0) - (ready.get(b) ?? 0)),
         );
         const labels = await tx.shippingLabel.findMany({
-          where: { ...where, package: { ...where.package, orderId: { in: orderIds } } },
+          where: { ...where, orderId: { in: orderIds } },
           select,
         });
         const sorted = labels
-          .flatMap((l) =>
-            l.package ? [{ id: l.id, orderId: l.package.orderId, n: l.package.number }] : [],
-          )
+          .flatMap((l) => (l.orderId ? [{ id: l.id, orderId: l.orderId, n: firstBox(l) }] : []))
           .sort((a, b) => orderIds.indexOf(a.orderId) - orderIds.indexOf(b.orderId) || a.n - b.n);
         // Every order must be printable and have something to print.
         if (new Set(sorted.map((l) => l.orderId)).size !== orderIds.length) throw unprintable();
@@ -98,7 +95,7 @@ export async function createLabelPrint(
         if (labels.length !== labelIds.length) throw unprintable();
         const byId = new Map(labels.map((l) => [l.id, l]));
         ordered = labelIds.flatMap((id) => {
-          const orderId = byId.get(id)?.package?.orderId;
+          const orderId = byId.get(id)?.orderId;
           return orderId ? [{ id, orderId }] : [];
         });
       }
@@ -178,11 +175,8 @@ export async function orderPrintableLabels(
     where: {
       status: "ACTIVE",
       storageKey: { not: null },
-      package: {
-        orderId: await packageOwner(db, orderId),
-        discardedAt: null,
-        order: { status: { in: [...PRINTABLE_ORDER] } },
-      },
+      ...keptLabelsOf(await packageOwner(db, orderId)),
+      order: { status: { in: [...PRINTABLE_ORDER] } },
     },
     select: {
       id: true,
@@ -191,13 +185,13 @@ export async function orderPrintableLabels(
       trackingNumber: true,
       printCount: true,
       lastPrintedAt: true,
-      package: { select: { number: true } },
+      ...labelBoxes,
     },
   });
   return labels
     .map((l) => ({
       id: l.id,
-      packageNumber: l.package?.number ?? 0,
+      packageNumber: firstBox(l),
       carrierCode: l.carrierCode,
       serviceCode: l.serviceCode,
       trackingNumber: l.trackingNumber,

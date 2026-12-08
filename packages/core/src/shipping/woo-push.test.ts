@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { coverBoxes } from "../../test/label-links";
 import { StoreError } from "../adapters/woocommerce/errors";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
 import { noteText, pushToWoo } from "./woo-push";
@@ -379,5 +380,67 @@ describe("pushToWoo tracking on (SPEC-shipping success criteria 3, 6 and 7)", ()
     expect(store.notesOf(wooId)).toHaveLength(0);
     expect((await store.getOrder(wooId))?.status).not.toBe("completed");
     expect(await db.auditEvent.count({ where: { action: "woo.push.failed" } })).toBe(1);
+  });
+});
+
+describe("pushToWoo with a label covering two boxes (SPEC-shipment-plans)", () => {
+  /** A shipped 2-box order on one label: box 1 tracks as 1Z1, box 2 as 1Z2. */
+  async function sharedShipped(store: FakeStoreAdapter) {
+    const woo = store.addOrder();
+    const built = await createOrder(db, {
+      status: "COMPLETED",
+      packages: [{ label: "ACTIVE" }, {}],
+    });
+    const [one, two] = built.packages;
+    const label = await db.shippingLabel.update({
+      where: {
+        id: (await db.shippingLabel.findFirstOrThrow({ where: { packageId: one?.id } })).id,
+      },
+      data: { trackingNumber: "1Z1" },
+    });
+    await coverBoxes(db, label.id, [two?.id as string], ["1Z2"]);
+    const order = await db.order.update({
+      where: { id: built.order.id },
+      data: { wooOrderId: woo.id, wooPushStatus: "PENDING" },
+    });
+    return { order, wooId: woo.id, label };
+  }
+  const switchOn = () =>
+    db.settings.upsert({
+      where: { id: 1 },
+      create: { id: 1, wooTrackingEnabled: true },
+      update: { wooTrackingEnabled: true },
+    });
+
+  it("lists each box in the tracking note", async () => {
+    const store = new FakeStoreAdapter();
+    const { order, wooId } = await sharedShipped(store);
+    await pushToWoo(db, store, { orderId: order.id });
+    const note = store.notesOf(wooId)[0]?.note;
+    expect(note).toContain("Package 1: USPS 1Z1");
+    expect(note).toContain("Package 2: USPS 1Z2");
+  });
+
+  it("adds one tracking item per box, stores each on its link, and never twice on a retry", async () => {
+    const store = new FakeStoreAdapter();
+    const { order, wooId, label } = await sharedShipped(store);
+    await switchOn();
+    store.failNext("completeOrder", new StoreError("unreachable", "boom"));
+    await expect(pushToWoo(db, store, { orderId: order.id })).rejects.toBeInstanceOf(StoreError);
+    await pushToWoo(db, store, { orderId: order.id });
+
+    const items = store.trackingsOf(wooId);
+    expect(items.map((t) => t.tracking_number)).toEqual(["1Z1", "1Z2"]);
+    expect(methods(store).filter((m) => m === "addShipmentTracking")).toHaveLength(2);
+    const links = await db.shippingLabelPackage.findMany({
+      where: { labelId: label.id },
+      orderBy: { position: "asc" },
+    });
+    expect(links.map((l) => l.wooTrackingId)).toEqual(items.map((t) => t.tracking_id));
+    // The old column keeps the first box's id until the contract migration.
+    expect(
+      (await db.shippingLabel.findUniqueOrThrow({ where: { id: label.id } })).wooTrackingId,
+    ).toBe(items[0]?.tracking_id);
+    expect(await state(order.id)).toMatchObject({ wooPushStatus: "SUCCEEDED" });
   });
 });
