@@ -17,6 +17,9 @@ export type LoggedRate = ProviderRate & {
   quoteOnly: boolean;
 };
 
+/** One box of a multi-parcel fetch. */
+export type LoggedParcel = Parcel & { packageId: string; boxId: string | null };
+
 export type LogRateFetchInput = {
   source: RateFetchSource;
   trigger: RateFetchTrigger;
@@ -30,7 +33,15 @@ export type LogRateFetchInput = {
   residential: boolean;
   international: boolean;
   boxId?: string | null;
+  /** The parcel quoted, or parcel 1 of a multi-parcel fetch. */
   parcel: Parcel;
+  /**
+   * Every parcel of a fetch that quoted several boxes as one shipment (SPEC-shipment-plans "Rate
+   * history"), in request order. Omitted or one parcel: a single-parcel fetch.
+   */
+  parcels?: LoggedParcel[];
+  /** The rate set's key ("1+2") of a multi-parcel order fetch. */
+  rateSetKey?: string;
   providerErrors: RateError[];
   rates: LoggedRate[];
   /** The providers of this fetch that are fake adapters (decision 6). */
@@ -55,6 +66,8 @@ export async function logRateFetch(
   input: LogRateFetchInput,
 ): Promise<{ fetchId: string; quoteIds: string[] }> {
   const purchasable = input.rates.filter((rate) => !rate.quoteOnly);
+  const parcels = input.parcels ?? [];
+  const multi = parcels.length > 1;
   const cheapest = purchasable.length > 0 ? [...purchasable].sort(compareRates)[0] : undefined;
   const fetch = await tx.rateFetch.create({
     data: {
@@ -70,6 +83,9 @@ export async function logRateFetch(
       international: input.international,
       boxId: input.boxId ?? null,
       ...input.parcel,
+      parcelCount: multi ? parcels.length : 1,
+      parcels: multi ? (parcels as Prisma.InputJsonArray) : [],
+      rateSetKey: input.rateSetKey ?? null,
       providerErrors: input.providerErrors as Prisma.InputJsonArray,
       fake: input.fakeProviders.size > 0,
     },

@@ -21,6 +21,7 @@ import {
   runLabRunJob,
   runLumexiaRefreshJob,
   runRatesFetchJob,
+  runRatesGroupsJob,
   runReresolveJob,
   runStorageDeleteJob,
   runValidateLotsJob,
@@ -189,6 +190,17 @@ await boss.work(
   { ...META, localConcurrency: 4 },
   runJob<JobPayloads[typeof queues.ratesFetch]>(queues.ratesFetch, async (job) => ({
     ...(await runRatesFetchJob(db, job.data, { finalAttempt: isFinalAttempt(job) })),
+  })),
+);
+
+// Groupings of a multi-box order's boxes, after its singles (SPEC-shipment-plans "Quoting"). One
+// job at a time, so the job's 4-per-provider limit is the worker's too. Provider failures are
+// retried inside the job; a throw is retried by pg-boss and the last attempt fails the plans.
+await boss.work(
+  queues.ratesGroups,
+  { ...META, localConcurrency: 1 },
+  runJob<JobPayloads[typeof queues.ratesGroups]>(queues.ratesGroups, async (job) => ({
+    ...(await runRatesGroupsJob(db, job.data, { finalAttempt: isFinalAttempt(job) })),
   })),
 );
 

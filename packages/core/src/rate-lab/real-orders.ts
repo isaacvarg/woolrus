@@ -89,7 +89,9 @@ async function loadRows(
            q.id AS "quoteId", q.fetch_id AS "fetchId", q.amount_cents AS "amountCents",
            q.cheapest, c.amount_cents AS "cheapestCents",
            q.carrier_id AS "carrierId", q.service_id AS "serviceId",
-           f.dest_country AS "country", f.dest_state AS "state", f.box_id AS "boxId",
+           f.dest_country AS "country", f.dest_state AS "state",
+           -- A multi-box label has no one box (SPEC-shipment-plans "Rate history").
+           CASE WHEN f.parcel_count = 1 THEN f.box_id END AS "boxId",
            o.id AS "orderId", o.number AS "orderNumber", lp.numbers AS "packageNumbers",
            o.shipping_charged_cents AS "chargedCents"
     FROM shipping_labels l

@@ -131,6 +131,11 @@ export async function selectRate(
         data: { selected: true, ...reasonFields(reason ?? null, note) },
       });
       if (!previous) await assertSelectionIsPlan(tx, order.id);
+      // QA chose: the groups job offers its plans from now on instead of applying them.
+      await tx.order.update({
+        where: { id: order.id },
+        data: { planChosenById: actor.userId, planChosenAt: now },
+      });
       await recordAudit(tx, actor, {
         // The timeline targets a rate's box: the set's first package.
         entityType: "Package",

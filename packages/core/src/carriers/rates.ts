@@ -89,8 +89,8 @@ export async function requestRateFetch(
   return rateGeneration;
 }
 
-/** Locks the order and says whether `generation` is still its current one. */
-async function isCurrent(
+/** Locks the order and returns its status while `generation` is still its current one, else null. */
+export async function isCurrent(
   tx: DbTx,
   orderId: string,
   generation: number,
@@ -251,6 +251,17 @@ export async function fetchRates(
       await tx.shippingRate.deleteMany({ where: { package: { orderId, ...withoutLiveLabel } } });
     }
     await markPackages(tx, orderId, failure ? "FAILED" : "FETCHING", failure ?? undefined, now);
+    // The singles select one rate per box again, so nobody has chosen a plan in this generation.
+    await tx.order.update({
+      where: { id: orderId },
+      data: {
+        plansStatus: "NONE",
+        planChosenById: null,
+        planChosenAt: null,
+        planSelectionReason: null,
+        planSelectionNote: null,
+      },
+    });
     await notifyOrderChanged(tx, { id: orderId, status });
     return failure ? "failed" : "fetching";
   });
@@ -413,7 +424,19 @@ export async function fetchRates(
     });
     if (!written) return stale;
   }
-  return done;
+  // Phase 2 (SPEC-shipment-plans "Quoting"): groupings of the boxes that could be quoted, on
+  // domestic orders only.
+  const groupable = asked.filter((a) => a.quoted).length;
+  if (!domestic || groupable < 2) return done;
+  const queued = await db.$transaction(async (tx) => {
+    const status = await isCurrent(tx, orderId, generation);
+    if (!status) return false;
+    await tx.order.update({ where: { id: orderId }, data: { plansStatus: "FETCHING" } });
+    await enqueue(tx, queues.ratesGroups, { orderId, generation, trigger });
+    await notifyOrderChanged(tx, { id: orderId, status });
+    return true;
+  });
+  return queued ? done : stale;
 }
 
 const toJson = (address: ShipAddress) => address as Prisma.InputJsonObject;
@@ -572,7 +595,10 @@ export async function getOrderShipping(
           ratesStatus: true,
           ratesFetchedAt: true,
           rateErrors: true,
+          // The box's own rates: group rates are written with their first box until the contract
+          // migration (SPEC-shipment-plans "Rollout").
           rates: {
+            where: { rateSet: { key: { not: { contains: "+" } } } },
             include: {
               carrier: { select: { name: true, label: true } },
               service: { select: { label: true } },

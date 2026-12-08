@@ -68,6 +68,7 @@ model User {
   stationActivations StationActivation[]
 
   claimedOrders           Order[]             @relation("OrderClaimedBy")
+  planChosenOrders        Order[]             @relation("OrderPlanChosenBy")
   createdOrderGroups      OrderGroup[]        @relation("OrderGroupCreatedBy")
   combineDismissals       CombineDismissal[]  @relation("CombineDismissedBy")
   stageEvents             OrderStageEvent[]
