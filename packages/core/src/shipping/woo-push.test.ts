@@ -2,7 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
-import { coverBoxes } from "../../test/label-links";
+import { coverBoxes, labelsByBox, setBoxTracking } from "../../test/labels";
 import { StoreError } from "../adapters/woocommerce/errors";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
 import { noteText, pushToWoo } from "./woo-push";
@@ -20,15 +20,8 @@ async function shipped(store: FakeStoreAdapter, numbers: string[] = ["9400111"])
     status: "COMPLETED",
     packages: numbers.map(() => ({ label: "ACTIVE" as const })),
   });
-  const labels = await db.shippingLabel.findMany({
-    where: { package: { orderId: built.order.id } },
-    orderBy: { package: { number: "asc" } },
-  });
-  for (const [i, label] of labels.entries()) {
-    await db.shippingLabel.update({
-      where: { id: label.id },
-      data: { trackingNumber: numbers[i] },
-    });
+  for (const [i, pkg] of built.packages.entries()) {
+    await setBoxTracking(db, pkg.id, numbers[i] as string);
   }
   const order = await db.order.update({
     where: { id: built.order.id },
@@ -257,10 +250,7 @@ describe("pushToWoo tracking on (SPEC-shipping success criteria 3, 6 and 7)", ()
     });
 
   const carriers = async (orderId: string, codes: string[]) => {
-    const labels = await db.shippingLabel.findMany({
-      where: { package: { orderId } },
-      orderBy: { package: { number: "asc" } },
-    });
+    const labels = await labelsByBox(db, orderId);
     for (const [i, label] of labels.entries()) {
       await db.shippingLabel.update({ where: { id: label.id }, data: { carrierCode: codes[i] } });
     }
@@ -327,8 +317,8 @@ describe("pushToWoo tracking on (SPEC-shipping success criteria 3, 6 and 7)", ()
     ]);
     // No tracking note while the plugin carries the numbers; the one note is the staff note.
     expect(store.notesOf(wooId)).toHaveLength(1);
-    const labels = await db.shippingLabel.findMany({ orderBy: { createdAt: "asc" } });
-    expect(labels.every((l) => l.wooTrackingId !== null)).toBe(true);
+    const links = await db.shippingLabelPackage.findMany();
+    expect(links.every((l) => l.wooTrackingId !== null)).toBe(true);
     expect(await state(order.id)).toMatchObject({
       wooPushStatus: "SUCCEEDED",
       wooTrackingNoteId: null,
@@ -357,8 +347,10 @@ describe("pushToWoo tracking on (SPEC-shipping success criteria 3, 6 and 7)", ()
     await pushToWoo(db, store, { orderId: order.id });
 
     expect(store.trackingsOf(wooId).map((t) => t.tracking_number)).toEqual(["9400111", "1Z999"]);
-    const labels = await db.shippingLabel.findMany({ orderBy: { createdAt: "asc" } });
-    expect(labels.map((l) => l.wooTrackingId)).toEqual(
+    const links = await db.shippingLabelPackage.findMany({
+      orderBy: { package: { number: "asc" } },
+    });
+    expect(links.map((l) => l.wooTrackingId)).toEqual(
       store.trackingsOf(wooId).map((t) => t.tracking_id),
     );
   });
@@ -392,11 +384,9 @@ describe("pushToWoo with a label covering two boxes (SPEC-shipment-plans)", () =
       packages: [{ label: "ACTIVE" }, {}],
     });
     const [one, two] = built.packages;
-    const label = await db.shippingLabel.update({
-      where: {
-        id: (await db.shippingLabel.findFirstOrThrow({ where: { packageId: one?.id } })).id,
-      },
-      data: { trackingNumber: "1Z1" },
+    await setBoxTracking(db, one?.id as string, "1Z1");
+    const label = await db.shippingLabel.findFirstOrThrow({
+      where: { packages: { some: { packageId: one?.id as string } } },
     });
     await coverBoxes(db, label.id, [two?.id as string], ["1Z2"]);
     const order = await db.order.update({
@@ -437,10 +427,6 @@ describe("pushToWoo with a label covering two boxes (SPEC-shipment-plans)", () =
       orderBy: { position: "asc" },
     });
     expect(links.map((l) => l.wooTrackingId)).toEqual(items.map((t) => t.tracking_id));
-    // The old column keeps the first box's id until the contract migration.
-    expect(
-      (await db.shippingLabel.findUniqueOrThrow({ where: { id: label.id } })).wooTrackingId,
-    ).toBe(items[0]?.tracking_id);
     expect(await state(order.id)).toMatchObject({ wooPushStatus: "SUCCEEDED" });
   });
 });

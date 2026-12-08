@@ -2,7 +2,8 @@ import type { Db, FulfillmentStage, WorkflowStatus } from "@woolrus/db";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder } from "../../test/factories";
+import { boxRates, createOrder } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import type { Actor } from "../permissions";
 import { ORDER_CHANGED_CHANNEL } from "../workflow/notify";
 import { completePicking } from "../workflow/service";
@@ -279,7 +280,7 @@ describe("voidItem", () => {
         const row = await db.package.findUniqueOrThrow({ where: { id: p.id } });
         expect(Number(row.weightOz)).toBe(16);
         expect(row.weightStale).toBe(true);
-        expect(await db.shippingRate.count({ where: { packageId: p.id } })).toBe(0);
+        expect(await db.shippingRate.count({ where: boxRates(p.id) })).toBe(0);
       }
       const [left] = await contents(one.id);
       expect(left?.qaVerifiedAt).toBeNull();
@@ -298,7 +299,7 @@ describe("voidItem", () => {
       const pkg = packages[0] as (typeof packages)[number];
       const row = await db.package.findUniqueOrThrow({ where: { id: pkg.id } });
       expect(row.weightStale).toBe(false);
-      expect(await db.shippingRate.count({ where: { packageId: pkg.id } })).toBe(1);
+      expect(await db.shippingRate.count({ where: boxRates(pkg.id) })).toBe(1);
       expect((await contents(pkg.id))[0]).toMatchObject({ quantity: 4 });
       expect((await contents(pkg.id))[0]?.qaVerifiedAt).not.toBeNull();
     });
@@ -550,7 +551,7 @@ describe("undoVoid", () => {
     const pkg = await db.package.findFirstOrThrow({ where: { orderId: order.id } });
     await db.shippingLabel.create({
       data: {
-        packageId: pkg.id,
+        ...(await onBox(db, pkg.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: crypto.randomUUID(),

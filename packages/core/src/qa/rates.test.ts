@@ -1,7 +1,7 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder, createRate, singleRateSetId } from "../../test/factories";
+import { boxRates, createOrder, createRate, singleRateSetId } from "../../test/factories";
 import { selectRate } from "./rates";
 
 const db: Db = testDb();
@@ -33,7 +33,7 @@ async function inQa(extra: { label?: "PURCHASING" | "ACTIVE"; status?: "PACKING"
 }
 
 const selected = (packageId: string) =>
-  db.shippingRate.findMany({ where: { packageId, selected: true } });
+  db.shippingRate.findMany({ where: { ...boxRates(packageId), selected: true } });
 const audits = () => db.auditEvent.count({ where: { action: "rate.select" } });
 
 describe("selectRate", () => {

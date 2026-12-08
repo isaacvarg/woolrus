@@ -147,12 +147,9 @@ test("print three Ready orders, reprint a label, ship them confirming the unprin
   expect((await store.getOrder(wooId))?.status).toBe("completed");
   await page.goto(`/orders/${b.order.id}?tab=shipping`);
   await expect(page.getByText("Sent to Woo")).toBeVisible();
-  const tracking = (
-    await db.shippingLabel.findMany({
-      where: { id: { in: b.labelIds } },
-      orderBy: { package: { number: "asc" } },
-    })
-  ).map((l) => l.trackingNumber as string);
+  const rows = await db.shippingLabel.findMany({ where: { id: { in: b.labelIds } } });
+  // labelIds are in box order.
+  const tracking = b.labelIds.map((id) => rows.find((l) => l.id === id)?.trackingNumber as string);
   for (const number of tracking) {
     await expect(page.getByTestId("order-labels")).toContainText(number);
     expect(store.notesOf(wooId)[0]?.note).toContain(number);

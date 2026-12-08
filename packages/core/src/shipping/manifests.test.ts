@@ -2,7 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
-import { coverBoxes } from "../../test/label-links";
+import { coverBoxes, onBox } from "../../test/labels";
 import { FakeBridgeSourceProvider, FakeShipStationProvider } from "../adapters/shipping/fake";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import { createManifest, getManifestPdf, manifestCandidates } from "./manifests";
@@ -45,7 +45,7 @@ async function label(
   n += 1;
   const created = await db.shippingLabel.create({
     data: {
-      packageId: packages[0]?.id,
+      ...(await onBox(db, packages[0]?.id)),
       status: overrides.status ?? "ACTIVE",
       provider: "SHIPSTATION",
       idempotencyKey: `manifest-test-${n}-${crypto.randomUUID()}`,

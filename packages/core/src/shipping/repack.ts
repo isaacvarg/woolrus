@@ -142,14 +142,9 @@ async function repackOne(
         orderBy: { number: "asc" },
       });
       const packageIds = packages.map((p) => p.id);
-      // Old-form rates and any rate set covering these packages (SPEC-shipment-plans).
+      // Every rate set covering these packages (SPEC-shipment-plans).
       await tx.shippingRate.deleteMany({
-        where: {
-          OR: [
-            { packageId: { in: packageIds } },
-            { rateSet: { packages: { some: { packageId: { in: packageIds } } } } },
-          ],
-        },
+        where: { rateSet: { packages: { some: { packageId: { in: packageIds } } } } },
       });
       await tx.package.updateMany({
         where: { id: { in: packageIds } },

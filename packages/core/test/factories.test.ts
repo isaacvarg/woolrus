@@ -1,7 +1,7 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "./db";
-import { createOrder } from "./factories";
+import { boxRates, createOrder } from "./factories";
 
 const db: Db = testDb();
 afterAll(() => db.$disconnect());
@@ -49,10 +49,12 @@ describe("createOrder factory", () => {
     const pkgItems = await db.packageItem.findMany({ where: { packageId: pkg?.id } });
     expect(pkgItems).toMatchObject([{ quantity: 2, orderItemId: items[0]?.id }]);
     expect(pkgItems[0]?.qaVerifiedAt).not.toBeNull();
-    expect(await db.shippingRate.count({ where: { packageId: pkg?.id, selected: true } })).toBe(1);
-    expect(await db.shippingLabel.findMany({ where: { packageId: pkg?.id } })).toMatchObject([
-      { status: "ACTIVE" },
-    ]);
+    expect(await db.shippingRate.count({ where: { ...boxRates(pkg?.id), selected: true } })).toBe(
+      1,
+    );
+    expect(
+      await db.shippingLabel.findMany({ where: { packages: { some: { packageId: pkg?.id } } } }),
+    ).toMatchObject([{ status: "ACTIVE" }]);
   });
 
   it("gives every order a unique Woo id and number", async () => {

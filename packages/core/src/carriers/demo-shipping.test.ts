@@ -1,4 +1,4 @@
-import type { Db } from "@woolrus/db";
+import type { Db, ShippingRate } from "@woolrus/db";
 import { Prisma } from "@woolrus/db";
 import { seedDemoOrders } from "@woolrus/db/demo";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -29,18 +29,20 @@ async function fetched(orderId: string) {
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
     include: {
-      packages: {
-        orderBy: { number: "asc" },
-        include: {
-          rates: { orderBy: [{ amountCents: "asc" }, { provider: "asc" }, { serviceCode: "asc" }] },
-        },
+      packages: { orderBy: { number: "asc" } },
+      rateSets: {
+        orderBy: { key: "asc" },
+        include: { packages: true, rates: { orderBy: byPrice } },
       },
-      rateSets: { orderBy: { key: "asc" } },
     },
   });
   return {
     plansStatus: order.plansStatus,
     rateSets: order.rateSets.map((s) => [s.key, s.ratesStatus, s.rateErrors]),
+    // Groupings' rates; each box's own are listed on the box.
+    groupRates: order.rateSets
+      .filter((s) => s.packages.length > 1)
+      .map((s) => [s.key, s.rates.map(rateFields)]),
     shipTo: order.shipTo,
     shipToOriginal: order.shipToOriginal,
     shipToStatus: order.shipToStatus,
@@ -48,22 +50,35 @@ async function fetched(orderId: string) {
     packages: order.packages.map((pkg) => ({
       ratesStatus: pkg.ratesStatus,
       rateErrors: pkg.rateErrors,
-      rates: pkg.rates.map((r) => ({
-        provider: r.provider,
-        carrierId: r.carrierId,
-        serviceId: r.serviceId,
-        providerRateId: r.providerRateId,
-        carrierCode: r.carrierCode,
-        serviceCode: r.serviceCode,
-        serviceName: r.serviceName,
-        amountCents: r.amountCents,
-        currency: r.currency,
-        deliveryDays: r.deliveryDays,
-        guaranteed: r.guaranteed,
-        trackable: r.trackable,
-        selected: r.selected,
-      })),
+      rates: (
+        order.rateSets.find((s) => s.packages.length === 1 && s.packages[0]?.packageId === pkg.id)
+          ?.rates ?? []
+      ).map(rateFields),
     })),
+  };
+}
+
+const byPrice = [
+  { amountCents: "asc" },
+  { provider: "asc" },
+  { serviceCode: "asc" },
+] satisfies Prisma.ShippingRateOrderByWithRelationInput[];
+
+function rateFields(r: ShippingRate) {
+  return {
+    provider: r.provider,
+    carrierId: r.carrierId,
+    serviceId: r.serviceId,
+    providerRateId: r.providerRateId,
+    carrierCode: r.carrierCode,
+    serviceCode: r.serviceCode,
+    serviceName: r.serviceName,
+    amountCents: r.amountCents,
+    currency: r.currency,
+    deliveryDays: r.deliveryDays,
+    guaranteed: r.guaranteed,
+    trackable: r.trackable,
+    selected: r.selected,
   };
 }
 

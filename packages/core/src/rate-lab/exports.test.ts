@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { csvStream } from "../csv";
 import { type CsvExport, labRunCsv, realOrdersCsv } from "./exports";
 
@@ -184,7 +185,7 @@ describe("realOrdersCsv", () => {
     if (!pick) throw new Error("missing quote");
     const label = await db.shippingLabel.create({
       data: {
-        packageId: pkg.id,
+        ...(await onBox(db, pkg.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: `export-${++key}`,

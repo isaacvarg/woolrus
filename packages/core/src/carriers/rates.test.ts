@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import type { Db, Prisma, ShippingProviderId } from "@woolrus/db";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder, type OrderSpec } from "../../test/factories";
+import { boxRates, createOrder, type OrderSpec } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { createFakeShippingProvider } from "../adapters/shipping/fake";
 import type {
   AddressCheck,
@@ -142,7 +143,7 @@ async function inQa(spec: OrderSpec = {}, packages = 1) {
 
 const ratesOf = (packageId: string) =>
   db.shippingRate.findMany({
-    where: { packageId },
+    where: boxRates(packageId),
     orderBy: [{ amountCents: "asc" }, { provider: "asc" }],
     include: { carrier: true, service: true },
   });
@@ -976,7 +977,7 @@ describe("refreshRates", () => {
     const [labelled, open] = packages;
     await db.shippingLabel.create({
       data: {
-        packageId: labelled?.id as string,
+        ...(await onBox(db, labelled?.id as string)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: `late-${randomBytes(4).toString("hex")}`,

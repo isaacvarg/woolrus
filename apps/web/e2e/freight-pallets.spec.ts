@@ -123,6 +123,6 @@ test("a freight order packs onto two pallets and passes QA with no rates or labe
   await expect
     .poll(() => db.order.findUniqueOrThrow({ where: { id: order.id } }).then((o) => o.status))
     .toBe("READY");
-  expect(await db.shippingLabel.count({ where: { package: { orderId: order.id } } })).toBe(0);
-  expect(await db.shippingRate.count({ where: { package: { orderId: order.id } } })).toBe(0);
+  expect(await db.shippingLabel.count({ where: { orderId: order.id } })).toBe(0);
+  expect(await db.shippingRate.count({ where: { rateSet: { orderId: order.id } } })).toBe(0);
 });

@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
-import { demoService } from "./support/qa";
+import { demoService, singleRateSetId } from "./support/qa";
 import { ensureShipFrom } from "./support/rates";
 import { withSettingsLock } from "./support/settings-lock";
 import { inZone } from "./support/zones";
@@ -250,7 +250,7 @@ test("pack two lots into a box, then a wrong-item lot blocks Complete QA until Q
     const box = await db.package.findFirstOrThrow({ where: { orderId: order.id } });
     await db.shippingRate.create({
       data: {
-        packageId: box.id,
+        rateSetId: await singleRateSetId(box.id),
         provider: "SHIPSTATION",
         carrierId: carrier.id,
         serviceId: service.id,
@@ -328,7 +328,7 @@ test("pack two lots into a box, then a wrong-item lot blocks Complete QA until Q
       await expect(page.getByTestId("qa-lot")).toHaveCount(2);
       await expect(page.getByTestId("qa-complete")).toBeVisible();
     } finally {
-      await db.shippingRate.deleteMany({ where: { package: { orderId: order.id } } });
+      await db.shippingRate.deleteMany({ where: { rateSet: { orderId: order.id } } });
       await db.order.update({ where: { id: order.id }, data: { claimedById: null } });
       if (created) {
         await db.carrierService.deleteMany({ where: { carrierId: carrier.id } });

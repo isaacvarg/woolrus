@@ -105,7 +105,8 @@ async function boughtPackage(
   if (!quote) throw new Error("missing quote");
   const label = await db.shippingLabel.create({
     data: {
-      packageId: pkg.id,
+      orderId: order.id,
+      packages: { create: { packageId: pkg.id, position: 1 } },
       status: "ACTIVE",
       provider: "SHIPSTATION",
       idempotencyKey: `e2e-real-orders-${crypto.randomUUID()}`,
@@ -175,7 +176,8 @@ test("an admin opens Real orders and sees the tiles, charts and alternatives", a
   if (!bought) throw new Error("missing quote");
   const label = await db.shippingLabel.create({
     data: {
-      packageId: pkg.id,
+      orderId: order.id,
+      packages: { create: { packageId: pkg.id, position: 1 } },
       status: "ACTIVE",
       provider: "SHIPSTATION",
       idempotencyKey: `e2e-real-orders-${crypto.randomUUID()}`,

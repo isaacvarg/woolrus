@@ -119,8 +119,8 @@ export async function qaJourneyOrder({
       return runDemoPurchase(order.id, requestedById, providerLabels, storage);
     },
     async cleanup() {
-      await db.shippingLabel.deleteMany({ where: { package: { orderId: order.id } } });
-      await db.shippingRate.deleteMany({ where: { packageId: { in: packageIds } } });
+      await db.shippingLabel.deleteMany({ where: { orderId: order.id } });
+      await db.shippingRate.deleteMany({ where: { rateSet: { orderId: order.id } } });
       await db.order.update({ where: { id: order.id }, data: { claimedById: null } });
       if (created) {
         await db.carrierService.deleteMany({ where: { carrierId: carrier.id } });
@@ -134,15 +134,38 @@ export async function qaJourneyOrder({
   };
 }
 
+/** The package's single-package rate set (SPEC-shipment-plans), made as a rate fetch makes it. */
+export async function singleRateSetId(packageId: string): Promise<string> {
+  const pkg = await db.package.findUniqueOrThrow({
+    where: { id: packageId },
+    select: { orderId: true, number: true, order: { select: { rateGeneration: true } } },
+  });
+  const set = await db.rateSet.upsert({
+    where: { orderId_key: { orderId: pkg.orderId, key: String(pkg.number) } },
+    create: {
+      orderId: pkg.orderId,
+      key: String(pkg.number),
+      generation: pkg.order.rateGeneration,
+      ratesStatus: "READY",
+      fetchedAt: new Date(),
+      packages: { create: { packageId } },
+    },
+    update: {},
+    select: { id: true },
+  });
+  return set.id;
+}
+
 /** A $4.50 (selected) and a $6.00 Demo Ground rate on the package, as the fake ShipStation quotes. */
 async function addDemoRates(
   packageId: string,
   { carrierId, serviceId }: { carrierId: string; serviceId: string },
 ) {
+  const rateSetId = await singleRateSetId(packageId);
   for (const amountCents of [450, 600]) {
     await db.shippingRate.create({
       data: {
-        packageId,
+        rateSetId,
         provider: "SHIPSTATION",
         carrierId,
         serviceId,
@@ -193,8 +216,8 @@ export async function rateWithDemo(orderId: string) {
   }
   return {
     async cleanup() {
-      await db.shippingLabel.deleteMany({ where: { package: { orderId } } });
-      await db.shippingRate.deleteMany({ where: { package: { orderId } } });
+      await db.shippingLabel.deleteMany({ where: { orderId: orderId } });
+      await db.shippingRate.deleteMany({ where: { rateSet: { orderId: orderId } } });
       if (created) {
         await db.carrierService.deleteMany({ where: { carrierId: carrier.id } });
         await db.shippingCarrier.deleteMany({ where: { id: carrier.id } });

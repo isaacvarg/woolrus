@@ -13,7 +13,7 @@ import { fakeStoreFor } from "./support/shipping";
 const db = createDb();
 test.afterAll(async () => {
   await db.shippingLabel.deleteMany({
-    where: { package: { order: { customerName: { startsWith: "E2E " } } } },
+    where: { order: { customerName: { startsWith: "E2E " } } },
   });
   await deleteCreatedOrders();
 });
@@ -38,8 +38,6 @@ async function groupRate(
   });
   await db.shippingRate.create({
     data: {
-      // Old form until the contract migration: the set's first box.
-      packageId: packageIds[0] as string,
       rateSetId: set.id,
       provider: "SHIPSTATION",
       carrierId: carrier.id,
@@ -145,7 +143,7 @@ test("a 3-box order ships boxes 1+2 on one label: QA changes the plan and back, 
     const [p1, p2, p3] = o.packageIds as [string, string, string];
     try {
       await db.shippingRate.updateMany({
-        where: { packageId: { in: [p1, p2] }, selected: true },
+        where: { rateSet: { packages: { some: { packageId: { in: [p1, p2] } } } }, selected: true },
         data: { selected: false },
       });
       await groupRate(o.order.id, [p1, p2], "1+2", 700, true);

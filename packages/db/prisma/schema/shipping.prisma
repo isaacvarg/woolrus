@@ -136,8 +136,6 @@ model Package {
   boxConfirmedBy   User?                  @relation("PackageBoxConfirmedBy", fields: [boxConfirmedById], references: [id], onDelete: SetNull)
   placardAppliedBy User?                  @relation("PackagePlacardAppliedBy", fields: [placardAppliedById], references: [id], onDelete: SetNull)
   items            PackageItem[]
-  rates            ShippingRate[]
-  labels           ShippingLabel[]
   rateSets         RateSetPackage[]
   labelLinks       ShippingLabelPackage[]
   notes            Note[]
@@ -355,10 +353,7 @@ model RateSetPackage {
 
 model ShippingRate {
   id                  String               @id @default(uuid(7)) @db.Uuid
-  /// Old form, written beside `rateSetId` until the contract migration (SPEC-shipment-plans "Rollout").
-  packageId           String               @map("package_id") @db.Uuid
-  /// Null only for rows written by code older than rate sets; a trigger fills it until the contract migration.
-  rateSetId           String?              @map("rate_set_id") @db.Uuid
+  rateSetId           String               @map("rate_set_id") @db.Uuid
   provider            ShippingProviderId
   carrierId           String               @map("carrier_id") @db.Uuid
   serviceId           String               @map("service_id") @db.Uuid
@@ -383,13 +378,11 @@ model ShippingRate {
   /// Only with reason OTHER (hand-written CHECK); at most 200 characters.
   selectionNote       String?              @map("selection_note")
 
-  package Package         @relation(fields: [packageId], references: [id], onDelete: Cascade)
-  rateSet RateSet?        @relation(fields: [rateSetId], references: [id], onDelete: Cascade)
+  rateSet RateSet         @relation(fields: [rateSetId], references: [id], onDelete: Cascade)
   carrier ShippingCarrier @relation(fields: [carrierId], references: [id], onDelete: Restrict)
   service CarrierService  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   quote   RateQuote?      @relation(fields: [quoteId], references: [id], onDelete: Restrict)
 
-  @@index([packageId])
   @@index([rateSetId])
   @@index([carrierId])
   @@index([serviceId])
@@ -412,13 +405,12 @@ enum LabelStatus {
 }
 
 /// A purchased (or attempted) label. Voided labels are kept for history and billing reconciliation.
-/// Exactly one of packageId / returnId is set (check constraint in migration). The packages a label
-/// covers are its `ShippingLabelPackage` rows (SPEC-shipment-plans); `packageId` is the old form, kept
-/// in step by a trigger until the contract migration.
+/// It ships for an order or a return (exactly one; check constraint in migration). The packages a
+/// label covers are its `ShippingLabelPackage` rows (SPEC-shipment-plans).
 model ShippingLabel {
   id                  String               @id @default(uuid(7)) @db.Uuid
-  packageId           String?              @map("package_id") @db.Uuid
-  /// The order a package label ships for; null for return labels. Set from the package by a trigger.
+  /// The order a package label ships for; null for return labels. Exactly one of orderId and returnId
+  /// (hand-written CHECK). The packages it covers are its `packages` links.
   orderId             String?              @map("order_id") @db.Uuid
   returnId            String?              @map("return_id") @db.Uuid
   status              LabelStatus
@@ -427,9 +419,8 @@ model ShippingLabel {
   idempotencyKey      String               @unique @map("idempotency_key")
   providerLabelId     String?              @map("provider_label_id")
   providerShipmentId  String?              @map("provider_shipment_id")
+  /// The shipment's master tracking number (the first package's); each link has its package's own.
   trackingNumber      String?              @map("tracking_number")
-  /// AST's `tracking_id` for the tracking item pushed to WooCommerce.
-  wooTrackingId       String?              @map("woo_tracking_id")
   carrierCode         String               @map("carrier_code")
   serviceCode         String               @map("service_code")
   costCents           Int?                 @map("cost_cents")
@@ -466,7 +457,6 @@ model ShippingLabel {
   createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  package       Package?               @relation(fields: [packageId], references: [id], onDelete: Restrict)
   order         Order?                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
   return        ReturnRequest?         @relation(fields: [returnId], references: [id], onDelete: Restrict)
   purchasedBy   User?                  @relation("LabelPurchasedBy", fields: [purchasedById], references: [id], onDelete: SetNull)
@@ -479,7 +469,6 @@ model ShippingLabel {
   packages      ShippingLabelPackage[]
 
   @@unique([provider, providerLabelId])
-  @@index([packageId])
   @@index([orderId])
   @@index([rateQuoteId])
   @@index([trackingNumber])

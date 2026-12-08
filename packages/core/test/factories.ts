@@ -286,13 +286,14 @@ async function createPackage(
   if (spec.label) {
     await db.shippingLabel.create({
       data: {
-        packageId: pkg.id,
+        orderId,
         status: spec.label,
         provider: "SHIPSTATION",
         idempotencyKey: `label-${next()}`,
         carrierCode: "usps",
         serviceCode: "usps_ground_advantage",
         currency: "USD",
+        packages: { create: { packageId: pkg.id, position: 1 } },
       },
     });
   }
@@ -320,7 +321,10 @@ export async function createCarrierService(
   return { carrier, service };
 }
 
-/** A rate for a package, on a new carrier and service unless `carrierId` and `serviceId` are given. */
+/**
+ * A rate for a package, in its single-package rate set unless `rateSetId` is given, on a new carrier
+ * and service unless `carrierId` and `serviceId` are given.
+ */
 export async function createRate(
   db: Db,
   packageId: string,
@@ -332,9 +336,9 @@ export async function createRate(
     carrierId = carrier.id;
     serviceId = service.id;
   }
+  const rateSetId = overrides.rateSetId ?? (await singleRateSetId(db, packageId));
   return db.shippingRate.create({
     data: {
-      packageId,
       provider: "SHIPSTATION",
       providerRateId: `rate-${next()}`,
       carrierCode: "usps",
@@ -345,17 +349,42 @@ export async function createRate(
       ...overrides,
       carrierId,
       serviceId,
+      rateSetId,
     },
   });
 }
 
-/** The package's single-package rate set: its rates' set, made by the first rate written for it. */
+/**
+ * The package's single-package rate set, made as a rate fetch makes it (in the order's current
+ * generation, with the package's rate state) when it has none yet.
+ */
 export async function singleRateSetId(db: Db, packageId: string): Promise<string> {
-  const link = await db.rateSetPackage.findFirstOrThrow({
-    where: { packageId, rateSet: { packages: { every: { packageId } } } },
-    select: { rateSetId: true },
+  const pkg = await db.package.findUniqueOrThrow({
+    where: { id: packageId },
+    select: {
+      orderId: true,
+      number: true,
+      ratesStatus: true,
+      rateErrors: true,
+      ratesFetchedAt: true,
+      order: { select: { rateGeneration: true } },
+    },
   });
-  return link.rateSetId;
+  const set = await db.rateSet.upsert({
+    where: { orderId_key: { orderId: pkg.orderId, key: String(pkg.number) } },
+    create: {
+      orderId: pkg.orderId,
+      key: String(pkg.number),
+      generation: pkg.order.rateGeneration,
+      ratesStatus: pkg.ratesStatus,
+      rateErrors: pkg.rateErrors as Prisma.InputJsonValue,
+      fetchedAt: pkg.ratesFetchedAt,
+      packages: { create: { packageId } },
+    },
+    update: {},
+    select: { id: true },
+  });
+  return set.id;
 }
 
 /** A rate set over several of an order's packages (a grouping), keyed by their numbers. */
@@ -375,4 +404,12 @@ export async function createRateSet(
       packages: { create: packages.map((p) => ({ packageId: p.id })) },
     },
   });
+}
+
+/** Where-clause for a box's own rates: those of its single-package rate set. */
+export function boxRates(packageId: string | undefined) {
+  if (!packageId) throw new Error("boxRates: no package");
+  return {
+    rateSet: { packages: { every: { packageId } } },
+  } satisfies Prisma.ShippingRateWhereInput;
 }

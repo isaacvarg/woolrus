@@ -3,7 +3,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
-import { coverBoxes } from "../../test/label-links";
+import { coverBoxes, setBoxTracking } from "../../test/labels";
 import { reportIssue } from "../exceptions/issues";
 import { undoVoid, voidItem } from "../exceptions/voids";
 import type { UserActor } from "../permissions";
@@ -685,7 +685,7 @@ describe("getOrder", () => {
       data: { imageUrl: "https://shop.example.test/wool.jpg" },
     });
     await db.shippingLabel.updateMany({
-      where: { package: { orderId: order.id }, status: "ACTIVE" },
+      where: { orderId: order.id, status: "ACTIVE" },
       data: { quotedAmountCents: 845, costCents: 900, currency: "CAD" },
     });
 
@@ -704,8 +704,9 @@ describe("getOrder", () => {
     const label = await db.shippingLabel.findFirstOrThrow({ where: { orderId: order.id } });
     await db.shippingLabel.update({
       where: { id: label.id },
-      data: { quotedAmountCents: 1840, currency: "USD", trackingNumber: "1Z1" },
+      data: { quotedAmountCents: 1840, currency: "USD" },
     });
+    await setBoxTracking(db, packages[0]?.id as string, "1Z1");
     await coverBoxes(db, label.id, [packages[1]?.id as string], ["1Z2"]);
 
     const view = await getOrder(db, picker, { id: order.id });

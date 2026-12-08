@@ -147,7 +147,7 @@ export async function moveOrderToZone(
     // Out of freight, its open booking has nothing left to book (a booked one was refused above).
     if (toFlow.shippingMode !== "FREIGHT") await cancelOpenBooking(tx, actor, orderId);
     if (toFlow.shippingMode === "FREIGHT") {
-      await tx.shippingRate.deleteMany({ where: { package: { orderId } } });
+      await tx.shippingRate.deleteMany({ where: { rateSet: { orderId } } });
       await tx.package.updateMany({
         where: { orderId },
         data: { ratesStatus: "NONE", ratesFetchedAt: null, rateErrors: [] },

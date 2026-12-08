@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createRateSet } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { demoRate, verifiedQaOrder } from "../../test/qa-fixtures";
 import { completeQaWithLabels } from "./complete";
 
@@ -16,7 +17,13 @@ const jobs = () =>
   db.$queryRawUnsafe<{ data: { orderId: string; requestedById: string } }[]>(
     `SELECT data FROM pgboss.job WHERE name = 'labels.purchase'`,
   );
-const labels = () => db.shippingLabel.findMany({ orderBy: { createdAt: "asc" } });
+const labels = () =>
+  db.shippingLabel.findMany({
+    orderBy: { createdAt: "asc" },
+    include: { packages: { orderBy: { position: "asc" } } },
+  });
+/** The box a one-box label covers. */
+const boxOf = (label: { packages: { packageId: string }[] }) => label.packages[0]?.packageId;
 
 async function ready(count = 2) {
   const built = await verifiedQaOrder(db, count);
@@ -41,7 +48,7 @@ describe("completeQaWithLabels", () => {
     expect(updated.version).toBe(order.version + 1);
     expect(updated.claimedAt?.getTime()).toBeGreaterThan(before.getTime());
     const rows = await labels();
-    expect(rows.map((l) => l.packageId).sort()).toEqual(packages.map((p) => p.id).sort());
+    expect(rows.map(boxOf).sort()).toEqual(packages.map((p) => p.id).sort());
     for (const l of rows) {
       expect(l).toMatchObject({
         status: "PURCHASING",
@@ -74,7 +81,7 @@ describe("completeQaWithLabels", () => {
     const [first, second] = packages;
     await db.shippingLabel.create({
       data: {
-        packageId: first?.id,
+        ...(await onBox(db, first?.id)),
         status: "PURCHASE_FAILED",
         provider: "SHIPSTATION",
         idempotencyKey: "old",
@@ -86,7 +93,7 @@ describe("completeQaWithLabels", () => {
     });
     await db.shippingLabel.create({
       data: {
-        packageId: second?.id,
+        ...(await onBox(db, second?.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: "bought",
@@ -98,8 +105,8 @@ describe("completeQaWithLabels", () => {
     });
     await request();
     const rows = await labels();
-    expect(rows.filter((l) => l.packageId === first?.id)).toHaveLength(2);
-    expect(rows.filter((l) => l.packageId === second?.id)).toHaveLength(1);
+    expect(rows.filter((l) => boxOf(l) === first?.id)).toHaveLength(2);
+    expect(rows.filter((l) => boxOf(l) === second?.id)).toHaveLength(1);
     expect(rows.filter((l) => l.status === "PURCHASING")).toHaveLength(1);
   });
 
@@ -107,7 +114,7 @@ describe("completeQaWithLabels", () => {
     const { request, order, packages, qa } = await ready(1);
     await db.shippingLabel.create({
       data: {
-        packageId: packages[0]?.id,
+        ...(await onBox(db, packages[0]?.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: "bought",
@@ -249,7 +256,7 @@ describe("completeQaWithLabels", () => {
       const { request, packages } = await ready();
       await db.shippingLabel.create({
         data: {
-          packageId: packages[0]?.id,
+          ...(await onBox(db, packages[0]?.id)),
           status: "PURCHASING",
           provider: "SHIPSTATION",
           idempotencyKey: "busy",

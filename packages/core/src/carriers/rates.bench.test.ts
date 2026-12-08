@@ -1,7 +1,7 @@
 import type { Db, Prisma } from "@woolrus/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createCarrierService, createOrder, createRate } from "../../test/factories";
+import { boxRates, createCarrierService, createOrder, createRate } from "../../test/factories";
 import { createFakeShippingProvider } from "../adapters/shipping/fake";
 import type { ProviderId } from "../adapters/shipping/provider";
 import type { UserActor } from "../permissions";
@@ -93,7 +93,7 @@ describe("carriers timing", () => {
     expect(elapsed).toBeLessThan(5_000);
     for (const pkg of packages) {
       const providers = await db.shippingRate.findMany({
-        where: { packageId: pkg.id },
+        where: boxRates(pkg.id),
         distinct: ["provider"],
         select: { provider: true },
       });

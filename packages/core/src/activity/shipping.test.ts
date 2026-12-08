@@ -79,7 +79,9 @@ describe("shipping in the order's activity", () => {
       { providers: [provider], storage: createMemoryStorage() },
       { orderId: order.id, requestedById: qa.userId },
     );
-    const label = await db.shippingLabel.findFirstOrThrow({ where: { packageId: pkg.id } });
+    const label = await db.shippingLabel.findFirstOrThrow({
+      where: { packages: { some: { packageId: pkg.id } } },
+    });
     expect(label.status).toBe("ACTIVE");
     await createLabelPrint(db, qa, { labelIds: [label.id], idempotencyKey: crypto.randomUUID() });
     await voidLabel(

@@ -57,7 +57,7 @@ export async function demoRate(
     amountCents,
     selected,
     expiresAt,
-    // Absent: the package's single-package set (a trigger finds or makes it).
+    // Absent: the package's single-package set.
     ...(rateSetId && { rateSetId }),
   });
 }

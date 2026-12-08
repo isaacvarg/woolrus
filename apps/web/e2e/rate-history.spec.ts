@@ -11,7 +11,7 @@ import { withSettingsLock } from "./support/settings-lock";
 const db = createDb();
 test.afterAll(async () => {
   await db.shippingLabel.deleteMany({
-    where: { package: { order: { customerName: { startsWith: "E2E " } } } },
+    where: { order: { customerName: { startsWith: "E2E " } } },
   });
   await deleteCreatedOrders();
 });
@@ -62,7 +62,7 @@ test("QA picks the pricier rate with a reason; the label and the drawer carry it
           async () =>
             (
               await db.shippingRate.findFirst({
-                where: { package: { orderId: o.order.id }, selected: true },
+                where: { rateSet: { orderId: o.order.id }, selected: true },
               })
             )?.selectionReason,
         )
@@ -72,7 +72,7 @@ test("QA picks the pricier rate with a reason; the label and the drawer carry it
       await expect(page.getByTestId("qa-next-order")).toBeVisible();
       await o.runPurchase(qa.id);
       const label = await db.shippingLabel.findFirstOrThrow({
-        where: { package: { orderId: o.order.id } },
+        where: { orderId: o.order.id },
       });
       expect(label).toMatchObject({ status: "ACTIVE", selectionReason: "FASTER_DELIVERY" });
 
