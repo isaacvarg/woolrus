@@ -25,6 +25,7 @@
     "ready": "Ready",
     "onHold": "On Hold",
     "allOrders": "All Orders",
+    "backToQueue": "Back to {queue}",
     "queues": "Queues",
     "myPicks": "My picks",
     "priorityRules": "Priority rules",

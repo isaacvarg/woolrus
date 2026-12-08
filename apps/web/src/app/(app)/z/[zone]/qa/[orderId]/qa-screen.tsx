@@ -6,6 +6,7 @@ import { ArrowUpRight, Check, Flag, MessageSquareWarning, Package } from "lucide
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
+import { BackToQueue } from "@/components/back-to-queue";
 import { OrderChip } from "@/components/combined/order-chip";
 import { ReportIssueFlow } from "@/components/exceptions/report-issue-flow";
 import { CustomsNotice } from "@/components/shipping/customs-notice";
@@ -434,6 +435,7 @@ function QaHeader({ view }: { view: QaView }) {
           {t("qa.priorityLabel", { level: t(`queue.priorityLevel.${level}`) })}
         </span>
         <span className="ms-auto flex items-center gap-2">
+          <BackToQueue stage="QA" className="btn btn-ghost btn-sm min-h-12 gap-2" />
           <QaDrawer view={view} />
           <Link href={`/orders/${order.id}`} className="btn btn-outline btn-sm min-h-12 gap-2">
             <ArrowUpRight className="size-4" aria-hidden="true" />

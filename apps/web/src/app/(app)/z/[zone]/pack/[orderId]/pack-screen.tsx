@@ -23,6 +23,7 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ApprovalDialog } from "@/components/approval-dialog";
+import { BackToQueue } from "@/components/back-to-queue";
 import { OrderChip } from "@/components/combined/order-chip";
 import { ReportIssueFlow } from "@/components/exceptions/report-issue-flow";
 import { VoidDialog } from "@/components/exceptions/void-dialog";
@@ -942,6 +943,7 @@ function PackHeader({ view }: { view: PackView }) {
           {t(`queue.priorityLevel.${level}`)}
         </span>
         <span className="ms-auto flex items-center gap-2">
+          <BackToQueue stage="PACKING" />
           <OrderDrawer orderId={order.id} />
           <Link href={`/orders/${order.id}`} className="btn btn-ghost btn-sm">
             {t("pack.orderDetails")}

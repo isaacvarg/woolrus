@@ -25,6 +25,7 @@
     "ready": "Listos",
     "onHold": "En espera",
     "allOrders": "Todos los pedidos",
+    "backToQueue": "Volver a {queue}",
     "queues": "Colas",
     "myPicks": "Mis surtidos",
     "priorityRules": "Reglas de prioridad",
