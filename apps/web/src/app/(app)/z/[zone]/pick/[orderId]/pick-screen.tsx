@@ -18,6 +18,7 @@ import { ToggleButton } from "react-aria-components";
 import { AllVoidedBanner } from "@/components/exceptions/all-voided-banner";
 import { ReportIssueFlow } from "@/components/exceptions/report-issue-flow";
 import { VoidDialog } from "@/components/exceptions/void-dialog";
+import { StationBar } from "@/components/station-bar";
 import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
@@ -416,7 +417,7 @@ function PickHeader({ view }: { view: PickView }) {
   const { order } = view;
   const level = Math.min(order.priority, 2) as 0 | 1 | 2;
   return (
-    <header className="space-y-2">
+    <StationBar>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-3xl font-bold">{t("pick.title", { number: order.number })}</h1>
         <span className={`badge badge-lg ${priorityBadge[level] ?? "badge-ghost"}`}>
@@ -447,7 +448,7 @@ function PickHeader({ view }: { view: PickView }) {
           {t("pick.progress", { done: view.done, total: view.total })}
         </span>
       </div>
-    </header>
+    </StationBar>
   );
 }
 
