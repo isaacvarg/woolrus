@@ -5,6 +5,7 @@ import { type QaPlan, type QaShipment, type QaView, RateSelectionReason } from "
 import { Boxes, LoaderCircle } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
+import { useBoxesLabel } from "@/components/shipping/use-boxes-label";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, SelectField, TextField } from "@/components/ui/fields";
 import { money } from "@/lib/money";
@@ -13,13 +14,6 @@ import { RateChoice, useQaRefetch } from "./qa-rates";
 
 // The order's shipments (SPEC-shipment-plans "UI"): how the boxes are grouped into labels, the
 // total and the saving against one label per box. Change lists every grouping, cheapest first.
-
-/** "Box 3" or "Boxes 1+2". */
-export function useBoxesLabel() {
-  const t = useTranslations();
-  return (numbers: readonly number[]) =>
-    t("qa.plans.boxes", { count: numbers.length, boxes: numbers.join("+") });
-}
 
 const liveLabel = (shipment: QaShipment) =>
   shipment.label !== null &&

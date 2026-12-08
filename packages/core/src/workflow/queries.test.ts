@@ -704,9 +704,9 @@ describe("getOrder", () => {
     const label = await db.shippingLabel.findFirstOrThrow({ where: { orderId: order.id } });
     await db.shippingLabel.update({
       where: { id: label.id },
-      data: { quotedAmountCents: 1840, currency: "USD" },
+      data: { quotedAmountCents: 1840, currency: "USD", trackingNumber: "1Z1" },
     });
-    await coverBoxes(db, label.id, [packages[1]?.id as string]);
+    await coverBoxes(db, label.id, [packages[1]?.id as string], ["1Z2"]);
 
     const view = await getOrder(db, picker, { id: order.id });
 
@@ -714,6 +714,12 @@ describe("getOrder", () => {
       [1, true, { amountCents: 1840, currency: "USD" }],
       [2, true, null],
       [3, false, null],
+    ]);
+    // Each box names the label's boxes and its own tracking number.
+    expect(view.packages.map((p) => [p.labelBoxes, p.trackingNumber])).toEqual([
+      [[1, 2], "1Z1"],
+      [[1, 2], "1Z2"],
+      [[], null],
     ]);
   });
 

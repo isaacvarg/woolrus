@@ -40,6 +40,8 @@ const pkg: OrderPackageSummary = {
   ],
   liveLabel: true,
   labelCost: { amountCents: 845, currency: "USD" },
+  labelBoxes: [1],
+  trackingNumber: null,
   discarded: false,
   noteCount: 2,
 };
@@ -93,6 +95,19 @@ describe("OrderPackageCard", () => {
     cleanup();
     show({ liveLabel: false, labelCost: null });
     expect(screen.queryByTestId("order-package-label-cost")).toBeNull();
+  });
+
+  it("names the boxes of a label covering several, with this box's tracking number", () => {
+    show({ labelBoxes: [1, 2], trackingNumber: "1Z2" });
+    expect(screen.getByTestId("order-package-label").textContent).toBe(
+      "On the label for Boxes 1+2 · Tracking 1Z2",
+    );
+    cleanup();
+    show({ labelBoxes: [1], trackingNumber: "1Z1" });
+    expect(screen.getByTestId("order-package-label").textContent).toBe("Tracking 1Z1");
+    cleanup();
+    show();
+    expect(screen.queryByTestId("order-package-label")).toBeNull();
   });
 
   it("keeps the note count visible and offers Add note from the actions menu, not a + button", async () => {

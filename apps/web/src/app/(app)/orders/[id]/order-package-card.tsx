@@ -7,12 +7,13 @@ import { type ReactNode, useId, useState } from "react";
 import { LotList } from "@/components/lots/lot-list";
 import { NoteCount } from "@/components/notes/note-count";
 import { ItemThumb } from "@/components/products/item-thumb";
+import { useBoxesLabel } from "@/components/shipping/use-boxes-label";
 import { Button } from "@/components/ui/fields";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { money } from "@/lib/money";
 
 // A package on the order's Overview tab (issue #317): its number, label cost, note count and actions
-// menu; the box, size and weight; then its contents as thumbnails that expand to names and lots.
+// menu; the label's boxes when it covers several, and this box's tracking number; the box, size and weight; then its contents as thumbnails that expand to names and lots.
 
 export function OrderPackageCard({
   pkg,
@@ -25,6 +26,7 @@ export function OrderPackageCard({
   onAddNote: () => void;
 }) {
   const t = useTranslations();
+  const boxes = useBoxesLabel();
   return (
     <li className="rounded-box bg-base-100 p-4 shadow-sm" data-testid="order-package">
       <div className="flex items-center justify-between gap-2">
@@ -43,6 +45,13 @@ export function OrderPackageCard({
           </Menu>
         </span>
       </div>
+      {pkg.liveLabel && (pkg.labelBoxes.length > 1 || pkg.trackingNumber) && (
+        <p className="text-sm opacity-70" data-testid="order-package-label">
+          {pkg.labelBoxes.length > 1 && t("order.labelBoxes", { boxes: boxes(pkg.labelBoxes) })}
+          {pkg.labelBoxes.length > 1 && pkg.trackingNumber && " · "}
+          {pkg.trackingNumber && t("order.tracking", { number: pkg.trackingNumber })}
+        </p>
+      )}
       {summary}
       <PackageContents pkg={pkg} />
     </li>

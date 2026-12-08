@@ -35,6 +35,11 @@ export const QaLabel = z.object({
   error: z.string().nullable(),
   purchasedBy: z.string().nullable(),
   purchasedAt: z.date().nullable(),
+  /**
+   * Every box the label covers, in package order, with its tracking number: voiding it voids them
+   * all (SPEC-shipment-plans "Shipping").
+   */
+  packages: z.array(z.object({ number: z.number().int(), trackingNumber: z.string().nullable() })),
 });
 export type QaLabel = z.infer<typeof QaLabel>;
 

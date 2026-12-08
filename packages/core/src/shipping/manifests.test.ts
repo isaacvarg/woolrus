@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { coverBoxes } from "../../test/label-links";
 import { FakeBridgeSourceProvider, FakeShipStationProvider } from "../adapters/shipping/fake";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import { createManifest, getManifestPdf, manifestCandidates } from "./manifests";
@@ -33,14 +34,16 @@ async function label(
     shipDate?: Date | null;
     orderStatus?: "COMPLETED" | "READY";
     manifestId?: string;
+    /** How many boxes the label covers (SPEC-shipment-plans): one label, a link per box. */
+    boxes?: number;
   } = {},
 ) {
   const { packages } = await createOrder(db, {
     status: overrides.orderStatus ?? "COMPLETED",
-    packages: [{}],
+    packages: Array.from({ length: overrides.boxes ?? 1 }, () => ({})),
   });
   n += 1;
-  return db.shippingLabel.create({
+  const created = await db.shippingLabel.create({
     data: {
       packageId: packages[0]?.id,
       status: overrides.status ?? "ACTIVE",
@@ -55,6 +58,12 @@ async function label(
       manifestId: overrides.manifestId ?? null,
     },
   });
+  await coverBoxes(
+    db,
+    created.id,
+    packages.slice(1).map((p) => p.id),
+  );
+  return created;
 }
 
 function deps() {
@@ -152,6 +161,29 @@ describe("createManifest", () => {
     expect(provider.requests.map((r) => r.operation)).toEqual(["findManifests", "createManifest"]);
     const audit = await db.auditEvent.findFirstOrThrow({ where: { action: "manifest.create" } });
     expect(audit).toMatchObject({ entityType: "Manifest", entityId: made.manifestId });
+  });
+
+  it("manifests a label covering several boxes once", async () => {
+    const usps = await carrier();
+    const shared = await label(usps.id, { boxes: 3 });
+    const single = await label(usps.id);
+    const { providers, storage } = deps();
+    const actor = await shipper();
+
+    const candidates = await manifestCandidates(db, actor, providers, { shipDate: DAY });
+    expect(candidates.carriers[0]).toMatchObject({ unmanifested: 2 });
+    const made = await createManifest(db, actor, providers, storage, {
+      carrierId: usps.id,
+      shipDate: DAY,
+      idempotencyKey: key(),
+    });
+
+    expect(made.labelCount).toBe(2);
+    const manifest = await db.manifest.findUniqueOrThrow({
+      where: { id: made.manifestId },
+      include: { labels: true },
+    });
+    expect(manifest.labels.map((l) => l.id).sort()).toEqual([shared.id, single.id].sort());
   });
 
   it("is idempotent for the same key and refuses when nothing is left to manifest", async () => {

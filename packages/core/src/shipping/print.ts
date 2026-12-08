@@ -8,7 +8,7 @@ import { AppError, notFound } from "../errors";
 import { withIdempotency } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
 import { loadSettings } from "../settings/service";
-import { firstBox, keptLabelsOf, labelBoxes } from "./label-links";
+import { boxesOf, firstBox, keptLabelsOf, labelBoxes } from "./label-links";
 
 // Printing labels (SPEC-shipping "Print", FR-SHIP-11, SRS §7.1 #2). Two steps: `createLabelPrint`
 // records the print and counts it; the GET route then streams the merged PDF with no side effects,
@@ -189,14 +189,19 @@ export async function orderPrintableLabels(
     },
   });
   return labels
-    .map((l) => ({
-      id: l.id,
-      packageNumber: firstBox(l),
-      carrierCode: l.carrierCode,
-      serviceCode: l.serviceCode,
-      trackingNumber: l.trackingNumber,
-      printCount: l.printCount,
-      lastPrintedAt: l.lastPrintedAt,
-    }))
+    .map((l) => {
+      const boxes = boxesOf(l);
+      return {
+        id: l.id,
+        packageNumber: firstBox(l),
+        packageNumbers: boxes.map((b) => b.number),
+        packages: boxes,
+        carrierCode: l.carrierCode,
+        serviceCode: l.serviceCode,
+        trackingNumber: l.trackingNumber,
+        printCount: l.printCount,
+        lastPrintedAt: l.lastPrintedAt,
+      };
+    })
     .sort((a, b) => a.packageNumber - b.packageNumber);
 }
