@@ -57,6 +57,32 @@ for (const screen of screens) {
   });
 }
 
+test("Pick screen: the opened menu drawer covers the pinned bars", async ({ page }) => {
+  const order = await createOrder({ status: "PICKING", quantity: 2 });
+  await signInAs(page, ["PICKER"]);
+  await page.goto(`/pick/${order.id}`);
+  const appBar = page.getByTestId("app-bar");
+  await expect(page.getByTestId("station-bar")).toBeVisible({ timeout: 20_000 });
+  // On desktop with the sidebar open there is no menu button and nothing overlaps.
+  test.skip(!(await appBar.isVisible()), "the sidebar is docked, not a drawer");
+
+  await page.getByLabel("Open menu").click();
+  for (const bar of [appBar, page.getByTestId("station-bar")]) {
+    const box = await bar.boundingBox();
+    if (!box) throw new Error("bar has no box");
+    const x = box.x + 20;
+    const y = box.y + box.height / 2;
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (point) => !!document.elementFromPoint(point.x, point.y)?.closest(".drawer-side"),
+          { x, y },
+        ),
+      )
+      .toBe(true);
+  }
+});
+
 test("Batch pick screen: the top bar and batch header stay pinned while scrolling", async ({
   page,
 }) => {

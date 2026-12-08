@@ -89,9 +89,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {station && <StationIdleLock idleLockAt={idleLockAt} />}
         <input id="nav" type="checkbox" className="drawer-toggle" />
         {/* `--app-bar` is the top bar's height where it shows, for bars pinned under it. A page with
-            a station bar (pick, pack, QA) pins the top bar too (issue #310). */}
+            a station bar (pick, pack, QA) pins the top bar too (issue #310). `isolate` keeps those
+            sticky bars' z-indexes inside this column, under the opened drawer (z-10). */}
         <div
-          className={`group/app drawer-content flex flex-col [--app-bar:4rem] ${collapsed ? "" : "lg:[--app-bar:0px]"}`}
+          className={`group/app drawer-content isolate flex flex-col [--app-bar:4rem] ${collapsed ? "" : "lg:[--app-bar:0px]"}`}
         >
           <header
             data-testid="app-bar"
