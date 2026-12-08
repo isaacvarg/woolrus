@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { pickWholeLine } from "./support/picking";
 import { inZone } from "./support/zones";
 
 const db = createDb();
@@ -95,10 +96,7 @@ test("pick, pack into two boxes, weigh, confirm a re-weigh and finish to the nex
     .click();
   await expect(page).toHaveURL(inZone(`/pick/${order.id}`), { timeout: 20_000 });
   progress("picking");
-  await page
-    .getByTestId("pick-card")
-    .getByRole("button", { name: /^E2E item/ })
-    .click();
+  await pickWholeLine(page.getByTestId("pick-card"));
   await expect(page.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked");
   await page.getByRole("button", { name: "Done, open in Packing" }).click();
   await expect(page).toHaveURL(inZone(`/pack/${order.id}`), { timeout: 20_000 });

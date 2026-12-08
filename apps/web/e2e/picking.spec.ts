@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type { Role } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
+import { pickWholeLine } from "./support/picking";
 import { inZone } from "./support/zones";
 
 test.afterAll(deleteCreatedOrders);
@@ -34,7 +35,7 @@ async function beginPicking(
   return order;
 }
 
-test("Begin Picking lands on the pick screen; tap, stepper and undo pick a line", async ({
+test("Begin Picking lands on the pick screen; a tap counts one, Pick all fills, − takes one back", async ({
   page,
 }) => {
   await beginPicking(page, 3);
@@ -42,35 +43,36 @@ test("Begin Picking lands on the pick screen; tap, stepper and undo pick a line"
   // The Rush Order line isn't picked by anyone, so it isn't shown.
   await expect(cards).toHaveCount(1);
   const card = cards.first();
+  const body = card.getByRole("button", { name: /^E2E item/ });
   await expect(card).toContainText("0 of 3");
   await expect(card.getByTestId("pick-status")).toHaveText(/Not picked/);
 
-  await card.getByRole("button", { name: "One more E2E item" }).click();
+  // One tap is one unit, not the whole line (#335).
+  await body.click();
   await expect(card).toContainText("1 of 3");
   await expect(card.getByTestId("pick-status")).toHaveText(/Partly picked/);
   await expect(page.getByTestId("pick-progress")).toHaveText("0 of 1 lines picked");
 
-  await card.getByRole("button", { name: /^E2E item/, pressed: false }).click();
+  await card.getByRole("button", { name: "Pick all of E2E item" }).click();
   await expect(card).toContainText("3 of 3");
   await expect(card.getByTestId("pick-status")).toHaveText(/Picked/);
   await expect(page.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked");
+  // A picked card can't be tapped, so a stray tap can't undo it; − takes one back.
+  await expect(body).toBeDisabled();
 
-  // Undo, then reload: what's shown is what the server kept. The undo shows before the server has
-  // it, so wait for it to save; a reload sooner would cancel the request.
-  const undone = page.waitForResponse(/\/rpc\/picking\/unpickLine/);
-  await card.getByRole("button", { name: /^E2E item/, pressed: true }).click();
-  await expect(card).toContainText("0 of 3");
-  expect((await undone).ok()).toBe(true);
+  // Then reload: what's shown is what the server kept. The change shows before the server has it,
+  // so wait for it to save; a reload sooner would cancel the request.
+  const saved = page.waitForResponse(/\/rpc\/picking\/pickLine/);
+  await card.getByRole("button", { name: "One fewer E2E item" }).click();
+  await expect(card).toContainText("2 of 3");
+  expect((await saved).ok()).toBe(true);
   await page.reload();
-  await expect(page.getByTestId("pick-card").first()).toContainText("0 of 3");
+  await expect(page.getByTestId("pick-card").first()).toContainText("2 of 3");
 });
 
-/** Taps the order's only line so it can complete. */
+/** Picks the order's only line so it can complete. */
 async function pickAll(page: Page) {
-  await page
-    .getByTestId("pick-card")
-    .getByRole("button", { name: /^E2E item/ })
-    .click();
+  await pickWholeLine(page.getByTestId("pick-card"));
   await expect(page.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked");
 }
 
@@ -382,10 +384,15 @@ test("the batch list picks lines from chips; a takeover elsewhere drops the orde
   await expect(group.getByRole("heading", { name: "E2E item" })).toBeVisible();
   await expect(group.getByTestId("group-left")).toHaveText("6 of 6 left");
 
-  // Tap slot 1's chip: its share is picked.
-  await group.getByRole("button", { name: /^Slot 1, order/ }).click();
+  // Tap slot 1's chip: one unit per tap, then it's picked and can't be tapped again.
+  const slot1 = group.getByRole("button", { name: /^Slot 1, order/ });
+  await slot1.click();
+  await expect(page.getByTestId("chip-1")).toContainText("1 of 2");
+  await expect(group.getByTestId("group-left")).toHaveText("5 of 6 left");
+  await slot1.click();
   await expect(page.getByTestId("chip-1")).toHaveAttribute("data-status", "PICKED");
   await expect(group.getByTestId("group-left")).toHaveText("4 of 6 left");
+  await expect(slot1).toBeDisabled();
 
   // Slot 2 through the chip menu: one of its two.
   await page.getByTestId("chip-2").getByRole("button", { name: "More for E2E item" }).click();

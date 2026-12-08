@@ -3,6 +3,7 @@ import { FakeStoreAdapter, type StoreAdapter, syncOrders } from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { chooseOrderAction, createOrder, deleteCreatedOrders } from "./support/orders";
+import { pickWholeLine } from "./support/picking";
 import { withSettingsLock } from "./support/settings-lock";
 import { inZone } from "./support/zones";
 
@@ -161,10 +162,7 @@ test("a rule sends an imported order to Freight, where the crew picks, QAs and p
   await expect(page.getByRole("heading", { name: `Pick #${order.number}` })).toBeVisible(
     slowRender,
   );
-  await page
-    .getByTestId("pick-card")
-    .getByRole("button", { name: /^E2E item/ })
-    .click();
+  await pickWholeLine(page.getByTestId("pick-card"));
   await expect(page.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked", slowRender);
   await expect(page.getByRole("button", { name: "Done, open in Packing" })).toHaveCount(0);
   await page.getByRole("button", { name: "Done", exact: true }).click();

@@ -91,7 +91,7 @@ test("tablet: an admin adds a station user who unlocks with the generated PIN an
   await page
     .getByTestId("pick-card")
     .first()
-    .getByRole("button", { name: /^E2E item/, pressed: false })
+    .getByRole("button", { name: /^E2E item/ })
     .click();
   await picked;
 
