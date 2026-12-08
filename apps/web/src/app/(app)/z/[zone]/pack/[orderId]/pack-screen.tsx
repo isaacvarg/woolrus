@@ -30,6 +30,7 @@ import { VoidDialog } from "@/components/exceptions/void-dialog";
 import { LotStatus, useLotText } from "@/components/lots/lot-status";
 import { ItemThumb } from "@/components/products/item-thumb";
 import { CustomsNotice } from "@/components/shipping/customs-notice";
+import { StationBar } from "@/components/station-bar";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Checkbox } from "@/components/ui/fields";
 import { Menu, MenuItem } from "@/components/ui/menu";
@@ -936,7 +937,7 @@ function PackHeader({ view }: { view: PackView }) {
   const { order } = view;
   const level = Math.min(order.priority, 2) as 0 | 1 | 2;
   return (
-    <header className="space-y-2">
+    <StationBar>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-3xl font-bold">{t("pack.title", { number: order.number })}</h1>
         <span className={`badge badge-lg ${priorityBadge[level] ?? "badge-ghost"}`}>
@@ -952,7 +953,7 @@ function PackHeader({ view }: { view: PackView }) {
       </div>
       <p className="text-lg">{order.customerName}</p>
       <CustomsNotice orderId={order.id} />
-    </header>
+    </StationBar>
   );
 }
 

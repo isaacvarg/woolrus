@@ -88,8 +88,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {/* On a station; a Never station has no deadline but still reports input. */}
         {station && <StationIdleLock idleLockAt={idleLockAt} />}
         <input id="nav" type="checkbox" className="drawer-toggle" />
-        <div className="drawer-content flex flex-col">
-          <header className={`navbar bg-base-100 shadow-sm ${collapsed ? "" : "lg:hidden"}`}>
+        {/* `--app-bar` is the top bar's height where it shows, for bars pinned under it. A page with
+            a station bar (pick, pack, QA) pins the top bar too (issue #310). */}
+        <div
+          className={`group/app drawer-content flex flex-col [--app-bar:4rem] ${collapsed ? "" : "lg:[--app-bar:0px]"}`}
+        >
+          <header
+            data-testid="app-bar"
+            className={`navbar bg-base-100 shadow-sm group-has-[[data-station-bar]]/app:sticky group-has-[[data-station-bar]]/app:top-0 group-has-[[data-station-bar]]/app:z-40 ${collapsed ? "" : "lg:hidden"}`}
+          >
             <label htmlFor="nav" className="btn btn-ghost" aria-label={t("nav.openMenu")}>
               ☰
             </label>

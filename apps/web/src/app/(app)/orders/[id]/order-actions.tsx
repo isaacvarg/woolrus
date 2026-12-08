@@ -11,7 +11,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Form } from "react-aria-components";
 import { CombinedBadge } from "@/components/combined/combined-badge";
 import { SplitDialog } from "@/components/combined/split-dialog";
@@ -23,6 +23,7 @@ import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { useReasonText } from "@/lib/reasons";
+import { useScrollPaddingFor } from "@/lib/scroll-padding";
 import { CombineDialog } from "./combine-dialog";
 import { AddInsertDialog } from "./insert-actions";
 import { MoveZoneDialog } from "./move-zone-dialog";
@@ -141,26 +142,6 @@ function Initials({ name }: { name: string }) {
       {letters}
     </span>
   );
-}
-
-/**
- * Keeps focus scrolling clear of the sticky bar: the document's scroll padding follows the bar's
- * height, so a field tabbed to under it scrolls into view below it.
- */
-function useScrollPaddingFor(ref: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const root = document.documentElement;
-    const observer = new ResizeObserver(() => {
-      root.style.scrollPaddingTop = `${el.offsetHeight + 8}px`;
-    });
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      root.style.scrollPaddingTop = "";
-    };
-  }, [ref]);
 }
 
 /**

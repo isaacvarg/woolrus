@@ -11,6 +11,7 @@ import { OrderChip } from "@/components/combined/order-chip";
 import { ReportIssueFlow } from "@/components/exceptions/report-issue-flow";
 import { CustomsNotice } from "@/components/shipping/customs-notice";
 import { PackageSummary } from "@/components/shipping/package-summary";
+import { StationBar } from "@/components/station-bar";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
@@ -424,7 +425,7 @@ function QaHeader({ view }: { view: QaView }) {
   const { order } = view;
   const level = Math.min(order.priority, 2) as 0 | 1 | 2;
   return (
-    <header className="space-y-2">
+    <StationBar>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-3xl font-bold">{t("qa.title", { number: order.number })}</h1>
         <span
@@ -445,7 +446,7 @@ function QaHeader({ view }: { view: QaView }) {
       </div>
       <p className="text-lg">{order.customerName}</p>
       <CustomsNotice orderId={order.id} />
-    </header>
+    </StationBar>
   );
 }
 
