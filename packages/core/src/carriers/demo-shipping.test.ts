@@ -69,7 +69,8 @@ function rateFields(r: ShippingRate) {
     provider: r.provider,
     carrierId: r.carrierId,
     serviceId: r.serviceId,
-    providerRateId: r.providerRateId,
+    // The fake's rate ids end in a per-quote part, as ShipStation's are unique per quote.
+    providerRateId: r.providerRateId?.split(":").slice(0, 4).join(":") ?? null,
     carrierCode: r.carrierCode,
     serviceCode: r.serviceCode,
     serviceName: r.serviceName,
