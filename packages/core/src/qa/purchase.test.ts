@@ -29,7 +29,10 @@ async function requested(count = 2) {
   return { ...built, provider, storage, payload, run };
 }
 
-const labels = () => db.shippingLabel.findMany({ orderBy: { createdAt: "asc" } });
+const labels = () =>
+  db.shippingLabel.findMany({ orderBy: { createdAt: "asc" }, include: { packages: true } });
+/** The box a one-box label covers. */
+const boxOf = (label: { packages: { packageId: string }[] }) => label.packages[0]?.packageId;
 const status = async (orderId: string) =>
   (await db.order.findUniqueOrThrow({ where: { id: orderId } })).status;
 
@@ -121,7 +124,7 @@ describe("purchaseLabels", () => {
     const { run, order, provider, packages } = await requested(3);
     // refuse only the second package's label
     const real = provider.purchaseLabel.bind(provider);
-    const failing = (await labels()).find((l) => l.packageId === packages[1]?.id);
+    const failing = (await labels()).find((l) => boxOf(l) === packages[1]?.id);
     vi.spyOn(provider, "purchaseLabel").mockImplementation(async (input) => {
       if (input.idempotencyKey === failing?.idempotencyKey) {
         throw new ShippingError("notOffered", "purchaseLabel 422");
@@ -143,7 +146,7 @@ describe("purchaseLabels", () => {
 
   it("buys only the missing package on the next Complete QA", async () => {
     const { run, order, provider, packages, qa, rates } = await requested(2);
-    const first = (await labels()).find((l) => l.packageId === packages[1]?.id);
+    const first = (await labels()).find((l) => boxOf(l) === packages[1]?.id);
     const real = provider.purchaseLabel.bind(provider);
     const spy = vi.spyOn(provider, "purchaseLabel").mockImplementation(async (input) => {
       if (input.idempotencyKey === first?.idempotencyKey) {
@@ -347,10 +350,10 @@ describe("purchaseLabels", () => {
     });
     await run();
     const rows = await db.shippingLabel.findMany({
-      include: { package: true },
+      include: { packages: { include: { package: true } } },
       orderBy: { createdAt: "asc" },
     });
-    expect(rows.map((l) => [l.package?.number, l.status])).toEqual([
+    expect(rows.map((l) => [l.packages[0]?.package.number, l.status])).toEqual([
       [1, "ACTIVE"],
       [2, "PURCHASE_FAILED"],
     ]);

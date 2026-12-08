@@ -3,7 +3,8 @@ import type { Db } from "@woolrus/db";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder, createRate, type LineSpec } from "../../test/factories";
+import { boxRates, createOrder, createRate, type LineSpec } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { archiveBox } from "../boxes/service";
 import type { UserActor } from "../permissions";
 import { ORDER_CHANGED_CHANNEL } from "../workflow/notify";
@@ -215,7 +216,7 @@ describe("a changed package loses what depended on it", () => {
     }
     await db.shippingLabel.create({
       data: {
-        packageId,
+        ...(await onBox(db, packageId)),
         status: "VOIDED",
         provider: "SHIPSTATION",
         idempotencyKey: key(),
@@ -249,12 +250,14 @@ describe("a changed package loses what depended on it", () => {
 
       await change(c);
 
-      expect(await db.shippingRate.count({ where: { packageId: c.first } })).toBe(0);
-      expect(await db.shippingRate.count({ where: { packageId: c.second } })).toBe(1);
+      expect(await db.shippingRate.count({ where: boxRates(c.first) })).toBe(0);
+      expect(await db.shippingRate.count({ where: boxRates(c.second) })).toBe(1);
       expect(
         await db.packageItem.count({ where: { packageId: c.first, qaVerifiedAt: { not: null } } }),
       ).toBe(0);
-      expect(await db.shippingLabel.count({ where: { packageId: c.first } })).toBe(1);
+      expect(
+        await db.shippingLabel.count({ where: { packages: { some: { packageId: c.first } } } }),
+      ).toBe(1);
     },
   );
 
@@ -264,11 +267,13 @@ describe("a changed package loses what depended on it", () => {
 
     await setWeight(db, c.packer, { packageId: c.first, weightOz: 44 });
 
-    expect(await db.shippingRate.count({ where: { packageId: c.first } })).toBe(0);
+    expect(await db.shippingRate.count({ where: boxRates(c.first) })).toBe(0);
     expect(
       await db.packageItem.count({ where: { packageId: c.first, qaVerifiedAt: { not: null } } }),
     ).toBe(1);
-    expect(await db.shippingLabel.count({ where: { packageId: c.first } })).toBe(1);
+    expect(
+      await db.shippingLabel.count({ where: { packages: { some: { packageId: c.first } } } }),
+    ).toBe(1);
   });
 
   it("choosing the same box again changes nothing: no audit, rates kept, weight not flagged", async () => {
@@ -279,7 +284,7 @@ describe("a changed package loses what depended on it", () => {
     await setPackageBox(db, c.packer, { packageId: c.first, box: { boxId: c.box.id } });
 
     expect(await db.auditEvent.count()).toBe(audit);
-    expect(await db.shippingRate.count({ where: { packageId: c.first } })).toBe(1);
+    expect(await db.shippingRate.count({ where: boxRates(c.first) })).toBe(1);
     expect((await db.package.findUniqueOrThrow({ where: { id: c.first } })).weightStale).toBe(
       false,
     );

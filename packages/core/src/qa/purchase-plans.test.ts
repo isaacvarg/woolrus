@@ -33,7 +33,7 @@ async function planned(
     const set = await createRateSet(db, built.order.id, members);
     if (group.selected) {
       await db.shippingRate.updateMany({
-        where: { packageId: { in: members.map((m) => m.id) } },
+        where: { rateSet: { packages: { some: { packageId: { in: members.map((m) => m.id) } } } } },
         data: { selected: false },
       });
     }
@@ -225,9 +225,12 @@ describe("cost guard and plan records", () => {
 
     await complete();
 
-    const labels = await db.shippingLabel.findMany({ include: { package: true } });
-    expect(labels.find((l) => l.package?.number === 1)?.selectionReason).toBe("FASTER_DELIVERY");
-    expect(labels.find((l) => l.package?.number === 2)?.selectionReason).toBeNull();
+    const labels = await db.shippingLabel.findMany({
+      include: { packages: { include: { package: true } } },
+    });
+    const first = (n: number) => labels.find((l) => l.packages[0]?.package.number === n);
+    expect(first(1)?.selectionReason).toBe("FASTER_DELIVERY");
+    expect(first(2)?.selectionReason).toBeNull();
     expect(await db.order.findUniqueOrThrow({ where: { id: order.id } })).toMatchObject({
       chosenPlanCents: 900,
       cheapestPlanCents: 900,

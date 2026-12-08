@@ -1,8 +1,8 @@
 import type { Db, LabelStatus } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createRateSet } from "../../test/factories";
-import { createLinkedLabel } from "../../test/labels";
+import { boxRates, createRateSet } from "../../test/factories";
+import { createLinkedLabel, onBox } from "../../test/labels";
 import { demoRate, fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { ShippingError } from "../adapters/shipping/errors";
 import { voidLabel } from "./labels";
@@ -18,7 +18,7 @@ async function labelled(status: LabelStatus = "ACTIVE") {
   if (!p1) throw new Error("packages");
   const label = await db.shippingLabel.create({
     data: {
-      packageId: p1.id,
+      ...(await onBox(db, p1.id)),
       status,
       provider: "SHIPSTATION",
       idempotencyKey: `k-${status}`,
@@ -67,7 +67,7 @@ describe("voidLabel", () => {
     // The package can take a new label: the live-label unique index no longer holds it.
     await db.shippingLabel.create({
       data: {
-        packageId: p1.id,
+        ...(await onBox(db, p1.id)),
         status: "PURCHASING",
         provider: "SHIPSTATION",
         idempotencyKey: "again",
@@ -189,7 +189,7 @@ describe("voidLabel for a label covering several boxes (SPEC-shipment-plans)", (
   }
 
   it("voids it for every box, re-rates those boxes and keeps the other label live", async () => {
-    const { qa, order, p1, p2, p3, shared, own } = await sharedOrder();
+    const { qa, order, p1, p2, shared, own } = await sharedOrder();
     const { rateGeneration } = await db.order.findUniqueOrThrow({ where: { id: order.id } });
 
     const result = await voidLabel(
@@ -209,10 +209,10 @@ describe("voidLabel for a label covering several boxes (SPEC-shipment-plans)", (
     expect(packages.map((p) => p.ratesStatus)).toEqual(["FETCHING", "FETCHING", "NONE"]);
     // The boxes' old rates are gone (their singles and the 1+2 group); box 3's stays.
     const rates = await db.shippingRate.findMany({
-      where: { package: { orderId: order.id } },
-      select: { packageId: true },
+      where: { rateSet: { orderId: order.id } },
+      select: { rateSet: { select: { key: true } } },
     });
-    expect(rates.map((r) => r.packageId)).toEqual([p3.id]);
+    expect(rates.map((r) => r.rateSet.key)).toEqual(["3"]);
     const after = await db.order.findUniqueOrThrow({ where: { id: order.id } });
     expect(after.rateGeneration).toBe(rateGeneration + 1);
     // QA's cards show the label's boxes with their own tracking numbers.
@@ -236,7 +236,7 @@ describe("voidLabel for a label covering several boxes (SPEC-shipment-plans)", (
     );
 
     expect((await row(shared.id)).status).toBe("VOID_REJECTED");
-    expect(await db.shippingRate.count({ where: { package: { orderId: order.id } } })).toBe(4);
+    expect(await db.shippingRate.count({ where: { rateSet: { orderId: order.id } } })).toBe(4);
   });
 
   it("leaves a one-box label's rates as they were", async () => {
@@ -245,6 +245,6 @@ describe("voidLabel for a label covering several boxes (SPEC-shipment-plans)", (
     expect((await db.package.findUniqueOrThrow({ where: { id: p1.id } })).ratesStatus).not.toBe(
       "FETCHING",
     );
-    expect(await db.shippingRate.count({ where: { packageId: p1.id } })).toBe(1);
+    expect(await db.shippingRate.count({ where: boxRates(p1.id) })).toBe(1);
   });
 });

@@ -770,13 +770,13 @@ async function createDemoOrder(
         costCents: 650,
       };
       if (rated && "fake" in shipping) {
-        // Ready first: the trigger that files a rate in its package's rate set copies the status.
         await tx.package.update({
           where: { id: pkg.id },
           data: { ratesStatus: "READY", ratesFetchedAt: now },
         });
+        const rateSetId = await singleRateSet(tx, order, box, "READY", now);
         const rates = fakeRates(shipping.fake, 24, `se-shp-demo-${index + 1}-${number}`, now);
-        await tx.shippingRate.createMany({ data: rates.map((r) => ({ ...r, packageId: pkg.id })) });
+        await tx.shippingRate.createMany({ data: rates.map((r) => ({ ...r, rateSetId })) });
         const [cheapest] = rates;
         if (cheapest) bought = { ...cheapest, costCents: cheapest.amountCents };
         await tx.order.update({
@@ -786,7 +786,7 @@ async function createDemoOrder(
       } else if (verified && "placeholder" in shipping) {
         await tx.shippingRate.create({
           data: {
-            packageId: pkg.id,
+            rateSetId: await singleRateSet(tx, order, box, "NONE", null),
             provider: "SHIPSTATION",
             ...shipping.placeholder,
             providerRateId: `demo-rate-${index + 1}-${number}`,
@@ -800,19 +800,21 @@ async function createDemoOrder(
         });
       }
       if (spec.progress === "labeled") {
+        const trackingNumber = `9400100000000000${String(index + 1).padStart(6, "0")}${number === 1 ? "" : number}`;
         await tx.shippingLabel.create({
           data: {
-            packageId: pkg.id,
+            orderId: order.id,
             status: "ACTIVE",
             provider: bought.provider,
             idempotencyKey:
               number === 1 ? `demo-label-${index + 1}` : `demo-label-${index + 1}-${number}`,
-            trackingNumber: `9400100000000000${String(index + 1).padStart(6, "0")}${number === 1 ? "" : number}`,
+            trackingNumber,
             carrierCode: bought.carrierCode,
             serviceCode: bought.serviceCode,
             costCents: bought.costCents,
             currency: "USD",
             purchasedAt: enteredAt,
+            packages: { create: { packageId: pkg.id, position: 1, trackingNumber } },
           },
         });
       }
@@ -871,6 +873,28 @@ async function createDemoOrder(
   });
 }
 
+/** A box's single-package rate set (SPEC-shipment-plans), as a rate fetch writes it; returns its id. */
+async function singleRateSet(
+  tx: DbTx,
+  order: { id: string; rateGeneration: number },
+  box: { id: string; number: number },
+  ratesStatus: "NONE" | "READY",
+  fetchedAt: Date | null,
+): Promise<string> {
+  const set = await tx.rateSet.create({
+    data: {
+      orderId: order.id,
+      generation: order.rateGeneration,
+      key: String(box.number),
+      ratesStatus,
+      fetchedAt,
+      packages: { create: { packageId: box.id } },
+    },
+    select: { id: true },
+  });
+  return set.id;
+}
+
 /**
  * The groupings of an order's alike boxes as `rates.groups` writes them: a set for every 2+ boxes,
  * each priced as the fakes quote that shipment. A set over `MAX-BOXES-<n>` gets no rate (FAILED,
@@ -913,14 +937,7 @@ async function seedDemoPlans(
         ratesStatus: rates.length > 0 ? "READY" : "FAILED",
         fetchedAt: now,
         packages: { create: members.map((b) => ({ packageId: b.id })) },
-        rates: {
-          // Old form until the contract migration: a group rate's package is its first box.
-          create: rates.map((rate) => ({
-            ...rate,
-            selected: false,
-            packageId: members[0]?.id as string,
-          })),
-        },
+        rates: { create: rates.map((rate) => ({ ...rate, selected: false })) },
       },
     });
   }

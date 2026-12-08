@@ -157,10 +157,7 @@ async function rerateShared(tx: DbTx, labelId: string): Promise<void> {
   const packageIds = boxes.map((b) => b.packageId);
   await tx.shippingRate.deleteMany({
     where: {
-      OR: [
-        { packageId: { in: packageIds } },
-        { rateSet: { packages: { some: { packageId: { in: packageIds } } } } },
-      ],
+      rateSet: { packages: { some: { packageId: { in: packageIds } } } },
     },
   });
   await refetch(tx, orderId, "REFRESH");

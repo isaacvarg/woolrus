@@ -59,7 +59,7 @@ test.describe("the go-live journey against the dev store", () => {
           const qa = await signInAs(page, ["QA"]);
           const journey = await qaJourneyOrder({ qaUserId: qa.id, existingOrderId: order.id });
           cleanup = async () => {
-            await db.shippingLabel.deleteMany({ where: { package: { orderId: order.id } } });
+            await db.shippingLabel.deleteMany({ where: { orderId: order.id } });
             await journey.cleanup().catch(() => {});
           };
           await page.goto(`/qa/${order.id}`);
@@ -71,7 +71,7 @@ test.describe("the go-live journey against the dev store", () => {
             "READY",
           );
           const label = await db.shippingLabel.findFirstOrThrow({
-            where: { package: { orderId: order.id }, status: "ACTIVE" },
+            where: { orderId: order.id, status: "ACTIVE" },
           });
 
           // Ship: a shipper ticks it in the Ready queue (the label was never printed: confirm).

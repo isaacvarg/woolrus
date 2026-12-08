@@ -101,14 +101,16 @@ export async function shippingOrder({
       "application/pdf",
     );
     keys.push(key);
+    const trackingNumber = `9400E2E${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
     const label = await db.shippingLabel.create({
       data: {
-        packageId: pkg.id,
+        orderId: order.id,
+        packages: { create: { packageId: pkg.id, position: 1, trackingNumber } },
         status: state,
         provider: "SHIPSTATION",
         idempotencyKey: `e2e-${id}`,
         providerLabelId: `se-e2e-${id}`,
-        trackingNumber: `9400E2E${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`,
+        trackingNumber,
         carrierCode: "demo_ground",
         serviceCode: "demo_ground",
         costCents: 450,

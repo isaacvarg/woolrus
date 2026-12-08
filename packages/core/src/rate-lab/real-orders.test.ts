@@ -2,6 +2,7 @@ import type { Db, FreightBookingStatus, LabelStatus, RateSelectionReason } from 
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { medianCents, realOrders } from "./real-orders";
 
 // SPEC-rate-lab "Real orders" (criteria 13, 15): what real packages paid, over the quote log.
@@ -120,7 +121,7 @@ async function order(chargedCents: number, packages: Spec[], extraBoxes = 0) {
     if (!bought) throw new Error("missing quote");
     const label = await db.shippingLabel.create({
       data: {
-        packageId: pkg.id,
+        ...(await onBox(db, pkg.id)),
         status: spec.status ?? "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: `label-${++key}`,

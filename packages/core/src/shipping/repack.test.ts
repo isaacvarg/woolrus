@@ -1,6 +1,7 @@
 import type { Db, LabelStatus } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
+import { onBox } from "../../test/labels";
 import { fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { ShippingError } from "../adapters/shipping/errors";
 import { repackOrders } from "./repack";
@@ -22,7 +23,7 @@ async function ready(count = 2, status: LabelStatus = "ACTIVE") {
     labels.push(
       await db.shippingLabel.create({
         data: {
-          packageId: p.id,
+          ...(await onBox(db, p.id)),
           status,
           provider: "SHIPSTATION",
           idempotencyKey: `k-${i}`,

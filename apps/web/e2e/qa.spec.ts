@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
-import { showPackage } from "./support/qa";
+import { showPackage, singleRateSetId } from "./support/qa";
 import { withSettingsLock } from "./support/settings-lock";
 import { inZone } from "./support/zones";
 
@@ -11,7 +11,7 @@ const db = createDb();
 // Labels are kept for history (Restrict), so a test that made some removes them first.
 const labelled: string[] = [];
 test.afterAll(async () => {
-  await db.shippingLabel.deleteMany({ where: { package: { orderId: { in: labelled } } } });
+  await db.shippingLabel.deleteMany({ where: { orderId: { in: labelled } } });
   await deleteCreatedOrders();
 });
 
@@ -160,7 +160,7 @@ test("a quote-only rate shows a Quote only badge and can't be selected", async (
     },
   });
   const rate = {
-    packageId: pkg.id,
+    rateSetId: await singleRateSetId(pkg.id),
     carrierId: carrier.id,
     serviceId: service.id,
     carrierCode: "q",
@@ -192,7 +192,9 @@ test("a quote-only rate shows a Quote only badge and can't be selected", async (
     await expect(rows.nth(1)).toBeEnabled();
     await expect(rows.nth(1)).toHaveAttribute("data-selected", "true");
   } finally {
-    await db.shippingRate.deleteMany({ where: { packageId: pkg.id } });
+    await db.shippingRate.deleteMany({
+      where: { rateSet: { packages: { some: { packageId: pkg.id } } } },
+    });
     await db.carrierService.deleteMany({ where: { carrierId: carrier.id } });
     await db.shippingCarrier.delete({ where: { id: carrier.id } });
   }
@@ -251,7 +253,7 @@ test("Complete QA records the intent and shows the labels being bought, with Nex
     });
     await db.shippingRate.create({
       data: {
-        packageId: pkg.id,
+        rateSetId: await singleRateSetId(pkg.id),
         provider: "SHIPSTATION",
         carrierId: carrier.id,
         serviceId: service.id,
@@ -271,11 +273,17 @@ test("Complete QA records the intent and shows the labels being bought, with Nex
       await expect(page.getByTestId("qa-next-order")).toBeVisible();
       await expect(page.getByTestId("qa-complete")).toHaveCount(0);
       await expect
-        .poll(() => db.shippingLabel.count({ where: { packageId: pkg.id, status: "PURCHASING" } }))
+        .poll(() =>
+          db.shippingLabel.count({
+            where: { packages: { some: { packageId: pkg.id } }, status: "PURCHASING" },
+          }),
+        )
         .toBe(1);
     } finally {
-      await db.shippingLabel.deleteMany({ where: { packageId: pkg.id } });
-      await db.shippingRate.deleteMany({ where: { packageId: pkg.id } });
+      await db.shippingLabel.deleteMany({ where: { packages: { some: { packageId: pkg.id } } } });
+      await db.shippingRate.deleteMany({
+        where: { rateSet: { packages: { some: { packageId: pkg.id } } } },
+      });
       await db.carrierService.deleteMany({ where: { carrierId: carrier.id } });
       await db.shippingCarrier.delete({ where: { id: carrier.id } });
       await db.shippingProviderAccount.update({
@@ -319,7 +327,14 @@ async function labelledOrder(
     });
     await db.shippingLabel.create({
       data: {
-        packageId: pkg.id,
+        orderId: pkg.orderId,
+        packages: {
+          create: {
+            packageId: pkg.id,
+            position: 1,
+            ...(label.status === "ACTIVE" ? { trackingNumber: "E2E123" } : {}),
+          },
+        },
         status: label.status,
         provider: "SHIPSTATION",
         idempotencyKey: crypto.randomUUID(),
@@ -371,7 +386,7 @@ test("an unconfirmed purchase can be marked not bought, with a reason", async ({
 
   await expect(page.getByTestId("qa-failed")).toContainText("Package 2:");
   const failed = await db.shippingLabel.findFirstOrThrow({
-    where: { package: { orderId: order.id }, status: "PURCHASE_FAILED" },
+    where: { orderId: order.id, status: "PURCHASE_FAILED" },
   });
   expect(failed.error).toBe("errors.qa.settledManually");
 });
@@ -437,7 +452,7 @@ test("the cost guard asks before buying, and Buy anyway resends with the confirm
     });
     await db.shippingRate.create({
       data: {
-        packageId: pkg.id,
+        rateSetId: await singleRateSetId(pkg.id),
         provider: "SHIPSTATION",
         carrierId: carrier.id,
         serviceId: service.id,
@@ -458,17 +473,25 @@ test("the cost guard asks before buying, and Buy anyway resends with the confirm
       );
       await page.getByRole("button", { name: "Not yet" }).click();
       await expect(page.getByTestId("qa-cost-confirm-body")).toHaveCount(0);
-      expect(await db.shippingLabel.count({ where: { packageId: pkg.id } })).toBe(0);
+      expect(
+        await db.shippingLabel.count({ where: { packages: { some: { packageId: pkg.id } } } }),
+      ).toBe(0);
 
       await page.getByTestId("qa-complete").click();
       await page.getByTestId("qa-cost-confirm").click();
       await expect(page.getByTestId("qa-buying")).toHaveText("Buying labels… 0 of 1");
       await expect
-        .poll(() => db.shippingLabel.count({ where: { packageId: pkg.id, status: "PURCHASING" } }))
+        .poll(() =>
+          db.shippingLabel.count({
+            where: { packages: { some: { packageId: pkg.id } }, status: "PURCHASING" },
+          }),
+        )
         .toBe(1);
     } finally {
-      await db.shippingLabel.deleteMany({ where: { packageId: pkg.id } });
-      await db.shippingRate.deleteMany({ where: { packageId: pkg.id } });
+      await db.shippingLabel.deleteMany({ where: { packages: { some: { packageId: pkg.id } } } });
+      await db.shippingRate.deleteMany({
+        where: { rateSet: { packages: { some: { packageId: pkg.id } } } },
+      });
       await db.carrierService.deleteMany({ where: { carrierId: carrier.id } });
       await db.shippingCarrier.delete({ where: { id: carrier.id } });
       await db.shippingProviderAccount.update({

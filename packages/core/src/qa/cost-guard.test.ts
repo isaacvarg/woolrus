@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createRateSet } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { demoRate, verifiedQaOrder } from "../../test/qa-fixtures";
 import { AppError } from "../errors";
 import { updateSettings } from "../settings/service";
@@ -140,7 +141,7 @@ describe("Complete QA cost guard", () => {
     const first = packages[0];
     await db.shippingLabel.create({
       data: {
-        packageId: first?.id,
+        ...(await onBox(db, first?.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: "bought",
@@ -162,7 +163,7 @@ describe("Complete QA cost guard", () => {
     const { request, packages } = await ready(100, 1);
     await db.shippingLabel.create({
       data: {
-        packageId: packages[0]?.id,
+        ...(await onBox(db, packages[0]?.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: "bought",
@@ -209,7 +210,7 @@ describe("cost thresholds in settings", () => {
     if (!p1 || !p2) throw new Error("packages");
     const label = await db.shippingLabel.create({
       data: {
-        packageId: p1.id,
+        ...(await onBox(db, p1.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: "two-boxes",

@@ -1,7 +1,8 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder, createRate, singleRateSetId } from "../../test/factories";
+import { boxRates, createOrder, createRate, singleRateSetId } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import { getOrderShipping } from "../carriers/rates";
@@ -195,7 +196,7 @@ describe("setRateSelectionReason (SC 8, 11)", () => {
 
     await db.shippingLabel.create({
       data: {
-        packageId: pkg.id,
+        ...(await onBox(db, pkg.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: crypto.randomUUID(),
@@ -215,7 +216,7 @@ describe("setRateSelectionReason (SC 8, 11)", () => {
 
   it("refuses a package with no selected rate", async () => {
     const { qa, pkg, rateSetId, cheap } = await inQa();
-    await db.shippingRate.updateMany({ where: { packageId: pkg.id }, data: { selected: false } });
+    await db.shippingRate.updateMany({ where: boxRates(pkg.id), data: { selected: false } });
 
     await expect(
       setRateSelectionReason(db, qa, {

@@ -75,7 +75,9 @@ async function finished(status: "COMPLETED" | "CANCELLED", days: number) {
   });
   const pkg = built.packages[0];
   if (!pkg) throw new Error("no package");
-  const label = await db.shippingLabel.findFirstOrThrow({ where: { packageId: pkg.id } });
+  const label = await db.shippingLabel.findFirstOrThrow({
+    where: { packages: { some: { packageId: pkg.id } } },
+  });
   await db.shippingLabel.update({
     where: { id: label.id },
     data: { storageKey: "labels/x.pdf", trackingNumber: "TRK1", costCents: 612 },
@@ -103,7 +105,11 @@ async function finished(status: "COMPLETED" | "CANCELLED", days: number) {
 const reload = (id: string) =>
   db.order.findUniqueOrThrow({
     where: { id },
-    include: { items: true, packages: { include: { labels: true } }, notes: true },
+    include: {
+      items: true,
+      packages: { include: { labelLinks: { include: { label: true } } } },
+      notes: true,
+    },
   });
 
 describe("purgePii (SPEC-operations 'PII anonymization')", () => {
@@ -157,7 +163,7 @@ describe("purgePii (SPEC-operations 'PII anonymization')", () => {
       expect(o.items[0]?.attributes).toEqual([{ name: "Size", option: "L" }]);
       // Kept: label rows and files, notes, packages, costs, tracking.
       expect(o.packages).toHaveLength(1);
-      expect(o.packages[0]?.labels[0]).toMatchObject({
+      expect(o.packages[0]?.labelLinks[0]?.label).toMatchObject({
         storageKey: "labels/x.pdf",
         trackingNumber: "TRK1",
         costCents: 612,
@@ -172,7 +178,7 @@ describe("purgePii (SPEC-operations 'PII anonymization')", () => {
               order.id,
               ...o.items.map((i) => i.id),
               ...o.packages.map((p) => p.id),
-              ...o.packages.flatMap((p) => p.labels.map((l) => l.id)),
+              ...o.packages.flatMap((p) => p.labelLinks.map((l) => l.labelId)),
             ],
           },
           action: "edit",

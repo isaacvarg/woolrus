@@ -243,7 +243,7 @@ test("combine from suggestions, pick and pack on a tablet, one label, ship, both
       await expect(page.getByTestId("qa-next-order")).toBeVisible(slowRender);
       await runDemoPurchase(lead.id, qa.id);
       const labels = await db.shippingLabel.findMany({
-        where: { package: { order: { id: { in: ids } } }, status: "ACTIVE" },
+        where: { orderId: { in: ids }, status: "ACTIVE" },
       });
       expect(labels).toHaveLength(1);
       const tracking = labels[0]?.trackingNumber as string;

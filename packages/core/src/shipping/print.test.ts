@@ -4,7 +4,7 @@ import { PDFDocument } from "pdf-lib";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
-import { coverBoxes } from "../../test/label-links";
+import { coverBoxes, labelsByBox, setBoxTracking } from "../../test/labels";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import { AppError } from "../errors";
 import { createLabelPrint, labelPrintPdf, orderPrintableLabels, PRINT_TTL_MS } from "./print";
@@ -40,10 +40,7 @@ async function orderWithLabels(
     statusChangedAt,
     packages: markers.map(() => ({ label: "ACTIVE" as const })),
   });
-  const labels = await db.shippingLabel.findMany({
-    where: { package: { orderId: built.order.id } },
-    orderBy: { package: { number: "asc" } },
-  });
+  const labels = await labelsByBox(db, built.order.id);
   for (const [i, label] of labels.entries()) await storeLabel(label.id, markers[i] as number);
   return { order: built.order, labels };
 }
@@ -252,9 +249,13 @@ describe("labels covering several boxes (SPEC-shipment-plans)", () => {
       packages: [{}, { label: "ACTIVE" }, { label: "ACTIVE" }],
     });
     const [, two, three] = built.packages;
-    const own = await db.shippingLabel.findFirstOrThrow({ where: { packageId: two?.id } });
-    const shared = await db.shippingLabel.findFirstOrThrow({ where: { packageId: three?.id } });
-    await db.shippingLabel.update({ where: { id: shared.id }, data: { trackingNumber: "1Z3" } });
+    const own = await db.shippingLabel.findFirstOrThrow({
+      where: { packages: { some: { packageId: two?.id } } },
+    });
+    const shared = await db.shippingLabel.findFirstOrThrow({
+      where: { packages: { some: { packageId: three?.id } } },
+    });
+    await setBoxTracking(db, three?.id as string, "1Z3");
     await coverBoxes(db, shared.id, [built.packages[0]?.id as string], ["1Z1"]);
     await storeLabel(own.id, 200);
     await storeLabel(shared.id, 130, 2);

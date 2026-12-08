@@ -320,7 +320,7 @@ describe("combineOrders", () => {
         messageKey: "errors.combine.labelBought",
       });
       await db.shippingLabel.updateMany({
-        where: { packageId: packages[0]?.id },
+        where: { packages: { some: { packageId: packages[0]?.id as string } } },
         data: { status: "VOIDED" },
       });
       await combine(actor, [a, b]);

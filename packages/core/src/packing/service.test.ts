@@ -1,8 +1,8 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder, createRate, type LineSpec } from "../../test/factories";
-import { createLinkedLabel } from "../../test/labels";
+import { boxRates, createOrder, createRate, type LineSpec } from "../../test/factories";
+import { createLinkedLabel, onBox } from "../../test/labels";
 import { getPackView } from "./queries";
 import {
   addPackage,
@@ -291,7 +291,7 @@ describe("packUnits / unpackUnits", () => {
     await createRate(db, pkg);
     await db.shippingLabel.create({
       data: {
-        packageId: pkg,
+        ...(await onBox(db, pkg)),
         status: "VOIDED",
         provider: "SHIPSTATION",
         idempotencyKey: key(),
@@ -309,8 +309,10 @@ describe("packUnits / unpackUnits", () => {
       qaVerifiedById: null,
       qaVerifiedQuantity: 0,
     });
-    expect(await db.shippingRate.count({ where: { packageId: pkg } })).toBe(0);
-    expect(await db.shippingLabel.count({ where: { packageId: pkg } })).toBe(1);
+    expect(await db.shippingRate.count({ where: boxRates(pkg) })).toBe(0);
+    expect(
+      await db.shippingLabel.count({ where: { packages: { some: { packageId: pkg } } } }),
+    ).toBe(1);
   });
 });
 
@@ -386,7 +388,7 @@ describe("setPackageBox: what a box change keeps and clears", () => {
 
     await setPackageBox(db, packer, { packageId: pkg, box: { boxId: large.id } });
 
-    expect(await db.shippingRate.count({ where: { packageId: pkg } })).toBe(0);
+    expect(await db.shippingRate.count({ where: boxRates(pkg) })).toBe(0);
     expect((await rows(pkg))[0]?.qaVerifiedAt).not.toBeNull();
   });
 
@@ -642,10 +644,10 @@ describe("deletePackage", () => {
     });
   });
 
-  const labelOn = (packageId: string, status: "VOIDED" | "WRITTEN_OFF" | "ACTIVE") =>
+  const labelOn = async (packageId: string, status: "VOIDED" | "WRITTEN_OFF" | "ACTIVE") =>
     db.shippingLabel.create({
       data: {
-        packageId,
+        ...(await onBox(db, packageId)),
         status,
         provider: "SHIPSTATION",
         idempotencyKey: key(),
@@ -710,7 +712,9 @@ describe("deletePackage", () => {
     const kept = await db.package.findUniqueOrThrow({ where: { id: id(p2) } });
     expect(kept.discardedAt).not.toBeNull();
     expect(await rows(id(p2))).toHaveLength(0);
-    expect(await db.shippingLabel.count({ where: { packageId: id(p2) } })).toBe(2);
+    expect(
+      await db.shippingLabel.count({ where: { packages: { some: { packageId: id(p2) } } } }),
+    ).toBe(2);
 
     // The packed gate ignores it: the empty discarded box isn't reported.
     const view = await getPackView(db, packer, { orderId: order.id });
@@ -999,7 +1003,7 @@ describe("setWeight", () => {
 
     await setWeight(db, packer, { packageId: pkg, weightOz: 10 });
 
-    expect(await db.shippingRate.count({ where: { packageId: pkg } })).toBe(0);
+    expect(await db.shippingRate.count({ where: boxRates(pkg) })).toBe(0);
     expect((await rows(pkg))[0]?.qaVerifiedAt).not.toBeNull();
   });
 

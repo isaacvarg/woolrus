@@ -232,7 +232,7 @@ export async function selectPlan(
       return qaResult(tx, order.id, { now });
     }
 
-    // Unselect first: one selected rate per set, and (until the contract migration) per package.
+    // Unselect first: one selected rate per set.
     await tx.shippingRate.updateMany({
       where: { rateSetId: { in: allSetIds }, selected: true },
       data: { selected: false, selectionReason: null, selectionNote: null },

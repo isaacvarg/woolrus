@@ -147,6 +147,12 @@ const withoutLiveLabel = {
   labelLinks: { none: { live: true } },
 } as const satisfies Prisma.PackageWhereInput;
 
+/** The rates of every rate set holding one of the order's open boxes without a live label. */
+const unlabelledRates = (orderId: string) =>
+  ({
+    rateSet: { orderId, packages: { some: { package: withoutLiveLabel } } },
+  }) satisfies Prisma.ShippingRateWhereInput;
+
 /**
  * Sets every package of the order without a live label to `status`, with these errors when it's a
  * failure.
@@ -238,7 +244,7 @@ export async function fetchRates(
           : null;
     // A failed fetch replaces earlier rates with none, as a successful one replaces them.
     if (failure) {
-      await tx.shippingRate.deleteMany({ where: { package: { orderId, ...withoutLiveLabel } } });
+      await tx.shippingRate.deleteMany({ where: unlabelledRates(orderId) });
     }
     await markPackages(tx, orderId, failure ? "FAILED" : "FETCHING", failure ?? undefined, now);
     // The singles select one rate per box again, so nobody has chosen a plan in this generation.
@@ -365,8 +371,6 @@ export async function fetchRates(
           })
         : null;
       const ratesStatus = rates.length > 0 ? "READY" : "FAILED";
-      // Both forms until the contract migration (SPEC-shipment-plans "Rollout"): the package's
-      // columns and its single-package rate set.
       const rateSetId = await upsertSingleRateSet(tx, {
         orderId,
         packageId: pkg.id,
@@ -376,11 +380,14 @@ export async function fetchRates(
         rateErrors: errors,
         fetchedAt: now,
       });
-      await tx.shippingRate.deleteMany({ where: { packageId: pkg.id } });
+      // The box's rates in every set holding it: its single set's are replaced below, and its
+      // groupings are quoted again after the singles (`rates.groups`).
+      await tx.shippingRate.deleteMany({
+        where: { rateSet: { packages: { some: { packageId: pkg.id } } } },
+      });
       await tx.shippingRate.createMany({
         data: rates.map((rate, i) => ({
           quoteId: logged?.quoteIds[i] ?? null,
-          packageId: pkg.id,
           rateSetId,
           provider: rate.provider,
           carrierId: rate.service.carrierId,
@@ -457,7 +464,7 @@ async function failFetch(db: Db, { orderId, generation }: RatesPayload) {
   await db.$transaction(async (tx) => {
     const status = await isCurrent(tx, orderId, generation);
     if (!status) return;
-    await tx.shippingRate.deleteMany({ where: { package: { orderId, ...withoutLiveLabel } } });
+    await tx.shippingRate.deleteMany({ where: unlabelledRates(orderId) });
     await markPackages(
       tx,
       orderId,
@@ -502,7 +509,7 @@ export async function refetch(
   const generation = await requestRateFetch(tx, orderId, trigger);
   // Freight orders have no rates to drop or fetch: nothing is marked fetching.
   if (isFreight(await orderFlow(tx, orderId))) return generation;
-  if (dropRates) await tx.shippingRate.deleteMany({ where: { package: { orderId } } });
+  if (dropRates) await tx.shippingRate.deleteMany({ where: { rateSet: { orderId } } });
   await tx.package.updateMany({
     where: { orderId, ...withoutLiveLabel },
     data: { ratesStatus: "FETCHING" },
@@ -585,13 +592,20 @@ export async function getOrderShipping(
           ratesStatus: true,
           ratesFetchedAt: true,
           rateErrors: true,
-          // The box's own rates: group rates are written with their first box until the contract
-          // migration (SPEC-shipment-plans "Rollout").
-          rates: {
+          // The box's own rates: those of its single-package set.
+          rateSets: {
             where: { rateSet: { key: { not: { contains: "+" } } } },
-            include: {
-              carrier: { select: { name: true, label: true } },
-              service: { select: { label: true } },
+            select: {
+              rateSet: {
+                select: {
+                  rates: {
+                    include: {
+                      carrier: { select: { name: true, label: true } },
+                      service: { select: { label: true } },
+                    },
+                  },
+                },
+              },
             },
           },
           labelLinks: { where: { live: true }, select: { labelId: true } },
@@ -612,8 +626,9 @@ export async function getOrderShipping(
       checkedAt: order.shipToCheckedAt,
     },
     packages: order.packages.map((pkg) => {
-      const cheapest = cheapestPurchasable(pkg.rates, quoteOnly);
-      const selected = pkg.rates.find((rate) => rate.selected);
+      const rates = pkg.rateSets.flatMap((member) => member.rateSet.rates);
+      const cheapest = cheapestPurchasable(rates, quoteOnly);
+      const selected = rates.find((rate) => rate.selected);
       return {
         id: pkg.id,
         number: pkg.number,
@@ -623,7 +638,7 @@ export async function getOrderShipping(
         rateErrors: storedErrors.parse(pkg.rateErrors),
         selectionReason: selected?.selectionReason ?? null,
         selectionNote: selected?.selectionNote ?? null,
-        rates: [...pkg.rates].sort(compareRates).map((rate) => ({
+        rates: [...rates].sort(compareRates).map((rate) => ({
           id: rate.id,
           provider: rate.provider,
           carrierName: rate.carrier.label ?? rate.carrier.name,

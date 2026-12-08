@@ -228,12 +228,8 @@ export async function completeQaWithLabels(
       select: { planSelectionReason: true, planSelectionNote: true },
     });
     for (const { packageIds, rate } of shipments) {
-      const [first, ...others] = packageIds;
-      // The old form (`packageId` = the first box) until the contract migration: a trigger adds
-      // the first box's link; the others are linked here, in the same transaction.
       const label = await tx.shippingLabel.create({
         data: {
-          packageId: first,
           orderId: owner,
           status: "PURCHASING",
           provider: rate.provider,
@@ -253,11 +249,10 @@ export async function completeQaWithLabels(
           purchasedById: actor.userId,
         },
       });
-      if (others.length > 0) {
-        await tx.shippingLabelPackage.createMany({
-          data: others.map((packageId, i) => ({ labelId: label.id, packageId, position: i + 2 })),
-        });
-      }
+      // The boxes it covers, in the provider's request order.
+      await tx.shippingLabelPackage.createMany({
+        data: packageIds.map((packageId, i) => ({ labelId: label.id, packageId, position: i + 1 })),
+      });
     }
 
     // What was bought against the cheapest plan: labels already live count in both.

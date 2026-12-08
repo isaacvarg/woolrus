@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { fullActivity } from "../../test/activity";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { type BuiltOrder, createOrder, type LineSpec } from "../../test/factories";
-import { createLinkedLabel } from "../../test/labels";
+import { createLinkedLabel, onBox } from "../../test/labels";
 import type { Actor } from "../permissions";
 import { splitGroup, splitOrder } from "./split";
 
@@ -247,7 +247,7 @@ describe("splitOrder", () => {
     if (!lead || !member) throw new Error("fixture");
     const label = await db.shippingLabel.create({
       data: {
-        packageId: box.id,
+        ...(await onBox(db, box.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: `label-${crypto.randomUUID()}`,

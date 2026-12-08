@@ -2,6 +2,7 @@ import type { Db, Prisma } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { setBoxTracking } from "../../test/labels";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
 import { getInvoice, toInvoice } from "../freight/invoice";
 import {
@@ -313,10 +314,7 @@ describe("never in Woo (SC 13)", () => {
         quantity: 1,
       })),
     });
-    await db.shippingLabel.updateMany({
-      where: { packageId: pkg.id },
-      data: { trackingNumber: "9400111" },
-    });
+    await setBoxTracking(db, pkg.id, "9400111");
     await db.order.update({
       where: { id: built.order.id },
       data: { wooOrderId: woo.id, wooPushStatus: "PENDING" },

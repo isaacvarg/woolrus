@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { createLinkedLabel } from "../../test/labels";
 import { type CsvCell, csvStream } from "../csv";
 import { resolveLines } from "../kits/resolve";
 import type { CsvExport } from "../rate-lab/exports";
@@ -100,11 +101,11 @@ describe("ordersCsv", () => {
       where: { id: shipped.order.id },
       data: { createdAt: new Date("2026-11-01T06:00:00Z"), completedAt: now },
     });
-    await db.shippingLabel.updateMany({
+    await db.shippingLabelPackage.updateMany({
       where: { packageId: shipped.packages[0]?.id },
       data: { trackingNumber: "1Z999" },
     });
-    await db.shippingLabel.updateMany({
+    await db.shippingLabelPackage.updateMany({
       where: { packageId: shipped.packages[1]?.id },
       data: { trackingNumber: "VOIDED-ONE" },
     });
@@ -142,25 +143,15 @@ describe("ordersCsv", () => {
       packages: [{}, { label: "ACTIVE" }, {}],
     });
     const [one, two, three] = packages.map((p) => p.id as string);
-    await db.shippingLabel.updateMany({
+    await db.shippingLabelPackage.updateMany({
       where: { packageId: two },
       data: { trackingNumber: "BOX2" },
     });
-    // One label for boxes 1 and 3: its first box rides the old columns, the second is a link row.
-    const label = await db.shippingLabel.create({
-      data: {
-        packageId: one,
-        status: "ACTIVE",
-        provider: "SHIPSTATION",
-        idempotencyKey: "multi-box",
-        carrierCode: "usps",
-        serviceCode: "usps_ground_advantage",
-        currency: "USD",
-        trackingNumber: "BOX1",
-      },
-    });
-    await db.shippingLabelPackage.create({
-      data: { labelId: label.id, packageId: three as string, position: 2, trackingNumber: "BOX3" },
+    // One label for boxes 1 and 3.
+    await createLinkedLabel(db, {
+      orderId: order.id,
+      packageIds: [one as string, three as string],
+      trackingNumbers: ["BOX1", "BOX3"],
     });
 
     const csv = await ordersCsv(

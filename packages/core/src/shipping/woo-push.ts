@@ -297,23 +297,15 @@ async function pushTrackingItems(
   }
 }
 
-/**
- * Stores the item id on the box's link. The label's own column is the old form, written for the
- * first box until the contract migration drops it (SPEC-shipment-plans "Rollout").
- */
+/** Stores the item id on the box's link. */
 async function storeWooTrackingId(
   db: Db,
-  box: { labelId: string; packageId: string; position: number },
+  box: { labelId: string; packageId: string },
   wooTrackingId: string,
 ): Promise<void> {
-  await db.$transaction(async (tx) => {
-    await tx.shippingLabelPackage.update({
-      where: { labelId_packageId: { labelId: box.labelId, packageId: box.packageId } },
-      data: { wooTrackingId },
-    });
-    if (box.position === 1) {
-      await tx.shippingLabel.update({ where: { id: box.labelId }, data: { wooTrackingId } });
-    }
+  await db.shippingLabelPackage.update({
+    where: { labelId_packageId: { labelId: box.labelId, packageId: box.packageId } },
+    data: { wooTrackingId },
   });
 }
 

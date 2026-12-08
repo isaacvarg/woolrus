@@ -138,6 +138,7 @@ type Rows = {
   packages: Prisma.PackageCreateManyInput[];
   packageItems: Prisma.PackageItemCreateManyInput[];
   labels: Prisma.ShippingLabelCreateManyInput[];
+  labelLinks: Prisma.ShippingLabelPackageCreateManyInput[];
   events: Prisma.OrderStageEventCreateManyInput[];
   audits: Prisma.AuditEventCreateManyInput[];
   issues: Prisma.QualityIssueCreateManyInput[];
@@ -182,6 +183,7 @@ export async function seedReportingHistory(
     packages: [],
     packageItems: [],
     labels: [],
+    labelLinks: [],
     events: [],
     audits: [],
     issues: [],
@@ -211,6 +213,7 @@ export async function seedReportingHistory(
       await insert(rows.packages, (data) => tx.package.createMany({ data }));
       await insert(rows.packageItems, (data) => tx.packageItem.createMany({ data }));
       await insert(rows.labels, (data) => tx.shippingLabel.createMany({ data }));
+      await insert(rows.labelLinks, (data) => tx.shippingLabelPackage.createMany({ data }));
       await insert(rows.events, (data) => tx.orderStageEvent.createMany({ data }));
       await insert(rows.audits, (data) => tx.auditEvent.createMany({ data }));
       await insert(rows.issues, (data) => tx.qualityIssue.createMany({ data }));
@@ -454,18 +457,22 @@ function buildOrder(i: number, b: Build): void {
     livePackage = packAndCheck(2);
   }
   const readyAt = at();
+  const labelId = crypto.randomUUID();
+  const trackingNumber = `9400200000000000${String(i + 1).padStart(6, "0")}`;
   rows.labels.push({
-    packageId: livePackage,
+    id: labelId,
+    orderId,
     status: "ACTIVE",
     provider: "SHIPSTATION",
     idempotencyKey: `demo-history-label-${i + 1}`,
-    trackingNumber: `9400200000000000${String(i + 1).padStart(6, "0")}`,
+    trackingNumber,
     carrierCode: "usps",
     serviceCode: "usps_ground_advantage",
     costCents: 520 + (i % 9) * 35,
     currency: "USD",
     purchasedAt: new Date(readyAt.getTime() - MINUTE),
   });
+  rows.labelLinks.push({ labelId, packageId: livePackage, position: 1, trackingNumber });
   move("READY", "COMPLETED", shippedAt, shipper);
 
   // An issue on about one order in six, cycling through every type.

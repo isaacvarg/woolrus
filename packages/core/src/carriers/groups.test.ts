@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Db, Prisma } from "@woolrus/db";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder, type PackageSpec } from "../../test/factories";
+import { boxRates, createOrder, type PackageSpec } from "../../test/factories";
 import { createLinkedLabel } from "../../test/labels";
 import {
   createFakeShippingProvider,
@@ -401,7 +401,7 @@ describe("a partly bought order (#345)", () => {
       packageIds: [one?.id as string, two?.id as string],
       status: "ACTIVE",
     });
-    const kept = await db.shippingRate.findMany({ where: { packageId: two?.id } });
+    const kept = await db.shippingRate.findMany({ where: boxRates(two?.id as string) });
     await db.order.update({ where: { id: order.id }, data: { rateGeneration: 2 } });
     const payload = { orderId: order.id, generation: 2 };
     singles.length = 0;
@@ -410,7 +410,7 @@ describe("a partly bought order (#345)", () => {
 
     // Boxes 3 and 4 asked again, alone; box 2's rates untouched.
     expect(singles.toSorted()).toEqual([30, 40]);
-    expect(await db.shippingRate.findMany({ where: { packageId: two?.id } })).toEqual(kept);
+    expect(await db.shippingRate.findMany({ where: boxRates(two?.id as string) })).toEqual(kept);
     expect((await groupJobs(order.id)).filter((j) => j.data.generation === 2)).toHaveLength(1);
     provider.state.groupCalls = 0;
 

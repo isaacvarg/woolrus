@@ -329,8 +329,6 @@ async function writeGroup(tx: DbTx, input: WriteGroupInput) {
     await tx.shippingRate.createMany({
       data: rates.map((rate, i) => ({
         quoteId: logged.quoteIds[i] ?? null,
-        // Old form until the contract migration: a group rate's package is its first box.
-        packageId: memberIds[0] as string,
         rateSetId: set.id,
         provider: rate.provider,
         carrierId: rate.service.carrierId,
@@ -384,7 +382,7 @@ async function selectCheapestPlan(tx: DbTx, orderId: string, generation: number,
   }));
   const { cheapest } = choosePlan(planPackages, planSets, await quoteOnlyProviders(tx));
   if (!cheapest) return;
-  // Unselect first: one selected rate per set, and (until the contract migration) per package.
+  // Unselect first: one selected rate per set.
   await tx.shippingRate.updateMany({
     where: { rateSetId: { in: sets.map((s) => s.id) }, selected: true },
     data: { selected: false, selectionReason: null, selectionNote: null },

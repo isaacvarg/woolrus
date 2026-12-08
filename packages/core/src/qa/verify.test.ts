@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder, createRate } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { AppError } from "../errors";
 import { getQaScreen } from "./queries";
 import { setVerified } from "./verify";
@@ -107,7 +108,7 @@ describe("setVerified", () => {
 
     await db.shippingLabel.create({
       data: {
-        packageId: jars.packageId,
+        ...(await onBox(db, jars.packageId)),
         status: "PURCHASING",
         provider: "SHIPSTATION",
         idempotencyKey: key(),
