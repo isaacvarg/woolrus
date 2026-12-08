@@ -1,7 +1,7 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder, createRate } from "../../test/factories";
+import { createOrder, createRate, singleRateSetId } from "../../test/factories";
 import { fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import { getOrderShipping } from "../carriers/rates";
@@ -34,16 +34,17 @@ async function inQa() {
   const cheap = await createRate(db, pkg.id, { selected: true, amountCents: 650 });
   const dear = await createRate(db, pkg.id, { amountCents: 900 });
   const dearest = await createRate(db, pkg.id, { amountCents: 1200 });
-  return { qa, ...built, pkg, cheap, dear, dearest };
+  const rateSetId = await singleRateSetId(db, pkg.id);
+  return { qa, ...built, pkg, rateSetId, cheap, dear, dearest };
 }
 
 const rateRow = (id: string) => db.shippingRate.findUniqueOrThrow({ where: { id } });
 
 describe("selectRate with a reason (SC 8)", () => {
   it("stores the reason on a pricier rate, and audits it", async () => {
-    const { qa, pkg, dear } = await inQa();
+    const { qa, rateSetId, dear } = await inQa();
 
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id, reason: "FASTER_DELIVERY" });
+    await selectRate(db, qa, { rateSetId, rateId: dear.id, reason: "FASTER_DELIVERY" });
 
     expect(await rateRow(dear.id)).toMatchObject({
       selected: true,
@@ -55,10 +56,10 @@ describe("selectRate with a reason (SC 8)", () => {
   });
 
   it("stores a note with Other", async () => {
-    const { qa, pkg, dear } = await inQa();
+    const { qa, rateSetId, dear } = await inQa();
 
     await selectRate(db, qa, {
-      packageId: pkg.id,
+      rateSetId,
       rateId: dear.id,
       reason: "OTHER",
       note: "Fragile, the customer asked for UPS",
@@ -71,23 +72,23 @@ describe("selectRate with a reason (SC 8)", () => {
   });
 
   it("refuses a reason on the cheapest rate", async () => {
-    const { qa, pkg, cheap, dear } = await inQa();
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id });
+    const { qa, rateSetId, cheap, dear } = await inQa();
+    await selectRate(db, qa, { rateSetId, rateId: dear.id });
 
     await expect(
-      selectRate(db, qa, { packageId: pkg.id, rateId: cheap.id, reason: "CUSTOMER_REQUESTED" }),
+      selectRate(db, qa, { rateSetId, rateId: cheap.id, reason: "CUSTOMER_REQUESTED" }),
     ).rejects.toMatchObject({ kind: "CONFLICT", messageKey: "errors.qa.reasonNotNeeded" });
     expect(await rateRow(dear.id)).toMatchObject({ selected: true });
   });
 
   it("counts the cheapest among rates that can be bought", async () => {
-    const { qa, pkg, cheap } = await inQa();
+    const { qa, pkg, rateSetId, cheap } = await inQa();
     await createRate(db, pkg.id, { provider: "BRIDGE_SOURCE", amountCents: 100 });
-    await selectRate(db, qa, { packageId: pkg.id, rateId: cheap.id });
+    await selectRate(db, qa, { rateSetId, rateId: cheap.id });
 
     await expect(
       setRateSelectionReason(db, qa, {
-        packageId: pkg.id,
+        rateSetId,
         rateId: cheap.id,
         reason: "FASTER_DELIVERY",
       }),
@@ -95,11 +96,11 @@ describe("selectRate with a reason (SC 8)", () => {
   });
 
   it("refuses a note without Other", async () => {
-    const { qa, pkg, dear } = await inQa();
+    const { qa, rateSetId, dear } = await inQa();
 
     await expect(
       selectRate(db, qa, {
-        packageId: pkg.id,
+        rateSetId,
         rateId: dear.id,
         reason: "FASTER_DELIVERY",
         note: "why not",
@@ -109,15 +110,15 @@ describe("selectRate with a reason (SC 8)", () => {
   });
 
   it("selecting another rate clears the reason", async () => {
-    const { qa, pkg, dear, dearest } = await inQa();
+    const { qa, rateSetId, dear, dearest } = await inQa();
     await selectRate(db, qa, {
-      packageId: pkg.id,
+      rateSetId,
       rateId: dear.id,
       reason: "OTHER",
       note: "a note",
     });
 
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dearest.id });
+    await selectRate(db, qa, { rateSetId, rateId: dearest.id });
 
     expect(await rateRow(dear.id)).toMatchObject({
       selected: false,
@@ -130,18 +131,18 @@ describe("selectRate with a reason (SC 8)", () => {
 
 describe("setRateSelectionReason (SC 8, 11)", () => {
   it("is allowed for QA: adds, changes and clears the selected rate's reason, audited", async () => {
-    const { qa, pkg, dear } = await inQa();
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id });
+    const { qa, pkg, rateSetId, dear } = await inQa();
+    await selectRate(db, qa, { rateSetId, rateId: dear.id });
 
     await setRateSelectionReason(db, qa, {
-      packageId: pkg.id,
+      rateSetId,
       rateId: dear.id,
       reason: "CARRIER_RELIABILITY",
     });
     expect(await rateRow(dear.id)).toMatchObject({ selectionReason: "CARRIER_RELIABILITY" });
 
     const result = await setRateSelectionReason(db, qa, {
-      packageId: pkg.id,
+      rateSetId,
       rateId: dear.id,
       reason: "OTHER",
       note: "Hand-delivered last time",
@@ -151,7 +152,7 @@ describe("setRateSelectionReason (SC 8, 11)", () => {
       note: "Hand-delivered last time",
     });
 
-    await setRateSelectionReason(db, qa, { packageId: pkg.id, rateId: dear.id, reason: null });
+    await setRateSelectionReason(db, qa, { rateSetId, rateId: dear.id, reason: null });
     expect(await rateRow(dear.id)).toMatchObject({ selectionReason: null, selectionNote: null });
 
     const audits = await db.auditEvent.findMany({
@@ -167,12 +168,12 @@ describe("setRateSelectionReason (SC 8, 11)", () => {
   });
 
   it("is forbidden for a Packer", async () => {
-    const { pkg, dear } = await inQa();
+    const { rateSetId, dear } = await inQa();
     const packer = await createActor(db, ["PACKER"]);
 
     await expect(
       setRateSelectionReason(db, packer, {
-        packageId: pkg.id,
+        rateSetId,
         rateId: dear.id,
         reason: "FASTER_DELIVERY",
       }),
@@ -180,12 +181,12 @@ describe("setRateSelectionReason (SC 8, 11)", () => {
   });
 
   it("refuses a note without Other, and a package whose label exists", async () => {
-    const { qa, pkg, dear } = await inQa();
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id });
+    const { qa, pkg, rateSetId, dear } = await inQa();
+    await selectRate(db, qa, { rateSetId, rateId: dear.id });
 
     await expect(
       setRateSelectionReason(db, qa, {
-        packageId: pkg.id,
+        rateSetId,
         rateId: dear.id,
         reason: "FASTER_DELIVERY",
         note: "x",
@@ -205,7 +206,7 @@ describe("setRateSelectionReason (SC 8, 11)", () => {
     });
     await expect(
       setRateSelectionReason(db, qa, {
-        packageId: pkg.id,
+        rateSetId,
         rateId: dear.id,
         reason: "FASTER_DELIVERY",
       }),
@@ -213,12 +214,12 @@ describe("setRateSelectionReason (SC 8, 11)", () => {
   });
 
   it("refuses a package with no selected rate", async () => {
-    const { qa, pkg, cheap } = await inQa();
+    const { qa, pkg, rateSetId, cheap } = await inQa();
     await db.shippingRate.updateMany({ where: { packageId: pkg.id }, data: { selected: false } });
 
     await expect(
       setRateSelectionReason(db, qa, {
-        packageId: pkg.id,
+        rateSetId,
         rateId: cheap.id,
         reason: "FASTER_DELIVERY",
       }),
@@ -230,13 +231,13 @@ describe("reason edge cases", () => {
   const reasonAudits = () => db.auditEvent.count({ where: { action: "rate.reason" } });
 
   it("refuses a reason meant for a rate that's no longer selected", async () => {
-    const { qa, pkg, dear, dearest } = await inQa();
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id });
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dearest.id });
+    const { qa, rateSetId, dear, dearest } = await inQa();
+    await selectRate(db, qa, { rateSetId, rateId: dear.id });
+    await selectRate(db, qa, { rateSetId, rateId: dearest.id });
 
     await expect(
       setRateSelectionReason(db, qa, {
-        packageId: pkg.id,
+        rateSetId,
         rateId: dear.id,
         reason: "FASTER_DELIVERY",
       }),
@@ -245,46 +246,46 @@ describe("reason edge cases", () => {
   });
 
   it("writes and audits nothing when the reason and note are what's stored", async () => {
-    const { qa, pkg, dear } = await inQa();
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id, reason: "OTHER", note: "n" });
+    const { qa, rateSetId, dear } = await inQa();
+    await selectRate(db, qa, { rateSetId, rateId: dear.id, reason: "OTHER", note: "n" });
     const set = () =>
       setRateSelectionReason(db, qa, {
-        packageId: pkg.id,
+        rateSetId,
         rateId: dear.id,
         reason: "OTHER",
         note: " n ",
       });
 
     await set();
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id, reason: "OTHER", note: "n" });
+    await selectRate(db, qa, { rateSetId, rateId: dear.id, reason: "OTHER", note: "n" });
 
     expect(await reasonAudits()).toBe(0);
     expect(await rateRow(dear.id)).toMatchObject({ selectionReason: "OTHER", selectionNote: "n" });
   });
 
   it("re-selecting the selected rate with a new reason saves it as rate.reason; without one keeps it", async () => {
-    const { qa, pkg, dear } = await inQa();
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id, reason: "FASTER_DELIVERY" });
+    const { qa, rateSetId, dear } = await inQa();
+    await selectRate(db, qa, { rateSetId, rateId: dear.id, reason: "FASTER_DELIVERY" });
 
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id, reason: "CUSTOMER_REQUESTED" });
+    await selectRate(db, qa, { rateSetId, rateId: dear.id, reason: "CUSTOMER_REQUESTED" });
     expect(await rateRow(dear.id)).toMatchObject({ selectionReason: "CUSTOMER_REQUESTED" });
     const audit = await db.auditEvent.findFirstOrThrow({ where: { action: "rate.reason" } });
     expect(audit.before).toMatchObject({ rateId: dear.id, reason: "FASTER_DELIVERY" });
     expect(audit.after).toMatchObject({ rateId: dear.id, reason: "CUSTOMER_REQUESTED" });
 
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id });
+    await selectRate(db, qa, { rateSetId, rateId: dear.id });
     expect(await rateRow(dear.id)).toMatchObject({ selectionReason: "CUSTOMER_REQUESTED" });
     expect(await reasonAudits()).toBe(1);
   });
 
   it("refuses a note that's blank or over 200 characters, even called directly", async () => {
-    const { qa, pkg, dear } = await inQa();
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id });
+    const { qa, rateSetId, dear } = await inQa();
+    await selectRate(db, qa, { rateSetId, rateId: dear.id });
 
     for (const note of ["   ", "x".repeat(201)]) {
       await expect(
         setRateSelectionReason(db, qa, {
-          packageId: pkg.id,
+          rateSetId,
           rateId: dear.id,
           reason: "OTHER",
           note,
@@ -293,7 +294,7 @@ describe("reason edge cases", () => {
     }
     await expect(
       setRateSelectionReason(db, qa, {
-        packageId: pkg.id,
+        rateSetId,
         rateId: dear.id,
         reason: null,
         note: "x",
@@ -302,10 +303,10 @@ describe("reason edge cases", () => {
   });
 
   it("refuses a QA user without the claim, and an order no longer in QA", async () => {
-    const { qa, order, pkg, dear } = await inQa();
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id });
+    const { qa, order, rateSetId, dear } = await inQa();
+    await selectRate(db, qa, { rateSetId, rateId: dear.id });
     const stranger = await createActor(db, ["QA"]);
-    const input = { packageId: pkg.id, rateId: dear.id, reason: "FASTER_DELIVERY" } as const;
+    const input = { rateSetId, rateId: dear.id, reason: "FASTER_DELIVERY" } as const;
 
     await expect(setRateSelectionReason(db, stranger, input)).rejects.toMatchObject({
       messageKey: "errors.workflow.claimRequired",
@@ -319,8 +320,8 @@ describe("reason edge cases", () => {
 
 describe("the reads", () => {
   it("the QA screen and the order's shipping mark the cheapest and show the reason", async () => {
-    const { qa, order, pkg, cheap, dear } = await inQa();
-    await selectRate(db, qa, { packageId: pkg.id, rateId: dear.id, reason: "FASTER_DELIVERY" });
+    const { qa, order, rateSetId, cheap, dear } = await inQa();
+    await selectRate(db, qa, { rateSetId, rateId: dear.id, reason: "FASTER_DELIVERY" });
 
     const screen = await db.$transaction((tx) => qaResult(tx, order.id));
     const qaPkg = screen.packages[0];

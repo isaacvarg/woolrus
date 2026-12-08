@@ -10,6 +10,7 @@ import type {
 } from "@woolrus/contracts";
 import type { DbTx, Prisma } from "@woolrus/db";
 import { cheapestPurchasable } from "../carriers/compare";
+import { rateSetKey } from "../carriers/rate-sets";
 import { quoteOnlyProviders } from "../carriers/rates";
 import { unitOrders } from "../combine/queries";
 import { notFound } from "../errors";
@@ -18,7 +19,6 @@ import { lotOrder, toLotDtos } from "../lumexia/lot-store";
 import { lineAndPackageNoteCounts } from "../notes/targets";
 import { packageMeasuresSelect, toPackageMeasures } from "../packing/measures";
 import { type Actor, assertCan } from "../permissions";
-import { toNumber } from "../units";
 import { toOrderDetails } from "../workflow/detail";
 import { orderFlow } from "../workflow/flow";
 import { evaluateGate, type GateSnapshot, loadGateSnapshot } from "../workflow/gates";
@@ -52,14 +52,45 @@ const packageInclude = {
       },
     },
   },
-  rates: {
-    orderBy: [{ amountCents: "asc" }, { id: "asc" }],
-    include: { service: { select: { label: true } } },
+  // Its labels through their links, newest first (SPEC-shipment-plans "QA").
+  labelLinks: {
+    orderBy: { label: { createdAt: "desc" } },
+    include: { label: { include: { purchasedBy: { select: nameFields } } } },
   },
-  labels: { orderBy: { createdAt: "desc" }, include: { purchasedBy: { select: nameFields } } },
 } as const satisfies Prisma.PackageInclude;
 
-type LabelRow = Prisma.PackageGetPayload<{ include: typeof packageInclude }>["labels"][number];
+type PackageRow = Prisma.PackageGetPayload<{ include: typeof packageInclude }>;
+type LabelRow = PackageRow["labelLinks"][number]["label"];
+
+const labelsOf = (pkg: PackageRow) => pkg.labelLinks.map((link) => link.label);
+
+/**
+ * Each package's own rate set (the single-package one, keyed by its number) with its rates,
+ * cheapest first: what its rates table shows and chooses from.
+ */
+async function ownRateSets(tx: DbTx, packages: readonly { id: string; number: number }[]) {
+  const sets = await tx.rateSet.findMany({
+    where: {
+      key: { in: packages.map((p) => rateSetKey([p.number])) },
+      packages: { some: { packageId: { in: packages.map((p) => p.id) } } },
+    },
+    include: {
+      packages: { select: { packageId: true } },
+      rates: {
+        orderBy: [{ amountCents: "asc" }, { id: "asc" }],
+        include: { service: { select: { label: true } } },
+      },
+    },
+  });
+  return new Map(
+    packages.map((p) => [
+      p.id,
+      sets.find(
+        (s) => s.key === rateSetKey([p.number]) && s.packages.some((m) => m.packageId === p.id),
+      ),
+    ]),
+  );
+}
 
 const live = new Set(["PURCHASING", "ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]);
 
@@ -76,9 +107,7 @@ const toLabel = (label: LabelRow): QaLabel => ({
   purchasedAt: label.purchasedAt,
 });
 
-type TripRow = Prisma.PackageGetPayload<{
-  include: typeof packageInclude;
-}>["checkTrips"][number];
+type TripRow = PackageRow["checkTrips"][number];
 
 type ForcedMove = { at: Date; reason: string; by: string | null };
 
@@ -125,17 +154,17 @@ function toQaTrip(row: TripRow, forced: readonly ForcedMove[]): QaTrip {
   };
 }
 
-function purchaseState(packages: Prisma.PackageGetPayload<{ include: typeof packageInclude }>[]) {
-  const labelsOf = (p: (typeof packages)[number]) => p.labels;
+function purchaseState(packages: PackageRow[]) {
   const all = packages.flatMap(labelsOf);
   if (all.some((l) => l.status === "PURCHASING")) {
-    const bought = packages.filter((p) => p.labels.some((l) => l.status === "ACTIVE")).length;
+    const bought = packages.filter((p) => labelsOf(p).some((l) => l.status === "ACTIVE")).length;
     return { kind: "purchasing", bought, total: packages.length } satisfies QaPurchase;
   }
   const failed = packages
-    .filter(
-      (p) => !p.labels.some((l) => live.has(l.status)) && p.labels[0]?.status === "PURCHASE_FAILED",
-    )
+    .filter((p) => {
+      const labels = labelsOf(p);
+      return !labels.some((l) => live.has(l.status)) && labels[0]?.status === "PURCHASE_FAILED";
+    })
     .map((p) => p.number);
   return failed.length > 0
     ? ({ kind: "failed", packages: failed } satisfies QaPurchase)
@@ -208,6 +237,7 @@ export async function qaResult(
     forcedIntoQa(tx, unit.leadId),
     orderFlow(tx, orderId),
   ]);
+  const rateSets = await ownRateSets(tx, packages);
   const chip = (number: string) => (unit.groupId ? number : null);
   const qaFirst = flow.stageOrder === "PICK_QA_PACK";
 
@@ -217,9 +247,12 @@ export async function qaResult(
     issues.find((i) => i.orderItemId === orderItemId || i.packageId === pkgId)?.id ?? null;
 
   const view: QaPackage[] = packages.map((pkg) => {
-    const rate = pkg.rates.find((r) => r.selected);
-    const cheapest = cheapestPurchasable(pkg.rates, quoteOnly);
-    const label = pkg.labels.find((l) => live.has(l.status)) ?? pkg.labels[0];
+    const set = rateSets.get(pkg.id);
+    const rates = set?.rates ?? [];
+    const rate = rates.find((r) => r.selected);
+    const cheapest = cheapestPurchasable(rates, quoteOnly);
+    const labels = labelsOf(pkg);
+    const label = labels.find((l) => live.has(l.status)) ?? labels[0];
     return {
       id: pkg.id,
       number: pkg.number,
@@ -251,7 +284,8 @@ export async function qaResult(
         orderNumber: chip(it.orderItem.order.number),
       })),
       label: label ? toLabel(label) : null,
-      rates: pkg.rates.map((r) => ({
+      rateSetId: set?.id ?? null,
+      rates: rates.map((r) => ({
         id: r.id,
         carrierCode: r.carrierCode,
         serviceName: r.service.label ?? r.serviceName,

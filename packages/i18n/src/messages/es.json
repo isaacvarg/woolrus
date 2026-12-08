@@ -2145,6 +2145,7 @@
       "rateExpired": "Esa tarifa venció. Actualiza las tarifas y elige otra.",
       "rateQuoteOnly": "Esa tarifa es solo una cotización y no se puede comprar. Elige otra.",
       "packageHasLabel": "Este paquete ya tiene etiqueta. Anúlala antes de elegir otra tarifa.",
+      "planIncomplete": "Los envíos deben cubrir cada caja exactamente una vez. Actualiza las tarifas e inténtalo de nuevo.",
       "addressLockedByLabel": "Un paquete ya tiene etiqueta con la dirección anterior. Anula las etiquetas antes de cambiar la dirección.",
       "allPackagesLabelled": "Todos los paquetes ya tienen etiqueta, así que no hay tarifas que actualizar.",
       "purchaseInProgress": "Se están comprando las etiquetas de este pedido. Espera a que termine.",

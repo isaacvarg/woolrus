@@ -1,7 +1,7 @@
 import type { Db, Prisma } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder, createRate } from "../../test/factories";
+import { createOrder, createRate, singleRateSetId } from "../../test/factories";
 import { createFakeShippingProvider } from "../adapters/shipping/fake";
 import type {
   ProviderId,
@@ -434,14 +434,17 @@ describe("cheapest on a full tie", () => {
       });
       await expect(
         selectRate(db, qa, {
-          packageId: packages[0]?.id as string,
+          rateSetId: await singleRateSetId(db, packages[0]?.id as string),
           rateId: selected.id,
           reason: "FASTER_DELIVERY",
         }),
       ).rejects.toMatchObject({ messageKey: "errors.qa.reasonNotNeeded" });
-      await selectRate(db, qa, { packageId: packages[0]?.id as string, rateId: other.id });
+      await selectRate(db, qa, {
+        rateSetId: await singleRateSetId(db, packages[0]?.id as string),
+        rateId: other.id,
+      });
       await setRateSelectionReason(db, qa, {
-        packageId: packages[0]?.id as string,
+        rateSetId: await singleRateSetId(db, packages[0]?.id as string),
         rateId: other.id,
         reason: "CARRIER_RELIABILITY",
       });

@@ -2145,6 +2145,7 @@
       "rateExpired": "That rate has expired. Refresh the rates and pick another.",
       "rateQuoteOnly": "That rate is a quote only and can't be bought. Pick another.",
       "packageHasLabel": "This package already has a label. Void it before choosing another rate.",
+      "planIncomplete": "The shipments must cover each box exactly once. Refresh the rates and try again.",
       "addressLockedByLabel": "A package already has a label with the old address. Void the labels before changing the address.",
       "allPackagesLabelled": "Every package already has a label, so there are no rates to refresh.",
       "purchaseInProgress": "Labels are being bought for this order. Wait for that to finish.",

@@ -58,10 +58,7 @@ export async function scanVerify(
     const order = await lockForQa(tx, actor, orderId, now);
     await assertVerifyTarget(tx, orderId, "packages");
     await withIdempotency(tx, scanId, "qa.scan", actor, async () => {
-      if (
-        (await tx.shippingLabel.count({ where: { package: { orderId }, status: "PURCHASING" } })) >
-        0
-      ) {
+      if ((await tx.shippingLabel.count({ where: { orderId, status: "PURCHASING" } })) > 0) {
         throw new AppError("CONFLICT", "errors.qa.purchaseInProgress");
       }
       const items = await tx.orderItem.findMany({ where: { orderId }, include: lineInclude });

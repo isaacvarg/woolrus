@@ -58,11 +58,12 @@ export async function voidLabelStep(
   const available = providers ?? (await createShippingProviders(db, adapters));
 
   const { orderId, providerLabelId, callVoid } = await db.$transaction(async (tx) => {
+    // An order's label (not a return's), by its own order column (SPEC-shipment-plans).
     const found = await tx.shippingLabel.findUnique({
       where: { id: labelId },
-      select: { package: { select: { orderId: true } } },
+      select: { orderId: true },
     });
-    const orderId = found?.package?.orderId;
+    const orderId = found?.orderId;
     if (!orderId) throw notFound();
     const order = await lockOrder(tx, orderId);
     if (order.status === "QA") assertCan(actor, "label.void");
@@ -160,11 +161,12 @@ export async function markLabelNotBought(
 ): Promise<QaResult> {
   assertCan(actor, "label.void");
   return db.$transaction(async (tx) => {
+    // An order's label (not a return's), by its own order column (SPEC-shipment-plans).
     const found = await tx.shippingLabel.findUnique({
       where: { id: labelId },
-      select: { package: { select: { orderId: true } } },
+      select: { orderId: true },
     });
-    const orderId = found?.package?.orderId;
+    const orderId = found?.orderId;
     if (!orderId) throw notFound();
     const order = await lockOrder(tx, orderId);
 
@@ -214,16 +216,14 @@ export async function reconcileLabels(
         { status: "ACTIVE", storageKey: null, purchasedAt: { lt: cutoff } },
       ],
       purchasedById: { not: null },
-      package: { isNot: null },
+      orderId: { not: null },
     },
-    select: { purchasedById: true, package: { select: { orderId: true } } },
+    select: { purchasedById: true, orderId: true },
     orderBy: { createdAt: "asc" },
   });
   const requesters = new Map<string, string>();
   for (const label of stale) {
-    if (label.package && label.purchasedById) {
-      requesters.set(label.package.orderId, label.purchasedById);
-    }
+    if (label.orderId && label.purchasedById) requesters.set(label.orderId, label.purchasedById);
   }
   // A queue's default policy doesn't dedupe by key, so look for a job still to run.
   const waiting = await db.$queryRawUnsafe<{ orderId: string }[]>(

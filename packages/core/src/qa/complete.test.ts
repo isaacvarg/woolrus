@@ -1,7 +1,8 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { verifiedQaOrder } from "../../test/qa-fixtures";
+import { createRateSet } from "../../test/factories";
+import { demoRate, verifiedQaOrder } from "../../test/qa-fixtures";
 import { completeQaWithLabels } from "./complete";
 
 const db: Db = testDb();
@@ -167,6 +168,24 @@ describe("completeQaWithLabels", () => {
       const { request } = await ready();
       await db.shippingRate.updateMany({ data: { selected: false } });
       expect(await unmetKeys(request())).toContain("errors.workflow.gate.packageNoRate");
+      await untouched();
+    });
+
+    it("a package is covered by two selected rate sets (the plan check, read by rate set)", async () => {
+      const { request, order, packages, rates } = await ready();
+      const [p1, p2] = packages;
+      if (!p1 || !p2) throw new Error("packages");
+      // Box 1's single and a 1+2 group both selected: box 1 twice, box 2 once.
+      await db.shippingRate.update({ where: { id: rates[1]?.id }, data: { selected: false } });
+      const group = await createRateSet(db, order.id, [p1, p2]);
+      await demoRate(db, p2.id, { rateSetId: group.id, amountCents: 700, selected: true });
+
+      const error = (await request().catch((e: unknown) => e)) as {
+        unmet?: { messageKey: string; params: Record<string, unknown> }[];
+      };
+      expect(error.unmet).toEqual([
+        { messageKey: "errors.workflow.gate.packageNoRate", params: { package: 1 } },
+      ]);
       await untouched();
     });
 
