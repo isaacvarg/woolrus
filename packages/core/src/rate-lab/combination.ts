@@ -1,6 +1,7 @@
 import type { RateError, ShipFromAddress } from "@woolrus/contracts";
 import type { Db, Prisma } from "@woolrus/db";
 import type {
+  Parcel,
   ProviderId,
   RateRequest,
   ShipAddress,
@@ -42,6 +43,14 @@ export type Combination = {
   labParcelId?: string;
 };
 
+/** The one box a lab combination quotes (lab cases stay one parcel, SPEC-shipment-plans). */
+const labParcel = ({ lengthIn, widthIn, heightIn, weightOz }: CombinationParcel): Parcel => ({
+  lengthIn,
+  widthIn,
+  heightIn,
+  weightOz,
+});
+
 /** A combination's answer, before it's logged. */
 export type Quoted = { request: Omit<RateRequest, "services">; outcomes: ProviderOutcome[] };
 
@@ -77,12 +86,7 @@ export function labQuoter(
       shipFrom,
       shipTo,
       residential,
-      package: {
-        lengthIn: parcel.lengthIn,
-        widthIn: parcel.widthIn,
-        heightIn: parcel.heightIn,
-        weightOz: parcel.weightOz,
-      },
+      packages: [labParcel(parcel)],
       items:
         parcel.items.length > 0
           ? parcel.items.map(({ product, quantity }) => ({
@@ -165,7 +169,7 @@ export function labQuoter(
         residential: request.residential,
         international: request.shipTo.country !== shipFrom.country,
         boxId: combination.parcel.boxId,
-        parcel: request.package,
+        parcel: labParcel(combination.parcel),
         providerErrors: errors,
         rates: logged,
         fakeProviders,

@@ -15,6 +15,7 @@ Names, codes and countries are invented; no key, customer id, address or host ap
 | File | Request |
 |---|---|
 | `services.json` | `GET …/services` |
+| `quote-multi.json` | `POST …/quote` with two `pieces` (a 2-box shipment): one `totalAmount` for the shipment. Written by hand in the live quote's shape, not yet recorded |
 | `error-{401,403,422,500}.json`, `error-422-{not-offered,address}.json` | The `{ error, errorCategory }` shape; categories are invented |
 
 The quote request and response were checked live the same day (see SPEC-bridge-source "Live quote shape").

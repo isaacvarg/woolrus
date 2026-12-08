@@ -347,11 +347,9 @@ describe("fetchRates fan-out (SC 8)", () => {
 
     await fetchRates(db, [provider], payload);
 
-    expect(provider.calls[0]?.package).toMatchObject({
-      lengthIn: 10.5,
-      widthIn: 8.5,
-      heightIn: 4.5,
-    });
+    expect(provider.calls[0]?.packages).toMatchObject([
+      { lengthIn: 10.5, widthIn: 8.5, heightIn: 4.5 },
+    ]);
   });
 
   it("fails an unweighed package and still rates the others", async () => {
@@ -454,7 +452,7 @@ describe("fetchRates fan-out (SC 8)", () => {
       shipTo: { name: "Test Customer", address1: "1 Main St", postalCode: "78701", country: "US" },
       residential: true,
       // The factory's box: 10 × 8 × 4 inner, no outer dimensions.
-      package: { lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 20 },
+      packages: [{ lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 20 }],
       items: [{ sku: "SOAP-1", name: "Soap", quantity: 1 }],
       services: [{ carrierExternalId: "se-demo-ground", code: "demo_ground", providerData: {} }],
     });

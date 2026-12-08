@@ -198,7 +198,7 @@ export class BridgeSourceAdapter implements ShippingProvider {
     service: RateRequest["services"][number],
     signal: AbortSignal,
   ): Promise<ProviderRate> {
-    const { package: pack } = request;
+    const declared = declaredValue(request.customs);
     const response = await this.send(
       "getRates",
       "POST",
@@ -215,16 +215,16 @@ export class BridgeSourceAdapter implements ShippingProvider {
         dimUnit: "in",
         sender: { zip: request.shipFrom.postalCode, country: request.shipFrom.country },
         receiver: { zip: request.shipTo.postalCode, country: request.shipTo.country },
-        pieces: [
-          {
-            weight: pounds(pack.weightOz),
-            length: String(pack.lengthIn),
-            width: String(pack.widthIn),
-            height: String(pack.heightIn),
-            insuranceAmount: null,
-            declaredValue: declaredValue(request.customs),
-          },
-        ],
+        // One piece per box: several boxes are quoted as one shipment. The declaration's value
+        // goes on the first piece only, so it isn't counted once per box.
+        pieces: request.packages.map((parcel, index) => ({
+          weight: pounds(parcel.weightOz),
+          length: String(parcel.lengthIn),
+          width: String(parcel.widthIn),
+          height: String(parcel.heightIn),
+          insuranceAmount: null,
+          declaredValue: index === 0 ? declared : null,
+        })),
       },
       signal,
     );

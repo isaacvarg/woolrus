@@ -10,6 +10,7 @@ import error422 from "./__fixtures__/error-422.json" with { type: "json" };
 import error422Address from "./__fixtures__/error-422-address.json" with { type: "json" };
 import error422NotOffered from "./__fixtures__/error-422-not-offered.json" with { type: "json" };
 import error500 from "./__fixtures__/error-500.json" with { type: "json" };
+import quoteMulti from "./__fixtures__/quote-multi.json" with { type: "json" };
 import services from "./__fixtures__/services.json" with { type: "json" };
 import { BridgeSourceAdapter } from "./adapter";
 
@@ -47,7 +48,7 @@ function rateRequest(services: RateRequest["services"], weightOz = 22.5): RateRe
     shipFrom: { ...address, name: "Warehouse" },
     shipTo: address,
     residential: true,
-    package: { lengthIn: 10, widthIn: 8, heightIn: 4, weightOz },
+    packages: [{ lengthIn: 10, widthIn: 8, heightIn: 4, weightOz }],
     items: [{ sku: "SKU-1", name: "Thing", quantity: 1 }],
     services,
   };
@@ -85,8 +86,9 @@ function fixtureApi(overrides: Record<string, () => Response> = {}) {
       return json(services);
     }
     if (method === "POST" && url.pathname.endsWith(`/restapi/v1/customers/${customerId}/quote`)) {
-      const body = JSON.parse(String(init.body)) as { serviceCode: string };
+      const body = JSON.parse(String(init.body)) as { serviceCode: string; pieces: unknown[] };
       bodies.push(body);
+      if (body.pieces.length > 1) return json(quoteMulti);
       return json(quotes[body.serviceCode] ?? { totalAmount: "12.34" });
     }
     return json({ error: "not found" }, 404);
@@ -302,6 +304,34 @@ describe("BridgeSourceAdapter", () => {
           },
         ],
       });
+    });
+
+    it("quotes several boxes as one shipment, a piece per box", async () => {
+      const { provider, bodies } = setup();
+      const request = rateRequest([service("A_GROUND")]);
+      const rates = await provider.getRates({
+        ...request,
+        packages: [...request.packages, { lengthIn: 12, widthIn: 10, heightIn: 6, weightOz: 40 }],
+      });
+      expect(rates.map((r) => [r.serviceCode, r.amountCents])).toEqual([["A_GROUND", 1485]]);
+      expect(bodies[0]?.pieces).toEqual([
+        {
+          weight: "1.41",
+          length: "10",
+          width: "8",
+          height: "4",
+          insuranceAmount: null,
+          declaredValue: null,
+        },
+        {
+          weight: "2.5",
+          length: "12",
+          width: "10",
+          height: "6",
+          insuranceAmount: null,
+          declaredValue: null,
+        },
+      ]);
     });
 
     it("declares the customs value abroad, at least the 1.00 Bridge Source requires", async () => {

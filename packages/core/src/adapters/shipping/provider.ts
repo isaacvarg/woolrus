@@ -5,7 +5,7 @@
 export const providerIds = ["SHIPSTATION", "BRIDGE_SOURCE"] as const; // Prisma enum ShippingProviderId
 export type ProviderId = (typeof providerIds)[number];
 
-/** A provider's whole `getRates` for one package, however many calls it makes inside. */
+/** A provider's whole `getRates` for one shipment, however many calls it makes inside. */
 export const PROVIDER_TIMEOUT_MS = 20_000;
 
 /**
@@ -120,12 +120,20 @@ export type CustomsDeclaration = {
   }[];
 };
 
+/** One box of a shipment, as the provider sees it. */
+export type Parcel = { lengthIn: number; widthIn: number; heightIn: number; weightOz: number };
+
 export type RateRequest = {
   orderNumber: string;
   shipFrom: ShipAddress;
   shipTo: ShipAddress;
   residential: boolean;
-  package: { lengthIn: number; widthIn: number; heightIn: number; weightOz: number };
+  /**
+   * The shipment's boxes, 1…n, in package-number order (SPEC-shipment-plans "Provider seam"). A
+   * provider that won't carry several boxes in one shipment refuses as `rejected` or returns no rate.
+   */
+  packages: Parcel[];
+  /** Every package's items. */
   items: { sku: string | null; name: string; quantity: number }[];
   /** Set when the package ships abroad; the fakes refuse an international purchase without it. */
   customs?: CustomsDeclaration;
@@ -165,8 +173,11 @@ export type PurchaseInput = {
   };
   /** Rebuilt by `qa` from the package and ship-to; a provider without rate ids books from it. */
   shipment: RateRequest;
-  /** Which of the order's packages this is; providers ignore it, the fakes use it for dev triggers. */
-  packageNumber?: number;
+  /**
+   * The order's package numbers the shipment covers, one per `shipment.packages` entry; providers
+   * ignore them, the fakes use them for dev triggers.
+   */
+  packageNumbers: number[];
   idempotencyKey: string;
   reference: string;
   format: "pdf";
@@ -176,7 +187,10 @@ export type PurchaseInput = {
 export type PurchasedLabel = {
   providerLabelId: string;
   providerShipmentId?: string;
+  /** The shipment's master tracking number (ShipStation: the first package's). */
   trackingNumber: string;
+  /** One per requested package, in request order. A one-box label has one, equal to `trackingNumber`. */
+  packages: { trackingNumber: string }[];
   carrierCode: string;
   serviceCode: string;
   costCents?: number;
