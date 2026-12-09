@@ -12,7 +12,7 @@ import { withSettingsLock } from "./support/settings-lock";
 const db = createDb();
 test.afterAll(async () => {
   await db.shippingLabel.deleteMany({
-    where: { package: { order: { customerName: { startsWith: "E2E " } } } },
+    where: { order: { customerName: { startsWith: "E2E " } } },
   });
   await deleteCreatedOrders();
 });
@@ -65,10 +65,12 @@ test("scan and tap every item, change a rate, complete, and the order is Ready w
       expect(await orderStatus(o.order.id)).toBe("READY");
 
       await page.reload();
-      const labels = await db.shippingLabel.findMany({
-        where: { package: { orderId: o.order.id } },
-        orderBy: { package: { number: "asc" } },
-      });
+      const labels = (
+        await db.shippingLabel.findMany({
+          where: { orderId: o.order.id },
+          include: { packages: { include: { package: true } } },
+        })
+      ).sort((a, b) => (a.packages[0]?.package.number ?? 0) - (b.packages[0]?.package.number ?? 0));
       expect(labels.map((l) => l.status)).toEqual(["ACTIVE", "ACTIVE"]);
       expect(labels.map((l) => l.costCents)).toEqual([450, 600]);
       for (const [i, label] of labels.entries()) {
@@ -207,7 +209,7 @@ test("an order over the cost threshold asks before buying, then reaches Ready", 
       await expect(page.getByTestId("qa-cost-confirm-body")).toHaveText(
         "Labels cost $4.50, the customer paid $1.00 for shipping. Buy anyway?",
       );
-      expect(await db.shippingLabel.count({ where: { package: { orderId: o.order.id } } })).toBe(0);
+      expect(await db.shippingLabel.count({ where: { orderId: o.order.id } })).toBe(0);
       await page.getByTestId("qa-cost-confirm").click();
       await expect(page.getByTestId("qa-next-order")).toBeVisible();
       await o.runPurchase(qa.id);

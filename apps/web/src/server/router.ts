@@ -118,6 +118,7 @@ import {
   listPaperwork,
   listPickGroupItemTypes,
   listPickGroups,
+  listPlans,
   listPriorityRules,
   listProviders,
   listQueue,
@@ -203,6 +204,7 @@ import {
   scanVerify,
   searchKitItems,
   searchLumexiaItems,
+  selectPlan,
   selectRate,
   sendNoteEarly,
   sendTestEmail,
@@ -549,6 +551,12 @@ export const router = implementer.router({
     screen: api.qa.screen.handler(({ input, context }) => getQaScreen(db, context.actor, input)),
     setVerified: api.qa.setVerified.handler(({ input, context }) =>
       setVerified(db, context.actor, input),
+    ),
+    listPlans: api.qa.listPlans.handler(({ input, context }) =>
+      listPlans(db, context.actor, input),
+    ),
+    selectPlan: api.qa.selectPlan.handler(({ input, context }) =>
+      selectPlan(db, context.actor, input),
     ),
     selectRate: api.qa.selectRate.handler(({ input, context }) =>
       selectRate(db, context.actor, input),

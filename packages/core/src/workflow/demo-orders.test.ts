@@ -255,9 +255,9 @@ describe("seedDemoOrders", () => {
 
     const rejects = await db.order.findFirstOrThrow({
       where: { status: "READY", shippingAddress: { path: ["address2"], equals: "VOID-REJECT-2" } },
-      include: { packages: { include: { labels: true } } },
+      include: { packages: { include: { labelLinks: true } } },
     });
-    expect(rejects.packages.map((p) => p.labels.length)).toEqual([1, 1]);
+    expect(rejects.packages.map((p) => p.labelLinks.length)).toEqual([1, 1]);
     expect((await evaluateGate("shippable", await loadGateSnapshot(db, rejects.id))).length).toBe(
       0,
     );

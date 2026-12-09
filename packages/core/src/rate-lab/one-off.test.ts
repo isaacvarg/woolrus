@@ -366,7 +366,7 @@ describe("quoteOneOff", () => {
     if (!shipStation) throw new Error("missing provider");
     const getRates = shipStation.getRates;
     shipStation.getRates = async (request: RateRequest) => {
-      if (request.package.lengthIn === 1) {
+      if (request.packages[0]?.lengthIn === 1) {
         sent.push(request);
         return null as unknown as Awaited<ReturnType<typeof getRates>>;
       }

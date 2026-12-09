@@ -1,6 +1,7 @@
 import type { Db, ShippingRate } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb, testDb } from "../../test/db";
+import { boxRates, singleRateSetId } from "../../test/factories";
 import { demoService, fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { ShippingError } from "../adapters/shipping/errors";
 import { createMemoryStorage } from "../adapters/storage/memory";
@@ -21,7 +22,7 @@ beforeEach(async () => {
 });
 
 /** Logs a fetch for the rate's package (the rate plus a pricier alternative) and links the rate to its quote. */
-async function logged(rate: ShippingRate) {
+async function logged(rate: ShippingRate, packageId: string) {
   return db.$transaction(async (tx) => {
     const quote = {
       provider: rate.provider,
@@ -40,7 +41,7 @@ async function logged(rate: ShippingRate) {
     const { fetchId, quoteIds } = await logRateFetch(tx, {
       source: "ORDER",
       trigger: "PACKING_COMPLETE",
-      packageId: rate.packageId,
+      packageId,
       shipTo: {
         name: "Test Customer",
         address1: "1 Main St",
@@ -64,7 +65,7 @@ async function logged(rate: ShippingRate) {
 async function requested({ log = true } = {}) {
   const built = await verifiedQaOrder(db, 1);
   const rate = built.rates[0] as ShippingRate;
-  const quote = log ? await logged(rate) : null;
+  const quote = log ? await logged(rate, built.packages[0]?.id as string) : null;
   await completeQaWithLabels(db, built.qa, {
     orderId: built.order.id,
     expectedVersion: built.order.version,
@@ -156,16 +157,16 @@ describe("the whole chain", () => {
         enabled: true,
       },
     });
-    await db.shippingRate.deleteMany({ where: { packageId: pkg.id } });
+    await db.shippingRate.deleteMany({ where: boxRates(pkg.id) });
     await db.order.update({ where: { id: built.order.id }, data: { rateGeneration: 1 } });
     const provider = fakeProvider();
     await fetchRates(db, [provider], { orderId: built.order.id, generation: 1 });
     const pricier = await db.shippingRate.findFirstOrThrow({
-      where: { packageId: pkg.id, serviceCode: "demo_ground" },
+      where: { ...boxRates(pkg.id), serviceCode: "demo_ground" },
     });
 
     await selectRate(db, built.qa, {
-      packageId: pkg.id,
+      rateSetId: await singleRateSetId(db, pkg.id),
       rateId: pricier.id,
       reason: "CARRIER_RELIABILITY",
     });

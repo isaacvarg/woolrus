@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import {
   type QaPackage,
+  type QaRate,
   type QaResult,
   type QaView,
   RateSelectionReason,
@@ -69,19 +70,57 @@ export function RatesTable({
   disabled: boolean;
 }) {
   const t = useTranslations();
+  return (
+    <RateChoice
+      orderId={orderId}
+      rateSetId={pkg.rateSetId}
+      rates={pkg.rates}
+      selectedRate={pkg.selectedRate}
+      title={t("qa.ratesFor", { number: pkg.number })}
+      locked={disabled || hasLiveLabel(pkg)}
+    />
+  );
+}
+
+/**
+ * One shipment's (rate set's) rates: the chosen one as a chip that opens them all in a dialog, and
+ * the reason for a dearer one under it. A package's own set, or a shipment of several boxes.
+ */
+export function RateChoice({
+  orderId,
+  rateSetId,
+  rates,
+  selectedRate,
+  title,
+  locked,
+  chipTestId = "qa-rate-chosen",
+}: {
+  orderId: string;
+  rateSetId: string | null;
+  rates: QaRate[];
+  selectedRate: { reason: RateSelectionReason | null; note: string | null } | null;
+  title: string;
+  locked: boolean;
+  /** The chosen-rate chip's test id; the Shipments panel's copy differs from the box card's. */
+  chipTestId?: string;
+}) {
+  const t = useTranslations();
   const format = useFormatter();
   const settle = useQaRefetch(orderId);
   const [open, setOpen] = useState(false);
   const select = useMutation({
-    mutationFn: (rateId: string) => client.qa.selectRate({ packageId: pkg.id, rateId }),
+    mutationFn: (rateId: string) => {
+      // Rates always come with their rate set; the table renders none without one.
+      if (!rateSetId) throw new Error("rates without a rate set");
+      return client.qa.selectRate({ rateSetId, rateId });
+    },
     ...settle,
   });
-  const locked = disabled || hasLiveLabel(pkg);
   // A reason being saved is for the selected rate, so the selection holds still until it lands.
   const savingReason = useIsMutating({ mutationKey: reasonKey(orderId) }) > 0;
 
-  if (pkg.rates.length === 0) return <p className="text-sm opacity-70">{t("qa.noRates")}</p>;
-  const selected = pkg.rates.find((r) => r.selected);
+  if (rates.length === 0) return <p className="text-sm opacity-70">{t("qa.noRates")}</p>;
+  const selected = rates.find((r) => r.selected);
   return (
     <div className="space-y-2">
       {selected ? (
@@ -91,7 +130,7 @@ export function RatesTable({
             service: selected.serviceName,
             price: money(format, selected.amountCents),
           })}
-          data-testid="qa-rate-chosen"
+          data-testid={chipTestId}
           data-expired={selected.expired || undefined}
           className={`btn-outline h-auto min-h-12 w-full flex-wrap justify-start gap-x-3 gap-y-1 whitespace-normal py-2 text-start ${
             selected.expired ? "btn-warning" : ""
@@ -106,18 +145,18 @@ export function RatesTable({
       ) : (
         <Button
           onPress={() => setOpen(true)}
-          data-testid="qa-rate-chosen"
+          data-testid={chipTestId}
           className={`h-auto min-h-12 w-full gap-2 whitespace-normal ${locked ? "btn-outline" : "btn-primary"}`}
         >
           <Truck className="size-5 shrink-0" aria-hidden="true" />
           {t("qa.chooseShipping")}
         </Button>
       )}
-      <Dialog title={t("qa.ratesFor", { number: pkg.number })} isOpen={open} onOpenChange={setOpen}>
+      <Dialog title={title} isOpen={open} onOpenChange={setOpen}>
         {(close) => (
           <>
             <ul className="grid gap-2" aria-label={t("qa.rates")} data-testid="qa-rates">
-              {pkg.rates.map((rate) => (
+              {rates.map((rate) => (
                 <li key={rate.id}>
                   <Button
                     isDisabled={
@@ -170,15 +209,15 @@ export function RatesTable({
           </>
         )}
       </Dialog>
-      {selected && !selected.cheapest && !locked && pkg.selectedRate && (
+      {selected && !selected.cheapest && !locked && selectedRate && rateSetId && (
         // Keyed by the rate, so picking another one starts from its (cleared) reason.
         <RateReason
           key={selected.id}
           orderId={orderId}
-          packageId={pkg.id}
+          rateSetId={rateSetId}
           rateId={selected.id}
-          reason={pkg.selectedRate.reason}
-          note={pkg.selectedRate.note}
+          reason={selectedRate.reason}
+          note={selectedRate.note}
         />
       )}
     </div>
@@ -193,13 +232,13 @@ const noReason = "NONE";
  */
 function RateReason({
   orderId,
-  packageId,
+  rateSetId,
   rateId,
   reason,
   note,
 }: {
   orderId: string;
-  packageId: string;
+  rateSetId: string;
   rateId: string;
   reason: RateSelectionReason | null;
   note: string | null;
@@ -210,7 +249,7 @@ function RateReason({
   const save = useMutation({
     mutationKey: reasonKey(orderId),
     mutationFn: (input: { reason: RateSelectionReason | null; note?: string }) =>
-      client.qa.setRateSelectionReason({ packageId, rateId, ...input }),
+      client.qa.setRateSelectionReason({ rateSetId, rateId, ...input }),
     ...settle,
   });
   const options = [

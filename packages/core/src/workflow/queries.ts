@@ -34,7 +34,6 @@ import { assertZoneAccess } from "../zones/access";
 import { allowedActions } from "./actions";
 import { toOrderDetails } from "./detail";
 import { floorLineSql, isFloorLine, isPhysicalLine, isSoldAsLine } from "./floor-lines";
-import { liveLabelStatuses } from "./gates";
 import { lineWorkers } from "./line-workers";
 import { displayName, refFields, userRef } from "./people";
 
@@ -304,18 +303,18 @@ export async function listQueue(
       GROUP BY p.order_id
     ) pt ON pt.order_id = o.id
     LEFT JOIN (
-      SELECT p.order_id,
+      SELECT l.order_id,
         BOOL_OR(l.status::text = 'PURCHASING' AND l.error = 'errors.qa.purchaseUnknown') AS has_unknown,
         BOOL_OR(l.status::text = 'PURCHASING'
           AND l.error IS DISTINCT FROM 'errors.qa.purchaseUnknown') AS has_purchasing,
-        -- Failed only while no later attempt for the package is live.
-        BOOL_OR(l.status::text = 'PURCHASE_FAILED' AND NOT EXISTS (
-          SELECT 1 FROM shipping_labels l2 WHERE l2.package_id = p.id
-            AND l2.status::text IN ('PURCHASING', 'ACTIVE', 'VOID_REQUESTED', 'VOID_REJECTED')
+        -- Failed only while one of its packages has no later live label (SPEC-shipment-plans).
+        BOOL_OR(l.status::text = 'PURCHASE_FAILED' AND EXISTS (
+          SELECT 1 FROM shipping_label_packages f WHERE f.label_id = l.id AND NOT EXISTS (
+            SELECT 1 FROM shipping_label_packages lv WHERE lv.package_id = f.package_id AND lv.live)
         )) AS has_failed
-      FROM shipping_labels l JOIN packages p ON p.id = l.package_id
-      WHERE p.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
-      GROUP BY p.order_id
+      FROM shipping_labels l
+      WHERE l.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
+      GROUP BY l.order_id
     ) lb ON lb.order_id = o.id
     -- Packages, services and print counts matter to the Ready queue only.
     LEFT JOIN (
@@ -325,17 +324,20 @@ export async function listQueue(
         AND p.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
       GROUP BY p.order_id
     ) pk ON pk.order_id = o.id
+    -- Per label, whatever number of boxes it covers; a label counts while any of its boxes is kept.
     LEFT JOIN (
-      SELECT p.order_id, COUNT(*) AS active_labels,
+      SELECT l.order_id, COUNT(*) AS active_labels,
         COUNT(*) FILTER (WHERE l.print_count > 0) AS printed_labels,
         MIN(l.print_count) AS min_print_count,
         STRING_AGG(DISTINCT COALESCE(cs.label, cs.name, l.service_code), ', ') AS summary
       FROM shipping_labels l
-      JOIN packages p ON p.id = l.package_id
       LEFT JOIN carrier_services cs ON cs.id = l.service_id
-      WHERE l.status::text = 'ACTIVE' AND p.discarded_at IS NULL AND ${stage}::text = 'READY'
-        AND p.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
-      GROUP BY p.order_id
+      WHERE l.status::text = 'ACTIVE' AND ${stage}::text = 'READY'
+        AND EXISTS (
+          SELECT 1 FROM shipping_label_packages lp JOIN packages p ON p.id = lp.package_id
+          WHERE lp.label_id = l.id AND p.discarded_at IS NULL)
+        AND l.order_id IN (SELECT id FROM orders WHERE status = ${stage}::workflow_status AND zone_id = ${zoneId}::uuid)
+      GROUP BY l.order_id
     ) pl ON pl.order_id = o.id
     WHERE o.status = ${stage}::workflow_status AND o.zone_id = ${zoneId}::uuid
       -- One row per combined order: its lead's (SPEC-combined-orders "Queues and lists").
@@ -523,10 +525,21 @@ export async function getOrder(
             },
             orderBy: [{ packedAt: "asc" }, { id: "asc" }],
           },
-          labels: {
-            where: { status: { in: [...liveLabelStatuses] } },
-            select: { quotedAmountCents: true, costCents: true, currency: true },
-            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          labelLinks: {
+            where: { live: true },
+            select: {
+              position: true,
+              trackingNumber: true,
+              label: {
+                select: {
+                  quotedAmountCents: true,
+                  costCents: true,
+                  currency: true,
+                  packages: { select: { package: { select: { number: true } } } },
+                },
+              },
+            },
+            orderBy: { label: { createdAt: "desc" } },
           },
         },
       },
@@ -620,8 +633,13 @@ export async function getOrder(
         needsLot: lotLines.has(it.orderItemId),
         lots: toLotDtos(it.lots),
       })),
-      liveLabel: p.labels.length > 0,
-      labelCost: labelCost(p.labels[0]),
+      liveLabel: p.labelLinks.length > 0,
+      // A label covering several boxes is priced once, on its first box.
+      labelCost: p.labelLinks[0]?.position === 1 ? labelCost(p.labelLinks[0].label) : null,
+      labelBoxes: (p.labelLinks[0]?.label.packages ?? [])
+        .map((link) => link.package.number)
+        .sort((a, b) => a - b),
+      trackingNumber: p.labelLinks[0]?.trackingNumber ?? null,
       discarded: p.discardedAt !== null,
       noteCount: notes.packages.get(p.id) ?? 0,
     })),

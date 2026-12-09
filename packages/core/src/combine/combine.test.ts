@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { fullActivity } from "../../test/activity";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder, type OrderSpec } from "../../test/factories";
+import { createLinkedLabel } from "../../test/labels";
 import type { Actor } from "../permissions";
 import { combineOrders } from "./combine";
 
@@ -294,6 +295,33 @@ describe("combineOrders", () => {
       });
     });
 
+    it("drops the member's rate sets with the boxes that leave it", async () => {
+      const actor = await admin();
+      const { order: lead } = await createOrder(db, {
+        status: "READY",
+        orderedAt: minutesAgo(60),
+        shippingAddress: address,
+        lines: [{ pickStatus: "PICKED" }],
+        packages: [{ items: [{ line: 0, quantity: 1 }] }],
+      });
+      const { order: qa, packages } = await createOrder(db, {
+        status: "QA",
+        orderedAt: minutesAgo(30),
+        shippingAddress: address,
+        lines: [{ pickStatus: "PICKED" }],
+        packages: [{ items: [{ line: 0, quantity: 1 }], rates: [{ selected: true }] }],
+      });
+      expect(await db.rateSet.count({ where: { orderId: qa.id } })).toBe(1);
+
+      await combine(actor, [lead, qa]);
+
+      // Set "1" of the member would otherwise still hold the box now numbered 2 on the lead.
+      expect(await db.rateSet.count({ where: { orderId: qa.id } })).toBe(0);
+      expect(
+        await db.rateSetPackage.count({ where: { packageId: packages[0]?.id as string } }),
+      ).toBe(0);
+    });
+
     it("adds a Pending order to a group in Packing: the group goes back to Pending", async () => {
       const actor = await admin();
       const a = await pending({ status: "PACKING", orderedAt: minutesAgo(60) });
@@ -319,11 +347,35 @@ describe("combineOrders", () => {
         messageKey: "errors.combine.labelBought",
       });
       await db.shippingLabel.updateMany({
-        where: { packageId: packages[0]?.id },
+        where: { packages: { some: { packageId: packages[0]?.id as string } } },
         data: { status: "VOIDED" },
       });
       await combine(actor, [a, b]);
       expect(await row(b.id)).toMatchObject({ status: "PENDING" });
+    });
+  });
+
+  it("reads live labels through link rows, and moves a dead label's order with its boxes", async () => {
+    const actor = await admin();
+    const a = await pending({ orderedAt: minutesAgo(60) });
+    const { order: b, packages } = await createOrder(db, {
+      status: "PENDING",
+      shippingAddress: address,
+      orderedAt: minutesAgo(10),
+      packages: [{}, {}],
+    });
+    const label = await createLinkedLabel(db, {
+      orderId: b.id,
+      packageIds: packages.map((p) => p.id),
+    });
+    await expect(combine(actor, [a, b])).rejects.toMatchObject({
+      messageKey: "errors.combine.labelBought",
+    });
+
+    await db.shippingLabel.update({ where: { id: label.id }, data: { status: "VOIDED" } });
+    await combine(actor, [a, b]);
+    expect(await db.shippingLabel.findUniqueOrThrow({ where: { id: label.id } })).toMatchObject({
+      orderId: a.id,
     });
   });
 

@@ -16,6 +16,8 @@ then scrub every name, address, phone, account number and URL token before commi
 | `rates.json`, `rates-error.json` | `curl -H "$H" -H 'Content-Type: application/json' -d @request.json https://api.shipstation.com/v2/rates` |
 | `address-{verified,corrected,warning,error}.json` | `curl -H "$H" -H 'Content-Type: application/json' -d '[{…}]' https://api.shipstation.com/v2/addresses/validate` |
 | `label.json` | `POST /v2/labels/rates/{rate_id}` (buys a label: ask first) |
+| `rates-multi.json` | `POST /v2/rates` with two entries in `shipment.packages` (USPS refuses multi-package shipments: an invalid rate) |
+| `label-multi.json` | `POST /v2/labels/rates/{rate_id}` for a `rates-multi.json` rate: one label, `packages[]` with a tracking number and `sequence` each (ask first) |
 | `labels-empty.json` | `curl -H "$H" 'https://api.shipstation.com/v2/labels?external_shipment_id=none'` |
 | `void-{approved,declined}.json` | `PUT /v2/labels/{label_id}/void` |
 | `manifest-created.json`, `manifest-in-progress.json` | `POST /v2/manifests` with `{carrier_id, ship_date, label_ids}` (ask first: it files a real SCAN form) |
@@ -28,6 +30,11 @@ What the reference says that the code relies on: a rate's price is `shipping_amo
 `external_shipment_id` is cut to 50 characters, so the adapter refuses longer idempotency keys; `GET /v2/carriers`
 can answer 207 when some carriers failed, which is still a 2xx; a rate fetch can be a 200 with
 `rate_response.status: "error"`.
+
+Multi-package shipments (SPEC-shipment-plans, read 2026-12-08): `shipment.packages` takes several packages; the
+shipment is rated as one, and a label bought from its rate lists each package with its own `tracking_number` and
+`sequence` in `packages[]`, while the label's `tracking_number` is the first package's (the master). Its PDF has a
+page per package. The opt-in sandbox test in `adapter.test.ts` checks this against a real account.
 
 Manifests (read 2026-11-02, `POST /v2/manifests` and `GET /v2/manifests`): the create reference lists only its
 response (`manifests[]`, `status: in_progress | completed`, each with `manifest_id`, `label_ids`, `carrier_id`,

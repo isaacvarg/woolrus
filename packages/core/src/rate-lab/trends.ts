@@ -79,6 +79,7 @@ async function loadQuotes(db: DbTx, f: Filters): Promise<QuoteRow[]> {
       FROM rate_fetches f
       JOIN rate_lab_runs r ON r.id = f.lab_run_id
       WHERE r.kind = 'SUITE'
+        AND f.parcel_count = 1
         AND ${combinations}
         ${f.includeFake ? Prisma.empty : Prisma.sql`AND NOT f.fake`}
         ${f.from ? Prisma.sql`AND ${at} >= ${new Date(f.from)}` : Prisma.empty}

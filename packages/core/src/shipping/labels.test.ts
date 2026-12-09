@@ -1,6 +1,7 @@
 import type { Db, LabelStatus } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
+import { onBox } from "../../test/labels";
 import { fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { retryVoid, stuckLabels, writeOffLabel } from "./labels";
 import { repackOrders } from "./repack";
@@ -20,7 +21,7 @@ async function stuck(status: LabelStatus = "VOID_REJECTED") {
   await db.package.update({ where: { id: pkg?.id }, data: { ratesStatus: "READY" } });
   const label = await db.shippingLabel.create({
     data: {
-      packageId: pkg?.id,
+      ...(await onBox(db, pkg?.id)),
       status,
       provider: "SHIPSTATION",
       idempotencyKey: "stuck-key",

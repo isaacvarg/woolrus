@@ -6,14 +6,13 @@ import { activeKitMatcher, kitLineFields, kitLineInclude } from "../kits/lines";
 import { type Actor, assertCan } from "../permissions";
 import { allowedActions } from "../workflow/actions";
 import { isFloorLine, isPhysicalLine } from "../workflow/floor-lines";
-import { liveLabelStatuses } from "../workflow/gates";
 import { displayName, nameFields } from "../workflow/people";
 import { combinedHistory } from "./history";
 
 // The combined order page (SPEC-combined-orders "UI"). Kept out of `queries.ts`, which every stage
 // imports, because it reads the workflow and the activity feed.
 
-/** The lead's packages with each line's order and the live (or latest) label. */
+/** The lead's packages with each line's order and the live (or latest) label covering the box. */
 async function sharedPackages(db: DbTx, leadId: string): Promise<CombinedPackage[]> {
   const packages = await db.package.findMany({
     where: { orderId: leadId, discardedAt: null },
@@ -26,11 +25,14 @@ async function sharedPackages(db: DbTx, leadId: string): Promise<CombinedPackage
           orderItem: { select: { name: true, order: { select: { number: true } } } },
         },
       },
-      labels: { orderBy: { createdAt: "desc" } },
+      labelLinks: {
+        orderBy: { label: { createdAt: "desc" } },
+        include: { label: { select: { id: true, status: true, carrierCode: true } } },
+      },
     },
   });
   return packages.map((pkg) => {
-    const label = pkg.labels.find((l) => liveLabelStatuses.includes(l.status)) ?? pkg.labels[0];
+    const link = pkg.labelLinks.find((l) => l.live) ?? pkg.labelLinks[0];
     return {
       id: pkg.id,
       number: pkg.number,
@@ -41,12 +43,12 @@ async function sharedPackages(db: DbTx, leadId: string): Promise<CombinedPackage
         quantity: it.quantity,
         orderNumber: it.orderItem.order.number,
       })),
-      label: label
+      label: link
         ? {
-            id: label.id,
-            status: label.status,
-            carrierCode: label.carrierCode,
-            trackingNumber: label.trackingNumber,
+            id: link.label.id,
+            status: link.label.status,
+            carrierCode: link.label.carrierCode,
+            trackingNumber: link.trackingNumber,
           }
         : null,
     };

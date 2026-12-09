@@ -32,9 +32,9 @@ test.afterAll(async () => {
   ];
   await db.order.updateMany({ where: { groupId: { in: groupIds } }, data: { groupId: null } });
   await db.orderGroup.deleteMany({ where: { id: { in: groupIds } } });
-  // Labels keep their package (Restrict): drop them before the orders.
+  // Labels keep their order (Restrict): drop them before the orders.
   await db.shippingLabel.deleteMany({
-    where: { package: { order: { customerName: { startsWith: "E2E combine " } } } },
+    where: { order: { customerName: { startsWith: "E2E combine " } } },
   });
   await deleteCreatedOrders();
 });
@@ -236,7 +236,8 @@ test("a member's Shipping tab and the combined page show the lead's shared box a
   const tracking = `9400${Math.floor(Math.random() * 1_000_000)}`;
   await db.shippingLabel.create({
     data: {
-      packageId: pkg.id,
+      orderId: lead.id,
+      packages: { create: { packageId: pkg.id, position: 1, trackingNumber: tracking } },
       status: "ACTIVE",
       provider: "SHIPSTATION",
       idempotencyKey: crypto.randomUUID(),

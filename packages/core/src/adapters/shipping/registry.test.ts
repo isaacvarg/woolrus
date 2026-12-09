@@ -183,7 +183,7 @@ describe("createShippingProviders", () => {
       shipFrom: contractShipFrom,
       shipTo: contractShipTo,
       residential: true,
-      package: { lengthIn: 1, widthIn: 1, heightIn: 1, weightOz: 1 },
+      packages: [{ lengthIn: 1, widthIn: 1, heightIn: 1, weightOz: 1 }],
       items: [],
       services: [{ carrierExternalId: "se-demo-ground", code: "demo_ground", providerData: {} }],
     };
@@ -193,6 +193,7 @@ describe("createShippingProviders", () => {
     const label = await buyer.purchaseLabel({
       rate: { ...rate, providerData: {} },
       shipment,
+      packageNumbers: [1],
       idempotencyKey: key,
       reference: "1",
       format: "pdf",

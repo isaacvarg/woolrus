@@ -3,6 +3,7 @@ import { messages } from "@woolrus/i18n";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { fullActivity } from "../../test/activity";
 import { createActor, resetDb, testDb } from "../../test/db";
+import { singleRateSetId } from "../../test/factories";
 import { demoRate, fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
@@ -56,9 +57,13 @@ describe("shipping in the order's activity", () => {
     const pricier = await demoRate(db, pkg.id, { amountCents: 750 });
     const admin = await createActor(db, ["ADMIN"]);
 
-    await selectRate(db, qa, { packageId: pkg.id, rateId: pricier.id, reason: "FASTER_DELIVERY" });
+    await selectRate(db, qa, {
+      rateSetId: await singleRateSetId(db, pkg.id),
+      rateId: pricier.id,
+      reason: "FASTER_DELIVERY",
+    });
     await setRateSelectionReason(db, qa, {
-      packageId: pkg.id,
+      rateSetId: await singleRateSetId(db, pkg.id),
       rateId: pricier.id,
       reason: "CUSTOMER_REQUESTED",
     });
@@ -74,7 +79,9 @@ describe("shipping in the order's activity", () => {
       { providers: [provider], storage: createMemoryStorage() },
       { orderId: order.id, requestedById: qa.userId },
     );
-    const label = await db.shippingLabel.findFirstOrThrow({ where: { packageId: pkg.id } });
+    const label = await db.shippingLabel.findFirstOrThrow({
+      where: { packages: { some: { packageId: pkg.id } } },
+    });
     expect(label.status).toBe("ACTIVE");
     await createLabelPrint(db, qa, { labelIds: [label.id], idempotencyKey: crypto.randomUUID() });
     await voidLabel(
@@ -154,13 +161,13 @@ describe("shipping in the order's activity", () => {
     const pkg = onlyPackage(built);
     const pricier = await demoRate(db, pkg.id, { amountCents: 750 });
     await selectRate(db, built.qa, {
-      packageId: pkg.id,
+      rateSetId: await singleRateSetId(db, pkg.id),
       rateId: pricier.id,
       reason: "OTHER",
       note: "Fragile",
     });
     await setRateSelectionReason(db, built.qa, {
-      packageId: pkg.id,
+      rateSetId: await singleRateSetId(db, pkg.id),
       rateId: pricier.id,
       reason: null,
     });

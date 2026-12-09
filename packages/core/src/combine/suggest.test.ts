@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder, type OrderSpec } from "../../test/factories";
+import { createLinkedLabel } from "../../test/labels";
 import { refreshAddressKey } from "./address-key";
 import { combineOrders } from "./combine";
 import { dismissCombine, suggestCombines } from "./suggest";
@@ -95,6 +96,25 @@ describe("suggestCombines", () => {
       packages: [{ items: [{ line: 0, quantity: 1 }], label: "ACTIVE" }],
     });
     expect(await numbersOf()).toEqual([]);
+  });
+
+  it("leaves out an order a live multi-box label covers through its link rows", async () => {
+    await order({ number: "1" });
+    const { order: labelled, packages } = await createOrder(db, {
+      number: "2",
+      status: "PENDING",
+      shippingAddress: address,
+      orderedAt: minutesAgo(0),
+      packages: [{}, {}],
+    });
+    const label = await createLinkedLabel(db, {
+      orderId: labelled.id,
+      packageIds: packages.map((p) => p.id),
+    });
+    expect(await numbersOf()).toEqual([]);
+
+    await db.shippingLabel.update({ where: { id: label.id }, data: { status: "VOIDED" } });
+    expect(await numbersOf()).toEqual([["1", "2"]]);
   });
 
   it("suggests adding a Pending order to a live combined order at the same address", async () => {

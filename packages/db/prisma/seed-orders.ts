@@ -155,6 +155,11 @@ type DemoOrder = {
   qaMisses?: boolean;
   /** Sent back from Ready to Packing once, then through QA again. */
   repacked?: boolean;
+  /**
+   * Its alike boxes are quoted as shipments of 2+ too, cheapest plan selected, as `rates.groups`
+   * leaves them (SPEC-shipment-plans; with the fake providers only).
+   */
+  plans?: boolean;
 };
 
 type DemoIssue = {
@@ -242,6 +247,9 @@ const orders: DemoOrder[] = [
   // A pail with something else, so switching the seeded "Pails" group to "Only these items" moves this
   // order to the catch-all while the five pails-only orders above stay (SPEC-picking A3 "Dev data").
   { customer: "Víctor Lara", status: "PENDING", lines: [["DYE-PAIL-5", 1], ["BOOK-WINTER", 1]], progress: "none", ageHours: 3, inStageMinutes: 180 },
+  // Shipment plans (SPEC-shipment-plans, #348): three alike boxes in QA. No carrier takes more than two
+  // boxes on one label (MAX-BOXES-2), so the cheapest plan ships boxes 1+2 together and box 3 alone.
+  { customer: "Yago Benítez", status: "QA", lines: [["WOOL-MER-RED", 1], ["WOOL-MER-NAVY", 1], ["WOOL-ALP-CRM", 1]], progress: "packed", ageHours: 7, inStageMinutes: 8, splitPackages: true, address2: "MAX-BOXES-2", plans: true },
 ];
 
 const flow: WorkflowStatus[] = ["PENDING", "PICKING", "PACKING", "QA", "READY", "COMPLETED"];
@@ -458,17 +466,21 @@ export const demoShipFrom = {
   country: "US",
 };
 
+/** Core's FAKE_SHIPMENT_SURCHARGE_CENTS: inside each base price, paid once per shipment. */
+const FAKE_SHIPMENT_SURCHARGE_CENTS = 200;
+
 /** How long a rate without its own expiry is good for (core's RATE_TTL_HOURS). */
 const RATE_TTL_HOURS = 24;
 const providerOrder: ShippingProviderId[] = ["SHIPSTATION", "BRIDGE_SOURCE"];
 
 /**
- * What each fake quotes for a package of `weightOz`, cheapest first, as core's rate fetch stores it.
- * `drift` scales a service's price, for history from before today's prices (Rate Lab's dev runs).
+ * What each fake quotes for a package of `weightOz` (or one shipment of boxes this heavy: the
+ * surcharge once, then each box's share), cheapest first, as core's rate fetch stores it. `drift`
+ * scales a service's price, for history from before today's prices (Rate Lab's dev runs).
  */
 export function fakeRates(
   services: FakeServiceRow[],
-  weightOz: number,
+  weightOz: number | number[],
   shipmentId: string,
   now: Date,
   drift: (row: FakeServiceRow) => number = () => 1,
@@ -477,9 +489,16 @@ export function fakeRates(
   return services
     .map((row) => {
       const { provider, carrierExternalId, carrierCode, carrierId, serviceId, service } = row;
-      const amountCents = Math.round(
-        (service.baseCents + service.perOzCents * Math.ceil(weightOz)) * drift(row),
+      const boxes = typeof weightOz === "number" ? [weightOz] : weightOz;
+      const price = boxes.reduce(
+        (sum, oz) =>
+          sum +
+          service.baseCents -
+          FAKE_SHIPMENT_SURCHARGE_CENTS +
+          service.perOzCents * Math.ceil(oz),
+        FAKE_SHIPMENT_SURCHARGE_CENTS,
       );
+      const amountCents = Math.round(price * drift(row));
       // ShipStation quotes with a rate id and a delivery estimate; Bridge Source with neither.
       const shipStation = provider === "SHIPSTATION";
       return {
@@ -751,12 +770,13 @@ async function createDemoOrder(
         costCents: 650,
       };
       if (rated && "fake" in shipping) {
-        const rates = fakeRates(shipping.fake, 24, `se-shp-demo-${index + 1}-${number}`, now);
-        await tx.shippingRate.createMany({ data: rates.map((r) => ({ ...r, packageId: pkg.id })) });
         await tx.package.update({
           where: { id: pkg.id },
           data: { ratesStatus: "READY", ratesFetchedAt: now },
         });
+        const rateSetId = await singleRateSet(tx, order, box, "READY", now);
+        const rates = fakeRates(shipping.fake, 24, `se-shp-demo-${index + 1}-${number}`, now);
+        await tx.shippingRate.createMany({ data: rates.map((r) => ({ ...r, rateSetId })) });
         const [cheapest] = rates;
         if (cheapest) bought = { ...cheapest, costCents: cheapest.amountCents };
         await tx.order.update({
@@ -766,7 +786,7 @@ async function createDemoOrder(
       } else if (verified && "placeholder" in shipping) {
         await tx.shippingRate.create({
           data: {
-            packageId: pkg.id,
+            rateSetId: await singleRateSet(tx, order, box, "NONE", null),
             provider: "SHIPSTATION",
             ...shipping.placeholder,
             providerRateId: `demo-rate-${index + 1}-${number}`,
@@ -780,23 +800,29 @@ async function createDemoOrder(
         });
       }
       if (spec.progress === "labeled") {
+        const trackingNumber = `9400100000000000${String(index + 1).padStart(6, "0")}${number === 1 ? "" : number}`;
         await tx.shippingLabel.create({
           data: {
-            packageId: pkg.id,
+            orderId: order.id,
             status: "ACTIVE",
             provider: bought.provider,
             idempotencyKey:
               number === 1 ? `demo-label-${index + 1}` : `demo-label-${index + 1}-${number}`,
-            trackingNumber: `9400100000000000${String(index + 1).padStart(6, "0")}${number === 1 ? "" : number}`,
+            trackingNumber,
             carrierCode: bought.carrierCode,
             serviceCode: bought.serviceCode,
             costCents: bought.costCents,
             currency: "USD",
             purchasedAt: enteredAt,
+            packages: { create: { packageId: pkg.id, position: 1, trackingNumber } },
           },
         });
       }
     }
+  }
+
+  if (spec.plans && "fake" in shipping) {
+    await seedDemoPlans(tx, order.id, boxes, shipping.fake, `se-shp-demo-${index + 1}`, now);
   }
 
   // History: the import into Pending, then each move, spread evenly up to the current status. The
@@ -845,6 +871,118 @@ async function createDemoOrder(
     now,
     enteredAt,
   });
+}
+
+/** A box's single-package rate set (SPEC-shipment-plans), as a rate fetch writes it; returns its id. */
+async function singleRateSet(
+  tx: DbTx,
+  order: { id: string; rateGeneration: number },
+  box: { id: string; number: number },
+  ratesStatus: "NONE" | "READY",
+  fetchedAt: Date | null,
+): Promise<string> {
+  const set = await tx.rateSet.create({
+    data: {
+      orderId: order.id,
+      generation: order.rateGeneration,
+      key: String(box.number),
+      ratesStatus,
+      fetchedAt,
+      packages: { create: { packageId: box.id } },
+    },
+    select: { id: true },
+  });
+  return set.id;
+}
+
+/**
+ * The groupings of an order's alike boxes as `rates.groups` writes them: a set for every 2+ boxes,
+ * each priced as the fakes quote that shipment. A set over `MAX-BOXES-<n>` gets no rate (FAILED,
+ * no error), as every service refuses it. Then the cheapest plan is selected, as the job does.
+ */
+async function seedDemoPlans(
+  tx: DbTx,
+  orderId: string,
+  boxes: { id: string; number: number }[],
+  services: FakeServiceRow[],
+  shipmentId: string,
+  now: Date,
+): Promise<void> {
+  const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+  const line2 = String((order.shipTo as Prisma.JsonObject | null)?.address2 ?? "");
+  const maxBoxes = Number(/MAX-BOXES-(\d+)/.exec(line2)?.[1] ?? Number.POSITIVE_INFINITY);
+  await tx.rateSet.updateMany({
+    where: { orderId },
+    data: { ratesStatus: "READY", fetchedAt: now },
+  });
+  // Every set of 2+ boxes, in the job's order (alike sets copy one quote, so the price is the same).
+  for (let mask = 1; mask < 2 ** boxes.length; mask++) {
+    const members = boxes.filter((_, i) => mask & (2 ** i));
+    if (members.length < 2) continue;
+    const key = members.map((b) => b.number).join("+");
+    const rates =
+      members.length > maxBoxes
+        ? []
+        : fakeRates(
+            services,
+            members.map(() => 24),
+            `${shipmentId}-${key}`,
+            now,
+          );
+    await tx.rateSet.create({
+      data: {
+        orderId,
+        generation: order.rateGeneration,
+        key,
+        ratesStatus: rates.length > 0 ? "READY" : "FAILED",
+        fetchedAt: now,
+        packages: { create: members.map((b) => ({ packageId: b.id })) },
+        rates: { create: rates.map((rate) => ({ ...rate, selected: false })) },
+      },
+    });
+  }
+
+  // The plan rule (core's choosePlan): each set on its cheapest rate QA can buy, the cheapest total
+  // wins, fewer labels on a tie. Bridge Source sells only with booking switched on.
+  const bridge = await tx.shippingProviderAccount.findUnique({
+    where: { provider: "BRIDGE_SOURCE" },
+  });
+  const bridgeBooks =
+    (bridge?.config as { bookingEnabled?: unknown } | null)?.bookingEnabled === true;
+  const sets = await tx.rateSet.findMany({
+    where: { orderId },
+    include: { packages: true, rates: { orderBy: { amountCents: "asc" } } },
+  });
+  const quoted = sets.flatMap((set) => {
+    const rate = set.rates.find((r) => r.provider !== "BRIDGE_SOURCE" || bridgeBooks);
+    return rate ? [{ key: set.key, members: set.packages.map((p) => p.packageId), rate }] : [];
+  });
+  const singleOf = (box: { number: number }) => quoted.find((q) => q.key === String(box.number));
+  const plans = [
+    boxes.map(singleOf),
+    ...quoted
+      .filter((q) => q.members.length > 1)
+      .sort((x, y) => x.key.localeCompare(y.key))
+      .map((group) => [group, ...boxes.filter((b) => !group.members.includes(b.id)).map(singleOf)]),
+  ]
+    .filter((plan) => plan.every(Boolean))
+    .map((plan) => ({
+      rateIds: plan.map((q) => q?.rate.id as string),
+      total: plan.reduce((sum, q) => sum + (q?.rate.amountCents ?? 0), 0),
+    }))
+    .sort((x, y) => x.total - y.total || x.rateIds.length - y.rateIds.length);
+  const [best] = plans;
+  if (best) {
+    await tx.shippingRate.updateMany({
+      where: { rateSet: { orderId }, selected: true },
+      data: { selected: false },
+    });
+    await tx.shippingRate.updateMany({
+      where: { id: { in: best.rateIds } },
+      data: { selected: true },
+    });
+  }
+  await tx.order.update({ where: { id: orderId }, data: { plansStatus: "READY" } });
 }
 
 type DemoMove = { from: WorkflowStatus | null; to: WorkflowStatus; at: Date };

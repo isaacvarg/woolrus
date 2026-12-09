@@ -81,9 +81,21 @@ export const PrintState = z.discriminatedUnion("kind", [
 ]);
 export type PrintState = z.infer<typeof PrintState>;
 
+/** One box a label covers, with its own tracking number (SPEC-shipment-plans "Shipping"). */
+export const LabelBox = z.object({
+  number: z.number().int(),
+  trackingNumber: z.string().nullable(),
+});
+export type LabelBox = z.infer<typeof LabelBox>;
+
 export const PrintableLabel = z.object({
   id: Id,
+  /** The label's first (lowest) package number, which labels sort by. */
   packageNumber: z.number().int(),
+  /** Every package the label covers, in package order: "Boxes 1+2". */
+  packageNumbers: z.array(z.number().int()),
+  /** The same boxes with their tracking numbers. */
+  packages: z.array(LabelBox),
   carrierCode: z.string(),
   serviceCode: z.string(),
   trackingNumber: z.string().nullable(),

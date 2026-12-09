@@ -20,6 +20,8 @@ import type {
 // validation, buys from the rate id) and one like Bridge Source (one quote per service, no rate id,
 // books from the shipment, no address validation). Prices are deterministic. Rate ids encode what
 // they quote, so a label can be bought in another process than the one that fetched the rate.
+// Part of each service's base price is a per-shipment surcharge, so several boxes on one label cost
+// less than the same boxes on a label each (SPEC-shipment-plans).
 
 export type FakeProviderOptions = {
   /** Any value `"invalid"` makes every call fail as unauthorized. */
@@ -50,6 +52,8 @@ export type FakeRequest = {
   serviceCode?: string;
   /** The declaration the request carried. */
   customs?: CustomsDeclaration;
+  /** How many boxes a rate request carried. */
+  parcelCount?: number;
 };
 
 type CatalogService = {
@@ -70,6 +74,8 @@ type CatalogCarrier = {
 };
 
 const UNAUTHORIZED_CREDENTIAL = "invalid";
+/** Charged once per shipment, inside every service's base price: a box added to a shipment doesn't pay it again. */
+export const FAKE_SHIPMENT_SURCHARGE_CENTS = 200;
 const BRIDGE_QUOTE_CONCURRENCY = 4;
 
 abstract class FakeProvider implements ShippingProvider {
@@ -160,7 +166,13 @@ abstract class FakeProvider implements ShippingProvider {
     }
   }
 
-  /** The catalog service a request names, if it ships to that country. */
+  /**
+   * The catalog service a request names, if it ships to that country and takes that many boxes.
+   * Dev trigger: `NO-MULTI-<service code>` in the ship-to's second line makes that service quote no
+   * rate for a shipment of 2+ boxes, as a carrier without multi-package shipments does.
+   * `MAX-BOXES-<n>` makes every service quote no rate for a shipment of more than n boxes, as a
+   * carrier with a box limit does (the dev seed's 3-box order, so its cheapest plan groups two).
+   */
   protected service(
     request: RateRequest,
     carrierExternalId: string,
@@ -170,25 +182,36 @@ abstract class FakeProvider implements ShippingProvider {
     const service = carrier?.services.find((s) => s.code === code);
     if (!carrier || !service) return null;
     const domestic = request.shipTo.country === request.shipFrom.country;
-    return (domestic ? service.domestic : service.international) ? { carrier, service } : null;
+    if (!(domestic ? service.domestic : service.international)) return null;
+    const noMulti: string[] =
+      (request.shipTo.address2 ?? "").match(/NO-MULTI-[A-Za-z0-9_]+/g) ?? [];
+    if (request.packages.length > 1 && noMulti.includes(`NO-MULTI-${code}`)) return null;
+    const maxBoxes = /MAX-BOXES-(\d+)/.exec(request.shipTo.address2 ?? "")?.[1];
+    if (maxBoxes !== undefined && request.packages.length > Number(maxBoxes)) return null;
+    return { carrier, service };
   }
 
+  /** The surcharge once, then each box's share of the base and its weight. One box: base + weight. */
   protected price(service: CatalogService, request: RateRequest): number {
-    return service.baseCents + service.perOzCents * Math.ceil(request.package.weightOz);
+    const perBox = service.baseCents - FAKE_SHIPMENT_SURCHARGE_CENTS;
+    return request.packages.reduce(
+      (sum, parcel) => sum + perBox + service.perOzCents * Math.ceil(parcel.weightOz),
+      FAKE_SHIPMENT_SURCHARGE_CENTS,
+    );
   }
 
   #slowed = new Set<string>();
 
   /**
-   * Dev and e2e triggers in the ship-to's second line: `FAIL-BUY-<n>` refuses package `n` as
-   * `notOffered`; `SLOW-BUY` buys the label but loses the first response (a timeout), so the
+   * Dev and e2e triggers in the ship-to's second line: `FAIL-BUY-<n>` refuses the label covering
+   * package `n` as `notOffered`; `SLOW-BUY` buys the label but loses the first response (a timeout), so the
    * retry has to find it by its idempotency key instead of buying again. `VOID-REJECT-<n>` makes the
-   * provider decline to void package `n`'s label (see `newLabel`).
+   * provider decline to void the label covering package `n` (see `newLabel`).
    */
   protected purchaseTrigger(input: PurchaseInput): "slow" | undefined {
     const line = input.shipment.shipTo.address2 ?? "";
     const failing = /FAIL-BUY-(\d+)/.exec(line)?.[1];
-    if (failing !== undefined && Number(failing) === input.packageNumber) {
+    if (failing !== undefined && input.packageNumbers.includes(Number(failing))) {
       throw new ShippingError("notOffered", "purchaseLabel 422 service_not_offered", 422);
     }
     return line.includes("SLOW-BUY") && !this.#slowed.has(input.idempotencyKey)
@@ -215,7 +238,7 @@ abstract class FakeProvider implements ShippingProvider {
   /** Whether the provider will decline to void this package's label. */
   protected voidRejects(input: PurchaseInput): boolean {
     const rejected = /VOID-REJECT-(\d+)/.exec(input.shipment.shipTo.address2 ?? "")?.[1];
-    return rejected !== undefined && Number(rejected) === input.packageNumber;
+    return rejected !== undefined && input.packageNumbers.includes(Number(rejected));
   }
 
   protected newLabel(
@@ -225,9 +248,11 @@ abstract class FakeProvider implements ShippingProvider {
       "providerLabelId" | "document" | "costCents" | "providerShipmentId"
     >,
   ): FakeLabel {
+    const packages = input.shipment.packages.map(() => ({ trackingNumber: `FAKE${digits(18)}` }));
     const label: FakeLabel = {
       ...fields,
-      trackingNumber: `FAKE${digits(18)}`,
+      trackingNumber: packages[0]?.trackingNumber ?? `FAKE${digits(18)}`,
+      packages,
       carrierCode:
         this.catalog.find((c) => c.externalId === input.rate.carrierExternalId)?.code ??
         input.rate.carrierExternalId,
@@ -318,7 +343,11 @@ export class FakeShipStationProvider extends FakeProvider {
 
   /** Every requested service in one call, each with a rate id. */
   async getRates(request: RateRequest): Promise<ProviderRate[]> {
-    await this.request({ operation: "getRates", customs: request.customs });
+    await this.request({
+      operation: "getRates",
+      customs: request.customs,
+      parcelCount: request.packages.length,
+    });
     const shipmentId = `se-shp-${crypto.randomUUID()}`;
     return request.services.flatMap(({ carrierExternalId, code }) => {
       const match = this.service(request, carrierExternalId, code);
@@ -326,7 +355,8 @@ export class FakeShipStationProvider extends FakeProvider {
       const amountCents = this.price(match.service, request);
       return [
         {
-          providerRateId: `se-rate:${carrierExternalId}:${code}:${amountCents}`,
+          // Unique per quote, as ShipStation's are; the purchase reads the price back from it.
+          providerRateId: `se-rate:${carrierExternalId}:${code}:${amountCents}:${shipmentId}`,
           providerShipmentId: shipmentId,
           carrierExternalId,
           serviceCode: code,
@@ -361,7 +391,9 @@ export class FakeShipStationProvider extends FakeProvider {
       providerLabelId: id,
       providerShipmentId: input.rate.providerShipmentId,
       costCents: Number(amount),
-      document: { url: `data:application/pdf;base64,${btoa(fakeLabelPdf(id))}` },
+      document: {
+        url: `data:application/pdf;base64,${btoa(fakeLabelPdf(id, input.shipment.packages.length))}`,
+      },
     });
     if (slow) this.loseResponse(input);
     return this.label(bought);
@@ -492,6 +524,7 @@ export class FakeBridgeSourceProvider extends FakeProvider {
       carrierExternalId,
       serviceCode: code,
       customs: request.customs,
+      parcelCount: request.packages.length,
     });
     if (!providerData.packageTypeCode) {
       throw shippingErrorFromStatus("getRates", 422, "PACKAGE_TYPE_REQUIRED");
@@ -529,7 +562,9 @@ export class FakeBridgeSourceProvider extends FakeProvider {
     const bought = this.newLabel(input, {
       providerLabelId: bookNumber,
       costCents: this.price(match.service, input.shipment),
-      document: { pdf: new TextEncoder().encode(fakeLabelPdf(bookNumber)) },
+      document: {
+        pdf: new TextEncoder().encode(fakeLabelPdf(bookNumber, input.shipment.packages.length)),
+      },
     });
     if (slow) this.loseResponse(input);
     return this.label(bought);
@@ -591,17 +626,28 @@ function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
-/** A one-page PDF reading "FAKE LABEL <id>", small but valid enough for a viewer. */
-export function fakeLabelPdf(id: string): string {
+/**
+ * A PDF reading "FAKE LABEL <id>", one page per box (a multi-package label prints a page per
+ * package), small but valid enough for a viewer.
+ */
+export function fakeLabelPdf(id: string, pages = 1): string {
   const text = `FAKE LABEL ${id}`.replace(/[()\\]/g, "");
-  const stream = `BT /F1 18 Tf 36 200 Td (${text}) Tj ET`;
+  const count = Math.max(1, pages);
+  // Objects: 1 catalog, 2 pages, 3 font, then a page and its content stream per box.
+  const kids = Array.from({ length: count }, (_, i) => `${4 + 2 * i} 0 R`).join(" ");
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 288 432] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    `<< /Type /Pages /Kids [${kids}] /Count ${count} >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
   ];
+  for (let i = 0; i < count; i++) {
+    const label = count === 1 ? text : `${text} ${i + 1}/${count}`;
+    const stream = `BT /F1 18 Tf 36 200 Td (${label}) Tj ET`;
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 288 432] /Contents ${5 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+      `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    );
+  }
   let pdf = "%PDF-1.4\n";
   const offsets = objects.map((body, i) => {
     const offset = pdf.length;

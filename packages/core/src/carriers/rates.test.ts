@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import type { Db, Prisma, ShippingProviderId } from "@woolrus/db";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder, type OrderSpec } from "../../test/factories";
+import { boxRates, createOrder, type OrderSpec } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { createFakeShippingProvider } from "../adapters/shipping/fake";
 import type {
   AddressCheck,
@@ -142,7 +143,7 @@ async function inQa(spec: OrderSpec = {}, packages = 1) {
 
 const ratesOf = (packageId: string) =>
   db.shippingRate.findMany({
-    where: { packageId },
+    where: boxRates(packageId),
     orderBy: [{ amountCents: "asc" }, { provider: "asc" }],
     include: { carrier: true, service: true },
   });
@@ -174,6 +175,46 @@ describe("fetchRates fan-out (SC 8)", () => {
       rateErrors: [],
       ratesFetchedAt: expect.any(Date),
     });
+  });
+
+  it("writes each package's rates as its single-package rate set too (SPEC-shipment-plans)", async () => {
+    await catalog("SHIPSTATION", ["demo_ground", "demo_ground_saver"]);
+    const { shipStation } = fakes();
+    const { order, packages, payload } = await inQa({}, 2);
+
+    await fetchRates(db, [shipStation], payload);
+
+    const sets = await db.rateSet.findMany({
+      where: { orderId: order.id },
+      include: { packages: true, rates: { orderBy: { amountCents: "asc" } } },
+      orderBy: { key: "asc" },
+    });
+    expect(sets.map((s) => s.key)).toEqual(["1", "2"]);
+    for (const [i, set] of sets.entries()) {
+      const pkg = packages[i]?.id as string;
+      expect(set).toMatchObject({
+        generation: 1,
+        ratesStatus: "READY",
+        rateErrors: [],
+        fetchedAt: expect.any(Date),
+        packages: [{ packageId: pkg }],
+      });
+      // The same rows as the old per-package form, selection included.
+      const old = await ratesOf(pkg);
+      expect(set.rates.map((r) => [r.id, r.selected])).toEqual(old.map((r) => [r.id, r.selected]));
+      expect(set.rates.filter((r) => r.selected)).toHaveLength(1);
+    }
+
+    // A refetch replaces the rates in the same set.
+    await db.order.update({ where: { id: order.id }, data: { rateGeneration: 2 } });
+    await fetchRates(db, [shipStation], { ...payload, generation: 2 });
+    const again = await db.rateSet.findMany({
+      where: { orderId: order.id },
+      include: { _count: { select: { rates: true } } },
+    });
+    expect(again.map((s) => [s.id, s.generation, s._count.rates]).sort()).toEqual(
+      sets.map((s) => [s.id, 2, s.rates.length]).sort(),
+    );
   });
 
   it("skips a discarded package: no request for it, no rates stored", async () => {
@@ -347,11 +388,9 @@ describe("fetchRates fan-out (SC 8)", () => {
 
     await fetchRates(db, [provider], payload);
 
-    expect(provider.calls[0]?.package).toMatchObject({
-      lengthIn: 10.5,
-      widthIn: 8.5,
-      heightIn: 4.5,
-    });
+    expect(provider.calls[0]?.packages).toMatchObject([
+      { lengthIn: 10.5, widthIn: 8.5, heightIn: 4.5 },
+    ]);
   });
 
   it("fails an unweighed package and still rates the others", async () => {
@@ -454,7 +493,7 @@ describe("fetchRates fan-out (SC 8)", () => {
       shipTo: { name: "Test Customer", address1: "1 Main St", postalCode: "78701", country: "US" },
       residential: true,
       // The factory's box: 10 × 8 × 4 inner, no outer dimensions.
-      package: { lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 20 },
+      packages: [{ lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 20 }],
       items: [{ sku: "SOAP-1", name: "Soap", quantity: 1 }],
       services: [{ carrierExternalId: "se-demo-ground", code: "demo_ground", providerData: {} }],
     });
@@ -938,7 +977,7 @@ describe("refreshRates", () => {
     const [labelled, open] = packages;
     await db.shippingLabel.create({
       data: {
-        packageId: labelled?.id as string,
+        ...(await onBox(db, labelled?.id as string)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: `late-${randomBytes(4).toString("hex")}`,

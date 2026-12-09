@@ -104,6 +104,15 @@ export const labelSchema = z.object({
     pdf: z.string().nullish(),
     href: z.string().nullish(),
   }),
+  /** One per package of the shipment, each with its own tracking number. */
+  packages: z
+    .array(
+      z.object({
+        sequence: z.number().int().nullish(),
+        tracking_number: z.string().nullish(),
+      }),
+    )
+    .nullish(),
 });
 
 export const labelsResponse = z.object({ labels: z.array(labelSchema) });

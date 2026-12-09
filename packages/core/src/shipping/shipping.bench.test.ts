@@ -38,7 +38,7 @@ describe("shipping performance", () => {
         orderIds.push(built.order.id);
       }
       await db.shippingLabel.updateMany({
-        where: { package: { orderId: { in: orderIds } } },
+        where: { orderId: { in: orderIds } },
         data: { printCount: 1 },
       });
       samples.push(
@@ -70,7 +70,7 @@ describe("shipping performance", () => {
     page.addPage([288, 432]);
     const bytes = await page.save();
     const labels = await db.shippingLabel.findMany({
-      where: { package: { orderId: { in: orderIds } } },
+      where: { orderId: { in: orderIds } },
     });
     expect(labels).toHaveLength(150);
     for (const label of labels) {
@@ -112,11 +112,16 @@ describe("shipping performance", () => {
       SELECT gen_random_uuid(), o.id, p, now()
       FROM orders o CROSS JOIN generate_series(1, 2) p`;
     await db.$executeRaw`
-      INSERT INTO shipping_labels (id, package_id, status, provider, idempotency_key, tracking_number,
-        carrier_code, service_code, cost_cents, currency, print_count, updated_at)
-      SELECT gen_random_uuid(), p.id, 'ACTIVE', 'SHIPSTATION', 'bench-' || p.id, 'TRK' || p.number,
-        'usps', 'usps_ground_advantage', 650, 'USD', p.number % 2, now()
-      FROM packages p`;
+      WITH l AS (
+        INSERT INTO shipping_labels (id, order_id, status, provider, idempotency_key, tracking_number,
+          carrier_code, service_code, cost_cents, currency, print_count, updated_at)
+        SELECT gen_random_uuid(), p.order_id, 'ACTIVE', 'SHIPSTATION', 'bench-' || p.id, 'TRK' || p.number,
+          'usps', 'usps_ground_advantage', 650, 'USD', p.number % 2, now()
+        FROM packages p
+        RETURNING id, idempotency_key, tracking_number
+      )
+      INSERT INTO shipping_label_packages (label_id, package_id, position, tracking_number)
+      SELECT l.id, p.id, 1, l.tracking_number FROM l JOIN packages p ON l.idempotency_key = 'bench-' || p.id`;
     await db.$executeRawUnsafe("ANALYZE");
 
     const zoneId = await standardZoneId(db);

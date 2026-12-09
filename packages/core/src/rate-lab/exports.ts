@@ -159,7 +159,7 @@ export async function realOrdersCsv(
           const bought = q.id === label.quoteId;
           yield [
             label.orderNumber,
-            label.packageNumber,
+            label.packageNumbers.join("+"),
             label.purchasedAt.toISOString(),
             laneName(label.country, label.state),
             label.boxId ? (names.boxes.get(label.boxId) ?? null) : null,

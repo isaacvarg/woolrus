@@ -1,7 +1,7 @@
 import type { Db, WorkflowStatus } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
-import { createOrder, type OrderSpec } from "../../test/factories";
+import { boxRates, createOrder, type OrderSpec } from "../../test/factories";
 import { carrierFlow, type ZoneFlow } from "../workflow/machine";
 import { completePacking } from "../workflow/service";
 import { landingStatus, moveOrderToZone } from "./move";
@@ -157,7 +157,7 @@ describe("moveOrderToZone", () => {
     expect(row.status).toBe("QA");
     const pkg = await db.package.findFirstOrThrow({ where: { orderId: order.id } });
     expect(pkg).toMatchObject({ ratesStatus: "NONE", ratesFetchedAt: null });
-    expect(await db.shippingRate.count({ where: { packageId: pkg.id } })).toBe(0);
+    expect(await db.shippingRate.count({ where: boxRates(pkg.id) })).toBe(0);
     expect(await db.packageItem.count({ where: { packageId: pkg.id } })).toBe(1);
   });
 
@@ -177,7 +177,7 @@ describe("moveOrderToZone", () => {
     });
     expect(pkg.items).toHaveLength(1);
     expect(pkg.items[0]?.qaVerifiedQuantity).toBe(0);
-    expect(await db.shippingRate.count({ where: { packageId: pkg.id } })).toBe(0);
+    expect(await db.shippingRate.count({ where: boxRates(pkg.id) })).toBe(0);
   });
 
   it("keeps an On hold order held, with the stage it resumes to recomputed", async () => {

@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { csvStream } from "../csv";
 import { type CsvExport, labRunCsv, realOrdersCsv } from "./exports";
 
@@ -142,7 +143,7 @@ describe("labRunCsv", () => {
 });
 
 describe("realOrdersCsv", () => {
-  /** An order with one package bought on `buy` of its fetch's quotes (cheapest first). */
+  /** An order whose `boxes` packages are bought on one label, on `buy` of its fetch's quotes (cheapest first). */
   async function bought(
     number: string,
     state: string,
@@ -150,8 +151,12 @@ describe("realOrdersCsv", () => {
     buy: number,
     reason: "FASTER_DELIVERY" | null,
     purchasedAt: string,
+    boxes = 1,
   ) {
-    const built = await createOrder(db, { number, packages: [{}] });
+    const built = await createOrder(db, {
+      number,
+      packages: Array.from({ length: boxes }, () => ({})),
+    });
     const pkg = built.packages[0];
     if (!pkg?.boxId) throw new Error("missing package");
     await db.box.update({ where: { id: pkg.boxId }, data: { name: `Box ${number}` } });
@@ -178,9 +183,9 @@ describe("realOrdersCsv", () => {
     }
     const pick = rows[buy];
     if (!pick) throw new Error("missing quote");
-    await db.shippingLabel.create({
+    const label = await db.shippingLabel.create({
       data: {
-        packageId: pkg.id,
+        ...(await onBox(db, pkg.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: `export-${++key}`,
@@ -196,6 +201,12 @@ describe("realOrdersCsv", () => {
         selectionReason: reason,
       },
     });
+    // Boxes after the first are the label's link rows.
+    for (const [i, other] of built.packages.slice(1).entries()) {
+      await db.shippingLabelPackage.create({
+        data: { labelId: label.id, packageId: other.id, position: i + 2 },
+      });
+    }
   }
 
   it("writes every quote of each package in the filters, newest first, reason on the bought one", async () => {
@@ -209,7 +220,7 @@ describe("realOrdersCsv", () => {
       "2026-11-01T10:00:00Z",
     );
     await bought("1002", "TX", [quote(ground, 650, 5)], 0, null, "2026-11-02T10:00:00Z");
-    await bought("1003", "CA", [quote(ground, 800, 4)], 0, null, "2026-11-02T11:00:00Z");
+    await bought("1003", "CA", [quote(ground, 800, 4)], 0, null, "2026-11-02T11:00:00Z", 2);
 
     const admin = await createActor(db, ["ADMIN"]);
     const csv = await realOrdersCsv(
@@ -229,7 +240,8 @@ describe("realOrdersCsv", () => {
 
     // Without filters, the last 30 days and every lane.
     const all = await text(await realOrdersCsv(db, admin, {}, { now }));
-    expect(all.split("\r\n").filter((line) => line.startsWith("1003,"))).toHaveLength(1);
+    // A multi-box label is one package row, "1+2".
+    expect(all.split("\r\n").filter((line) => line.startsWith("1003,1+2,"))).toHaveLength(1);
   });
 
   it("writes a picked-up freight booking as one row on its pickup date, with its pallets", async () => {

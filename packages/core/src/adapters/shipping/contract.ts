@@ -74,7 +74,7 @@ export function describeShippingProvider(
         shipFrom: contractShipFrom,
         shipTo: contractShipTo,
         residential: true,
-        package: { lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 22.5 },
+        packages: [{ lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 22.5 }],
         items: [{ sku: "SKU-1", name: "Contract item", quantity: 2 }],
         services: carriers.flatMap((carrier) =>
           carrier.services
@@ -85,6 +85,15 @@ export function describeShippingProvider(
               providerData: service.providerData,
             })),
         ),
+      };
+    }
+
+    /** Two different boxes in one shipment (SPEC-shipment-plans "Provider seam"). */
+    async function twoBoxRequest(): Promise<RateRequest> {
+      const request = await domesticRequest();
+      return {
+        ...request,
+        packages: [...request.packages, { lengthIn: 12, widthIn: 10, heightIn: 6, weightOz: 40 }],
       };
     }
 
@@ -101,6 +110,7 @@ export function describeShippingProvider(
           providerData: service?.providerData ?? {},
         },
         shipment: request,
+        packageNumbers: request.packages.map((_, i) => i + 1),
         idempotencyKey,
         reference: request.orderNumber,
         format: "pdf",
@@ -171,6 +181,25 @@ export function describeShippingProvider(
       },
     );
 
+    it.skipIf(!quotes)("quotes a 2-box shipment or refuses it as rejected", async () => {
+      const request = await twoBoxRequest();
+      const outcome = await provider.getRates(request).then(
+        (rates) => rates,
+        (e: unknown) => e,
+      );
+      if (!Array.isArray(outcome)) {
+        expect(outcome).toBeInstanceOf(ShippingError);
+        expect((outcome as ShippingError).kind).toBe("rejected");
+        return;
+      }
+      const requested = new Set(request.services.map((s) => `${s.carrierExternalId}/${s.code}`));
+      for (const rate of outcome) {
+        expect(requested).toContain(`${rate.carrierExternalId}/${rate.serviceCode}`);
+        expect(Number.isInteger(rate.amountCents)).toBe(true);
+        expect(rate.amountCents).toBeGreaterThan(0);
+      }
+    });
+
     it("validates an address when it can", async (ctx) => {
       if (!provider.validateAddress) return ctx.skip();
       const check = await provider.validateAddress(contractShipTo);
@@ -189,6 +218,7 @@ export function describeShippingProvider(
         const label = await purchase(request, rate, `contract-${crypto.randomUUID()}`);
         expect(label.providerLabelId).not.toBe("");
         expect(label.trackingNumber).not.toBe("");
+        expect(label.packages).toEqual([{ trackingNumber: label.trackingNumber }]);
         expect(label.serviceCode).not.toBe("");
         expect(label.currency).toMatch(/^[A-Z]{3}$/);
         if (label.costCents !== undefined) expect(Number.isInteger(label.costCents)).toBe(true);
@@ -198,6 +228,21 @@ export function describeShippingProvider(
         else expect(label.document.url).toMatch(/^(https:\/\/|data:application\/pdf;base64,)/);
       },
     );
+
+    it.skipIf(!quotes || !buys)("buys a 2-box label with one tracking number per box", async () => {
+      const request = await twoBoxRequest();
+      const [rate] = await provider.getRates(request);
+      if (!rate) throw new Error("no 2-box rate to buy");
+      const key = `contract-${crypto.randomUUID()}`;
+      const label = await purchase(request, rate, key);
+      const numbers = label.packages.map((p) => p.trackingNumber);
+      expect(numbers).toHaveLength(2);
+      for (const number of numbers) expect(number).not.toBe("");
+      expect(new Set(numbers).size).toBe(2);
+      expect(label.trackingNumber).not.toBe("");
+      if (provider.findLabel)
+        expect((await provider.findLabel(key))?.packages).toEqual(label.packages);
+    });
 
     it.skipIf(!quotes || !buys)(
       "finds a bought label by its idempotency key when it can",

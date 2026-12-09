@@ -1,9 +1,10 @@
 import type { MarkLabelNotBoughtInput, QaResult, VoidLabelInput } from "@woolrus/contracts";
-import type { Db } from "@woolrus/db";
+import type { Db, DbTx } from "@woolrus/db";
 import { shippingErrorFromCause } from "../adapters/shipping/errors";
 import { type ShippingProvider, withTimeout } from "../adapters/shipping/provider";
 import { type AdapterFactories, createShippingProviders } from "../adapters/shipping/registry";
 import { recordAudit } from "../audit";
+import { refetch } from "../carriers/rates";
 import { enqueue } from "../enqueue";
 import { AppError, notFound } from "../errors";
 import { JOBS_SCHEMA, queues } from "../jobs";
@@ -58,11 +59,12 @@ export async function voidLabelStep(
   const available = providers ?? (await createShippingProviders(db, adapters));
 
   const { orderId, providerLabelId, callVoid } = await db.$transaction(async (tx) => {
+    // An order's label (not a return's), by its own order column (SPEC-shipment-plans).
     const found = await tx.shippingLabel.findUnique({
       where: { id: labelId },
-      select: { package: { select: { orderId: true } } },
+      select: { orderId: true },
     });
-    const orderId = found?.package?.orderId;
+    const orderId = found?.orderId;
     if (!orderId) throw notFound();
     const order = await lockOrder(tx, orderId);
     if (order.status === "QA") assertCan(actor, "label.void");
@@ -132,13 +134,33 @@ export async function voidLabelStep(
       after: { status: approved ? "VOIDED" : "VOID_REJECTED" },
       at: now,
     });
-    const order = await tx.order.findUniqueOrThrow({
-      where: { id: orderId },
-      select: { id: true, status: true },
-    });
-    await notifyOrderChanged(tx, order);
+    const order = await lockOrder(tx, orderId);
+    if (approved && order.status === "QA") await rerateShared(tx, labelId);
+    await notifyOrderChanged(tx, { id: order.id, status: order.status });
     return { orderId, status: approved ? "VOIDED" : "VOID_REJECTED" } as const;
   });
+}
+
+/**
+ * A voided label that covered several boxes leaves them all unlabelled, and the grouping it was
+ * bought for may no longer be the cheapest (SPEC-shipment-plans "Shipping"): their rates, and every
+ * rate set holding one of them, are dropped and the order is quoted again. Boxes on other labels
+ * keep theirs. A one-box label keeps its rates, so QA can buy it again at once, as before.
+ */
+async function rerateShared(tx: DbTx, labelId: string): Promise<void> {
+  const boxes = await tx.shippingLabelPackage.findMany({
+    where: { labelId },
+    select: { packageId: true, package: { select: { orderId: true } } },
+  });
+  const orderId = boxes[0]?.package.orderId;
+  if (boxes.length < 2 || !orderId) return;
+  const packageIds = boxes.map((b) => b.packageId);
+  await tx.shippingRate.deleteMany({
+    where: {
+      rateSet: { packages: { some: { packageId: { in: packageIds } } } },
+    },
+  });
+  await refetch(tx, orderId, "REFRESH");
 }
 
 // Settling labels whose purchase outcome is unknown, and the sweep for jobs that died
@@ -160,11 +182,12 @@ export async function markLabelNotBought(
 ): Promise<QaResult> {
   assertCan(actor, "label.void");
   return db.$transaction(async (tx) => {
+    // An order's label (not a return's), by its own order column (SPEC-shipment-plans).
     const found = await tx.shippingLabel.findUnique({
       where: { id: labelId },
-      select: { package: { select: { orderId: true } } },
+      select: { orderId: true },
     });
-    const orderId = found?.package?.orderId;
+    const orderId = found?.orderId;
     if (!orderId) throw notFound();
     const order = await lockOrder(tx, orderId);
 
@@ -214,16 +237,14 @@ export async function reconcileLabels(
         { status: "ACTIVE", storageKey: null, purchasedAt: { lt: cutoff } },
       ],
       purchasedById: { not: null },
-      package: { isNot: null },
+      orderId: { not: null },
     },
-    select: { purchasedById: true, package: { select: { orderId: true } } },
+    select: { purchasedById: true, orderId: true },
     orderBy: { createdAt: "asc" },
   });
   const requesters = new Map<string, string>();
   for (const label of stale) {
-    if (label.package && label.purchasedById) {
-      requesters.set(label.package.orderId, label.purchasedById);
-    }
+    if (label.orderId && label.purchasedById) requesters.set(label.orderId, label.purchasedById);
   }
   // A queue's default policy doesn't dedupe by key, so look for a job still to run.
   const waiting = await db.$queryRawUnsafe<{ orderId: string }[]>(

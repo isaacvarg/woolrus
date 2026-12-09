@@ -85,6 +85,7 @@ beforeAll(async () => {
   const fetches = [];
   const quotes = [];
   const labels = [];
+  const links = [];
   for (const [o, order] of orders.entries()) {
     for (let n = 1; n <= PER_ORDER; n += 1) {
       const i = o * PER_ORDER + n;
@@ -131,8 +132,11 @@ beforeAll(async () => {
         });
       }
       const pick = i % 3;
+      const labelId = crypto.randomUUID();
+      links.push({ labelId, packageId, position: 1 });
       labels.push({
-        packageId,
+        id: labelId,
+        orderId: order.id,
         status: "ACTIVE" as const,
         provider: "SHIPSTATION" as const,
         idempotencyKey: `bench-${i}`,
@@ -152,6 +156,7 @@ beforeAll(async () => {
   await db.rateFetch.createMany({ data: fetches });
   await db.rateQuote.createMany({ data: quotes });
   await db.shippingLabel.createMany({ data: labels });
+  await db.shippingLabelPackage.createMany({ data: links });
   await db.$executeRawUnsafe("ANALYZE");
 }, 120_000);
 afterAll(() => db.$disconnect());

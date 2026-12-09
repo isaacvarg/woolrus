@@ -1,4 +1,4 @@
-import type { Db } from "@woolrus/db";
+import type { Db, ShippingRate } from "@woolrus/db";
 import { Prisma } from "@woolrus/db";
 import { seedDemoOrders } from "@woolrus/db/demo";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -6,6 +6,7 @@ import { createActor, resetDb, testDb } from "../../test/db";
 import { createFakeShippingProvider } from "../adapters/shipping/fake";
 import type { Actor } from "../permissions";
 import { loadSettings } from "../settings/service";
+import { fetchGroupRates } from "./groups";
 import { fetchRates, getOrderShipping } from "./rates";
 
 // SPEC-carriers "Dev data": the seed creates both provider accounts (disabled) and, with
@@ -28,13 +29,20 @@ async function fetched(orderId: string) {
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
     include: {
-      packages: {
-        orderBy: { number: "asc" },
-        include: { rates: { orderBy: [{ amountCents: "asc" }, { provider: "asc" }] } },
+      packages: { orderBy: { number: "asc" } },
+      rateSets: {
+        orderBy: { key: "asc" },
+        include: { packages: true, rates: { orderBy: byPrice } },
       },
     },
   });
   return {
+    plansStatus: order.plansStatus,
+    rateSets: order.rateSets.map((s) => [s.key, s.ratesStatus, s.rateErrors]),
+    // Groupings' rates; each box's own are listed on the box.
+    groupRates: order.rateSets
+      .filter((s) => s.packages.length > 1)
+      .map((s) => [s.key, s.rates.map(rateFields)]),
     shipTo: order.shipTo,
     shipToOriginal: order.shipToOriginal,
     shipToStatus: order.shipToStatus,
@@ -42,22 +50,36 @@ async function fetched(orderId: string) {
     packages: order.packages.map((pkg) => ({
       ratesStatus: pkg.ratesStatus,
       rateErrors: pkg.rateErrors,
-      rates: pkg.rates.map((r) => ({
-        provider: r.provider,
-        carrierId: r.carrierId,
-        serviceId: r.serviceId,
-        providerRateId: r.providerRateId,
-        carrierCode: r.carrierCode,
-        serviceCode: r.serviceCode,
-        serviceName: r.serviceName,
-        amountCents: r.amountCents,
-        currency: r.currency,
-        deliveryDays: r.deliveryDays,
-        guaranteed: r.guaranteed,
-        trackable: r.trackable,
-        selected: r.selected,
-      })),
+      rates: (
+        order.rateSets.find((s) => s.packages.length === 1 && s.packages[0]?.packageId === pkg.id)
+          ?.rates ?? []
+      ).map(rateFields),
     })),
+  };
+}
+
+const byPrice = [
+  { amountCents: "asc" },
+  { provider: "asc" },
+  { serviceCode: "asc" },
+] satisfies Prisma.ShippingRateOrderByWithRelationInput[];
+
+function rateFields(r: ShippingRate) {
+  return {
+    provider: r.provider,
+    carrierId: r.carrierId,
+    serviceId: r.serviceId,
+    // The fake's rate ids end in a per-quote part, as ShipStation's are unique per quote.
+    providerRateId: r.providerRateId?.split(":").slice(0, 4).join(":") ?? null,
+    carrierCode: r.carrierCode,
+    serviceCode: r.serviceCode,
+    serviceName: r.serviceName,
+    amountCents: r.amountCents,
+    currency: r.currency,
+    deliveryDays: r.deliveryDays,
+    guaranteed: r.guaranteed,
+    trackable: r.trackable,
+    selected: r.selected,
   };
 }
 
@@ -88,7 +110,8 @@ describe("demo shipping data", () => {
 
     const orders = await qaOrders();
     expect(orders.length).toBeGreaterThan(0);
-    for (const order of orders) {
+    // The 3-box order's boxes 1 and 2 ship together on a group rate (next test).
+    for (const order of orders.filter((o) => o.plansStatus === "NONE")) {
       const shipping = await getOrderShipping(db, qa, { orderId: order.id });
       for (const pkg of shipping.packages) {
         expect(pkg.ratesStatus, order.number).toBe("READY");
@@ -99,6 +122,46 @@ describe("demo shipping data", () => {
         expect(pkg.rates.every((r) => !r.expired)).toBe(true);
       }
     }
+  });
+
+  it("with fake providers, quotes a 3-box QA order's groupings, the cheapest (1+2 · 3) selected", async () => {
+    await seedDemoOrders(db, { fakeShipping: true });
+
+    const [order, ...others] = (await qaOrders()).filter((o) => o.plansStatus !== "NONE");
+    expect(others).toHaveLength(0);
+    const sets = await db.rateSet.findMany({
+      where: { orderId: order?.id },
+      orderBy: { key: "asc" },
+      include: { rates: true, packages: { include: { package: true } } },
+    });
+    // Every set of 2+ boxes is quoted; no carrier takes all three on one label (MAX-BOXES-2).
+    expect(sets.map((s) => [s.key, s.ratesStatus, s.rates.length > 0])).toEqual([
+      ["1", "READY", true],
+      ["1+2", "READY", true],
+      ["1+2+3", "FAILED", false],
+      ["1+3", "READY", true],
+      ["2", "READY", true],
+      ["2+3", "READY", true],
+      ["3", "READY", true],
+    ]);
+    expect(
+      sets
+        .find((s) => s.key === "1+2")
+        ?.packages.map((p) => p.package.number)
+        .sort(),
+    ).toEqual([1, 2]);
+    const selected = sets.flatMap((s) => s.rates.filter((r) => r.selected).map(() => s.key));
+    expect(selected.sort()).toEqual(["1+2", "3"]);
+    const cheapest = (key: string) =>
+      Math.min(...(sets.find((s) => s.key === key)?.rates.map((r) => r.amountCents) ?? []));
+    expect(cheapest("1+2")).toBeLessThan(cheapest("1") + cheapest("2"));
+
+    // Seeding again adds nothing.
+    const before = { sets: await db.rateSet.count(), rates: await db.shippingRate.count() };
+    await seedDemoOrders(db, { fakeShipping: true });
+    expect({ sets: await db.rateSet.count(), rates: await db.shippingRate.count() }).toEqual(
+      before,
+    );
   });
 
   it("with fake providers, shows one QA order's corrected address beside the original", async () => {
@@ -129,8 +192,21 @@ describe("demo shipping data", () => {
         createFakeShippingProvider("BRIDGE_SOURCE"),
       ];
       await fetchRates(db, providers, { orderId: order.id, generation: rateGeneration });
+      // The worker runs `rates.groups` next; the seed quotes groupings for one order only, and
+      // leaves the others' boxes one label each (Wendy Bravo's refused second label).
+      const grouped = seeded.plansStatus === "READY";
+      if (grouped) {
+        const groups = await fetchGroupRates(db, providers, {
+          orderId: order.id,
+          generation: rateGeneration,
+        });
+        expect(groups.status, order.number).toBe("done");
+      }
 
-      expect(await fetched(order.id), order.number).toEqual(seeded);
+      const after = await fetched(order.id);
+      expect(grouped ? after : { ...after, plansStatus: seeded.plansStatus }, order.number).toEqual(
+        seeded,
+      );
     }
   });
 

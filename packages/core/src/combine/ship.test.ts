@@ -2,6 +2,7 @@ import type { Db, Order } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { setBoxTracking } from "../../test/labels";
 import { enableShipStation, fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import { StoreError } from "../adapters/woocommerce/errors";
@@ -77,9 +78,10 @@ async function readyPair(store = new FakeStoreAdapter(), { printCount = 1 } = {}
       qaVerifiedAt: new Date(),
     },
   });
+  await setBoxTracking(db, pkg.id, "9400111");
   await db.shippingLabel.updateMany({
-    where: { packageId: pkg.id },
-    data: { trackingNumber: "9400111", printCount, storageKey: "labels/one.pdf" },
+    where: { packages: { some: { packageId: pkg.id } } },
+    data: { printCount, storageKey: "labels/one.pdf" },
   });
   const group = await combine([lead.order, member.order]);
   for (const o of [lead.order, member.order]) {

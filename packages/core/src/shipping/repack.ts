@@ -14,6 +14,7 @@ import { type VoidLabelOptions, voidLabelStep } from "../qa/labels";
 import { liveLabelStatuses } from "../workflow/gates";
 import { lockUnit } from "../workflow/lock";
 import { repack } from "../workflow/service";
+import { byFirstBox, firstBox, labelBoxes } from "./label-links";
 
 // Repack (SPEC-shipping "Repack", FR-SHIP-08, SRS §7.1 #6): void every live label at its provider,
 // and only when none is left live move the order back to Packing. Labels are never deleted.
@@ -27,12 +28,13 @@ const illegal = "errors.workflow.illegalTransition";
 
 export type RepackOptions = VoidLabelOptions;
 
-const liveLabels = (db: Db, orderId: string) =>
-  db.shippingLabel.findMany({
-    where: { status: { in: [...liveLabelStatuses] }, package: { orderId } },
-    select: { id: true, status: true, error: true, package: { select: { number: true } } },
-    orderBy: [{ package: { number: "asc" } }, { createdAt: "asc" }],
-  });
+const liveLabels = async (db: Db, orderId: string) =>
+  byFirstBox(
+    await db.shippingLabel.findMany({
+      where: { status: { in: [...liveLabelStatuses] }, orderId },
+      select: { id: true, status: true, error: true, createdAt: true, ...labelBoxes },
+    }),
+  );
 
 const toBlocked = (
   labels: Awaited<ReturnType<typeof liveLabels>>,
@@ -40,7 +42,7 @@ const toBlocked = (
 ): RepackBlockedLabel[] =>
   labels.map((l) => ({
     labelId: l.id,
-    packageNumber: l.package?.number ?? 0,
+    packageNumber: firstBox(l),
     status: l.status,
     error: failures.get(l.id) ?? l.error,
   }));
@@ -131,16 +133,19 @@ async function repackOne(
         where: { orderId: owner },
         select: {
           id: true,
-          labels: {
-            where: { status: "VOIDED" },
-            orderBy: { createdAt: "asc" },
-            select: { id: true },
+          labelLinks: {
+            where: { label: { status: "VOIDED" } },
+            orderBy: { label: { createdAt: "asc" } },
+            select: { labelId: true },
           },
         },
         orderBy: { number: "asc" },
       });
       const packageIds = packages.map((p) => p.id);
-      await tx.shippingRate.deleteMany({ where: { packageId: { in: packageIds } } });
+      // Every rate set covering these packages (SPEC-shipment-plans).
+      await tx.shippingRate.deleteMany({
+        where: { rateSet: { packages: { some: { packageId: { in: packageIds } } } } },
+      });
       await tx.package.updateMany({
         where: { id: { in: packageIds } },
         data: { ratesStatus: "NONE", ratesFetchedAt: null },
@@ -155,12 +160,12 @@ async function repackOne(
           where: { id: issueId },
           select: { packageId: true },
         });
-        const own = packages.find((p) => p.id === issue?.packageId)?.labels[0];
+        const own = packages.find((p) => p.id === issue?.packageId)?.labelLinks[0];
         const labelId =
-          own?.id ??
+          own?.labelId ??
           (
             await tx.shippingLabel.findFirst({
-              where: { status: "VOIDED", package: { orderId: owner } },
+              where: { status: "VOIDED", orderId: owner },
               orderBy: { createdAt: "asc" },
               select: { id: true },
             })

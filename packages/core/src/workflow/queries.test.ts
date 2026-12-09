@@ -3,6 +3,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, standardZoneId, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { coverBoxes, setBoxTracking } from "../../test/labels";
 import { reportIssue } from "../exceptions/issues";
 import { undoVoid, voidItem } from "../exceptions/voids";
 import type { UserActor } from "../permissions";
@@ -684,7 +685,7 @@ describe("getOrder", () => {
       data: { imageUrl: "https://shop.example.test/wool.jpg" },
     });
     await db.shippingLabel.updateMany({
-      where: { package: { orderId: order.id }, status: "ACTIVE" },
+      where: { orderId: order.id, status: "ACTIVE" },
       data: { quotedAmountCents: 845, costCents: 900, currency: "CAD" },
     });
 
@@ -693,6 +694,33 @@ describe("getOrder", () => {
     expect(view.packages.map((p) => [p.items[0]?.imageUrl, p.labelCost])).toEqual([
       ["https://shop.example.test/wool.jpg", { amountCents: 845, currency: "CAD" }],
       [null, null],
+    ]);
+  });
+
+  it("shows a label covering two boxes as live on both, priced once on its first box", async () => {
+    const { order, packages } = await createOrder(db, {
+      packages: [{ label: "ACTIVE" }, {}, {}],
+    });
+    const label = await db.shippingLabel.findFirstOrThrow({ where: { orderId: order.id } });
+    await db.shippingLabel.update({
+      where: { id: label.id },
+      data: { quotedAmountCents: 1840, currency: "USD" },
+    });
+    await setBoxTracking(db, packages[0]?.id as string, "1Z1");
+    await coverBoxes(db, label.id, [packages[1]?.id as string], ["1Z2"]);
+
+    const view = await getOrder(db, picker, { id: order.id });
+
+    expect(view.packages.map((p) => [p.number, p.liveLabel, p.labelCost])).toEqual([
+      [1, true, { amountCents: 1840, currency: "USD" }],
+      [2, true, null],
+      [3, false, null],
+    ]);
+    // Each box names the label's boxes and its own tracking number.
+    expect(view.packages.map((p) => [p.labelBoxes, p.trackingNumber])).toEqual([
+      [[1, 2], "1Z1"],
+      [[1, 2], "1Z2"],
+      [[], null],
     ]);
   });
 

@@ -39,7 +39,12 @@ export async function demoService(db: Db) {
 export async function demoRate(
   db: Db,
   packageId: string,
-  { amountCents = 450, selected = false, expiresAt = new Date(Date.now() + 3_600_000) } = {},
+  {
+    amountCents = 450,
+    selected = false,
+    expiresAt = new Date(Date.now() + 3_600_000),
+    rateSetId,
+  }: { amountCents?: number; selected?: boolean; expiresAt?: Date; rateSetId?: string } = {},
 ) {
   const { carrier, service } = await demoService(db);
   return createRate(db, packageId, {
@@ -52,6 +57,8 @@ export async function demoRate(
     amountCents,
     selected,
     expiresAt,
+    // Absent: the package's single-package set.
+    ...(rateSetId && { rateSetId }),
   });
 }
 

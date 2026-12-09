@@ -5,10 +5,10 @@ import {
 } from "@woolrus/contracts";
 import type { Db, DbTx, WorkflowStatus } from "@woolrus/db";
 import { recordAudit } from "../audit";
+import { dropRateSetsOf } from "../carriers/rate-sets";
 import { AppError, forbidden, notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { orderFlow } from "../workflow/flow";
-import { liveLabelStatuses } from "../workflow/gates";
 import { lockOrders } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { earliestStage, resetBoxChecks, resetLineQa, stageOrder } from "./stages";
@@ -105,7 +105,7 @@ export async function combineOrders(
     const labelled = await tx.package.findFirst({
       where: {
         orderId: { in: ids },
-        labels: { some: { status: { in: [...liveLabelStatuses] } } },
+        labelLinks: { some: { live: true } },
       },
       select: { order: { select: { number: true } } },
     });
@@ -222,6 +222,16 @@ export async function movePackagesToLead(
     select: { id: true, ratesStatus: true },
   });
   if (moving.length === 0) return;
+  // The member's rate sets are keyed by its box numbers and hold the moving boxes: they go.
+  await dropRateSetsOf(
+    tx,
+    moving.map((p) => p.id),
+  );
+  // Their (dead) labels follow them: a label's order is its packages' order.
+  await tx.shippingLabel.updateMany({
+    where: { packages: { some: { packageId: { in: moving.map((p) => p.id) } } } },
+    data: { orderId: leadId },
+  });
   const top = await tx.package.aggregate({ where: { orderId: leadId }, _max: { number: true } });
   let number = top._max.number ?? 0;
   for (const pkg of moving) {
