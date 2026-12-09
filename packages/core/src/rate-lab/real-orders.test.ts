@@ -325,6 +325,8 @@ describe("realOrders", () => {
     ]);
     expect(result.alternatives.packages[0]).toMatchObject({
       packageNumbers: [1],
+      // The box as quoted: outer inches and ounces.
+      parcels: [{ lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 16 }],
       country: "US",
       state: "TX",
       reason: "FASTER_DELIVERY",

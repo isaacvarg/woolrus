@@ -226,6 +226,17 @@ test("an admin opens Real orders and sees the tiles, charts and alternatives", a
   await expect(row).toContainText("Demo Ground: $4.50");
   await expect(row).toContainText("Demo Ground: $7.25");
   await expect(row).toContainText("Faster delivery");
+  // The package's size as quoted.
+  await expect(row).toContainText("8 × 6 × 4");
+
+  // The PDF report lists each package with its size, weight and bought rate.
+  await page.goto("/rate-lab/real-orders/report");
+  const listed = page
+    .getByRole("table", { name: "Packages" })
+    .getByRole("row")
+    .filter({ hasText: `#${order.number} · package 1` });
+  await expect(listed).toContainText("8 × 6 × 4");
+  await expect(listed).toContainText("Demo Ground");
 });
 
 test("Real orders filters by carrier, service and lane; a new carrier or country starts its child over", async ({

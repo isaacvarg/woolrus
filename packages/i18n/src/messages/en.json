@@ -3067,7 +3067,11 @@
         "gap": "Difference",
         "package": "Package",
         "purchased": "Bought on",
-        "quotes": "Quotes"
+        "quotes": "Quotes",
+        "box": "Box",
+        "size": "Size (in)",
+        "weight": "Weight",
+        "rate": "Bought rate"
       }
     },
     "runs": {
@@ -3237,7 +3241,8 @@
       "noCharts": "No combination in these filters has quotes.",
       "realOrdersTitle": "Rate Lab real orders report",
       "range": "{from} to {to}",
-      "realOrdersCharts": "Charts"
+      "realOrdersCharts": "Charts",
+      "packagesTitle": "Packages"
     }
   },
   "charts": {
