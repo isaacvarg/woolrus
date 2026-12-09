@@ -42,6 +42,11 @@ export function FailedPackages({ view }: { view: QaView }) {
                   ? t(pkg.label.error as never)
                   : t("errors.internal"),
             })}
+            {pkg.label?.errorReason && (
+              <div className="text-sm" data-testid="qa-failed-reason">
+                {t("qa.reasonGiven", { reason: pkg.label.errorReason })}
+              </div>
+            )}
           </li>
         ))}
       </ul>

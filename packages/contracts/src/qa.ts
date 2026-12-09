@@ -33,6 +33,8 @@ export const QaLabel = z.object({
   quotedAmountCents: z.number().int().nullable(),
   /** A message key (`errors.*`), never literal text. */
   error: z.string().nullable(),
+  /** The provider's own words for a refused purchase, shown as given (it may be in any language). */
+  errorReason: z.string().nullable(),
   purchasedBy: z.string().nullable(),
   purchasedAt: z.date().nullable(),
 });

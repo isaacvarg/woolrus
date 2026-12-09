@@ -569,6 +569,27 @@ describe("ShipStation adapter", () => {
       expect(calls).toHaveLength(0);
     });
 
+    it("keeps the carrier's message as the screen-only reason when it refuses a label", async () => {
+      // e.g. a carrier refusing a ship-to phone number with too few digits.
+      const refusal = {
+        error_source: "carrier",
+        error_type: "validation",
+        error_code: "invalid_field_value",
+        message: "  Ship To phone\nnumber is invalid. ",
+      };
+      const { provider } = setup({
+        "POST /v2/labels/rates/se-3000001": () =>
+          json({ request_id: "r", errors: [refusal, refusal] }, 400),
+      });
+      const error = await rejection(provider.purchaseLabel(purchaseInput()));
+      expect(error).toMatchObject({
+        kind: "rejected",
+        detail: "purchaseLabel 400 invalid_field_value",
+        reason: "Ship To phone number is invalid.",
+      });
+      expect(error.message).not.toContain("phone");
+    });
+
     it("finds a label by our key, ignoring voided and failed ones", async () => {
       // qa adopts what this returns after a lost response, so a dead label must never come back.
       const voided = { ...label, status: "voided", voided: true, external_shipment_id: "k" };

@@ -1,5 +1,10 @@
 import type { z } from "zod";
-import { ShippingError, shippingErrorFromCause, shippingErrorFromStatus } from "../errors";
+import {
+  providerReason,
+  ShippingError,
+  shippingErrorFromCause,
+  shippingErrorFromStatus,
+} from "../errors";
 import {
   type AddressCheck,
   type CustomsDeclaration,
@@ -60,11 +65,15 @@ function refusal(errors: ApiError[] | null | undefined): ShippingError["kind"] |
   return businessRules ? "notOffered" : null;
 }
 
-/** `shippingErrorFromStatus`, narrowed to the refusal `errors` explain when it's a `rejected`. */
+/**
+ * `shippingErrorFromStatus`, narrowed to the refusal `errors` explain when it's a `rejected`, with
+ * ShipStation's messages as the screen-only `reason` (e.g. a carrier refusing a short phone number).
+ */
 function errorFrom(operation: string, status: number, errors: ApiError[] | null | undefined) {
   const error = shippingErrorFromStatus(operation, status, errors?.[0]?.error_code ?? undefined);
-  const kind = error.kind === "rejected" ? refusal(errors) : null;
-  return kind ? new ShippingError(kind, error.detail, error.status) : error;
+  const kind = (error.kind === "rejected" ? refusal(errors) : null) ?? error.kind;
+  const reason = providerReason((errors ?? []).map((e) => e.message));
+  return new ShippingError(kind, error.detail, error.status, reason);
 }
 
 const cents = (money: { amount: number } | null | undefined) =>

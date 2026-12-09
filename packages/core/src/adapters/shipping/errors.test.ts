@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ShippingError, shippingErrorFromCause, shippingErrorFromStatus } from "./errors";
+import {
+  MAX_REASON_LENGTH,
+  providerReason,
+  ShippingError,
+  shippingErrorFromCause,
+  shippingErrorFromStatus,
+} from "./errors";
 
 describe("ShippingError", () => {
   it("keys its message by kind and is permanent unless it may work later", () => {
@@ -73,5 +79,30 @@ describe("shippingErrorFromCause", () => {
   it("passes a ShippingError through", () => {
     const original = new ShippingError("rejected", "x");
     expect(shippingErrorFromCause("ping", original)).toBe(original);
+  });
+});
+
+describe("providerReason", () => {
+  it("joins distinct messages on one line, without control characters", () => {
+    expect(providerReason(["Phone is\tinvalid.\r\n", null, "Phone is invalid.", "Bad zip"])).toBe(
+      "Phone is invalid. · Bad zip",
+    );
+  });
+
+  it("is undefined when the provider said nothing", () => {
+    expect(providerReason([])).toBeUndefined();
+    expect(providerReason([null, "  ", undefined])).toBeUndefined();
+  });
+
+  it("caps a long message", () => {
+    const reason = providerReason(["x".repeat(MAX_REASON_LENGTH * 2)]);
+    expect(reason).toHaveLength(MAX_REASON_LENGTH);
+    expect(reason?.endsWith("…")).toBe(true);
+  });
+
+  it("stays out of the error's message", () => {
+    const error = new ShippingError("rejected", "purchaseLabel 400", 400, "Phone is invalid.");
+    expect(error.message).toBe("rejected: purchaseLabel 400");
+    expect(error.reason).toBe("Phone is invalid.");
   });
 });

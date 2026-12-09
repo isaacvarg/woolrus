@@ -141,6 +141,21 @@ describe("purchaseLabels", () => {
     expect(await status(order.id)).toBe("QA");
   });
 
+  it("keeps the provider's reason on a refused label", async () => {
+    const { run, provider } = await requested(1);
+    vi.spyOn(provider, "purchaseLabel").mockRejectedValue(
+      new ShippingError("rejected", "purchaseLabel 400", 400, "Ship To phone number is invalid."),
+    );
+
+    await run();
+
+    expect((await labels())[0]).toMatchObject({
+      status: "PURCHASE_FAILED",
+      error: "errors.shipping.rejected",
+      errorReason: "Ship To phone number is invalid.",
+    });
+  });
+
   it("buys only the missing package on the next Complete QA", async () => {
     const { run, order, provider, packages, qa, rates } = await requested(2);
     const first = (await labels()).find((l) => l.packageId === packages[1]?.id);

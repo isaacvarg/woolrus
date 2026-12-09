@@ -297,8 +297,8 @@ test("a Shipper doesn't get a Complete QA button", async ({ page }) => {
 async function labelledOrder(
   customerName: string,
   labels: [
-    { status: "ACTIVE" | "PURCHASING" | "PURCHASE_FAILED"; error?: string },
-    { status: "ACTIVE" | "PURCHASING" | "PURCHASE_FAILED"; error?: string },
+    { status: "ACTIVE" | "PURCHASING" | "PURCHASE_FAILED"; error?: string; errorReason?: string },
+    { status: "ACTIVE" | "PURCHASING" | "PURCHASE_FAILED"; error?: string; errorReason?: string },
   ],
 ) {
   const order = await createOrder({ customerName, status: "QA", quantity: 2 });
@@ -327,6 +327,7 @@ async function labelledOrder(
         serviceCode: "e2e_ground",
         currency: "USD",
         error: label.error ?? null,
+        errorReason: label.errorReason ?? null,
         ...(label.status === "ACTIVE" ? { trackingNumber: "E2E123", costCents: 450 } : {}),
       },
     });
@@ -340,7 +341,11 @@ test("a refused label shows a banner per failed package and the queue badge says
   const customerName = `E2E ${crypto.randomUUID()}`;
   const order = await labelledOrder(customerName, [
     { status: "ACTIVE" },
-    { status: "PURCHASE_FAILED", error: "errors.shipping.notOffered" },
+    {
+      status: "PURCHASE_FAILED",
+      error: "errors.shipping.notOffered",
+      errorReason: "Ship To phone number is invalid.",
+    },
   ]);
   await signInAs(page, ["QA"]);
 
@@ -354,6 +359,9 @@ test("a refused label shows a banner per failed package and the queue badge says
   const banner = page.getByTestId("qa-failed");
   await expect(banner).toContainText("1 of 2 labels bought.");
   await expect(page.getByTestId("qa-failed-package")).toContainText("Package 2:");
+  await expect(page.getByTestId("qa-failed-reason")).toHaveText(
+    "Reason given: Ship To phone number is invalid.",
+  );
 });
 
 test("an unconfirmed purchase can be marked not bought, with a reason", async ({ page }) => {

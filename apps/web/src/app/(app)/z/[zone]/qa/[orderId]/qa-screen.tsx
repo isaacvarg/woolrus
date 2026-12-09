@@ -637,6 +637,11 @@ function PackageCard({
             </div>
           )}
           {label.error && t.has(label.error as never) && <div>{t(label.error as never)}</div>}
+          {label.errorReason && (
+            <div data-testid="qa-label-reason">
+              {t("qa.reasonGiven", { reason: label.errorReason })}
+            </div>
+          )}
           {canVoid && isVoidable(label) && <VoidLabelButton orderId={orderId} label={label} />}
           {canSettle && isUnknownPurchase(pkg) && (
             <MarkNotBought orderId={orderId} orderNumber={orderNumber} pkg={pkg} />

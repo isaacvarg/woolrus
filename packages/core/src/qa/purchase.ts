@@ -114,10 +114,11 @@ class Purchase {
     if (order) await notifyOrderChanged(this.db, { id: this.orderId, status: order.status });
   }
 
-  private async fail(label: Label, messageKey: ErrorCode): Promise<Outcome> {
+  /** Refuses the label: `reason` is the provider's own words, when it gave any. */
+  private async fail(label: Label, messageKey: ErrorCode, reason?: string): Promise<Outcome> {
     await this.db.shippingLabel.updateMany({
       where: { id: label.id, status: "PURCHASING" },
-      data: { status: "PURCHASE_FAILED", error: messageKey },
+      data: { status: "PURCHASE_FAILED", error: messageKey, errorReason: reason ?? null },
     });
     await this.notify();
     return { kind: "settled" };
@@ -236,7 +237,7 @@ class Purchase {
     } catch (cause) {
       // A refusal is final for this label; anything else (provider down, a timeout) may pass.
       const error = shippingErrorFromCause("purchaseLabel", cause);
-      if (error.permanent) return await this.fail(label, error.messageKey);
+      if (error.permanent) return await this.fail(label, error.messageKey, error.reason);
       if (this.finalAttempt) return await this.resolveUnfinished(label, error.messageKey);
       return { kind: "retry", error: cause };
     }
@@ -287,6 +288,7 @@ class Purchase {
           purchasedAt: this.now,
           pdfUrl: url,
           error: null,
+          errorReason: null,
         },
       });
       await recordAudit(tx, this.actor, {

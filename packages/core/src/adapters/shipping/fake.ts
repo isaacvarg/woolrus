@@ -189,7 +189,12 @@ abstract class FakeProvider implements ShippingProvider {
     const line = input.shipment.shipTo.address2 ?? "";
     const failing = /FAIL-BUY-(\d+)/.exec(line)?.[1];
     if (failing !== undefined && Number(failing) === input.packageNumber) {
-      throw new ShippingError("notOffered", "purchaseLabel 422 service_not_offered", 422);
+      throw new ShippingError(
+        "notOffered",
+        "purchaseLabel 422 service_not_offered",
+        422,
+        "The service is not available for this shipment.",
+      );
     }
     return line.includes("SLOW-BUY") && !this.#slowed.has(input.idempotencyKey)
       ? "slow"
