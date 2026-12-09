@@ -433,6 +433,8 @@ model ShippingLabel {
   shipDate            DateTime?            @map("ship_date") @db.Date
   /// A message key (errors.*), never literal text.
   error               String?
+  /// The provider's own words for a refused purchase (e.g. "Invalid phone number"), shown beside `error`.
+  errorReason         String?              @map("error_reason")
   /// Set just before the provider call: the intent marker that lets a lost response be reconciled.
   purchaseAttemptedAt DateTime?            @map("purchase_attempted_at") @db.Timestamptz(3)
   /// The exact account and service bought, so reporting and voids know where the label came from.

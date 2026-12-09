@@ -185,6 +185,7 @@ const toLabel = (label: LabelRow): QaLabel => ({
   costCents: label.costCents,
   quotedAmountCents: label.quotedAmountCents,
   error: label.error,
+  errorReason: label.errorReason,
   purchasedBy: label.purchasedBy ? displayName(label.purchasedBy) : null,
   purchasedAt: label.purchasedAt,
   packages: boxesOf(label),

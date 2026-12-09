@@ -54,6 +54,8 @@ const apiError = z.object({
   error_type: z.string().nullish(),
   error_code: z.string().nullish(),
   field_name: z.string().nullish(),
+  /** Free text: for the screen only (`ShippingError.reason`), never logged. */
+  message: z.string().nullish(),
 });
 export type ApiError = z.output<typeof apiError>;
 
