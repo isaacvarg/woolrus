@@ -43,7 +43,7 @@ test("an admin changes the freight switches", async ({ page }) => {
       await signInAs(page, ["ADMIN"]);
       await page.goto("/");
       await openConfigs(page);
-      await page.getByRole("link", { name: "Freight", exact: true }).click();
+      await page.getByRole("main").getByRole("link", { name: "Freight", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Freight", level: 1 })).toBeVisible(
         slowRender,
       );
@@ -146,7 +146,9 @@ test("Schedulers and QA can't open Settings → Freight", async ({ page, browser
   await signInAs(page, ["SCHEDULER"]);
   await page.goto("/");
   await openConfigs(page);
-  await expect(page.getByRole("link", { name: "Freight", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("main").getByRole("link", { name: "Freight", exact: true }),
+  ).toHaveCount(0);
   await page.goto("/settings/freight");
   await expect(
     page.getByRole("alert").filter({ hasText: "You don't have permission to do that." }),
