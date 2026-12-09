@@ -24,9 +24,7 @@ export default async function ConfigsPage() {
             >
               <Icon aria-hidden="true" className="size-8 shrink-0 text-primary" />
               <span className="flex flex-col gap-1">
-                <span className="text-lg font-semibold">
-                  {t(label)}
-                </span>
+                <span className="text-lg font-semibold">{t(label)}</span>
                 <span id={`${label}-hint`} className="text-sm text-base-content/70">
                   {t(hint)}
                 </span>
