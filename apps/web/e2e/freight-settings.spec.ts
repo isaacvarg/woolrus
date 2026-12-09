@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
-import { openNav } from "./support/nav";
+import { openConfigs } from "./support/nav";
 import { withSettingsLock } from "./support/settings-lock";
 import { findUserRow } from "./support/users";
 
@@ -42,7 +42,7 @@ test("an admin changes the freight switches", async ({ page }) => {
       });
       await signInAs(page, ["ADMIN"]);
       await page.goto("/");
-      await openNav(page);
+      await openConfigs(page);
       await page.getByRole("link", { name: "Freight", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Freight", level: 1 })).toBeVisible(
         slowRender,
@@ -145,7 +145,7 @@ test("an admin adds a carrier with a previewed template, edits it and archives i
 test("Schedulers and QA can't open Settings → Freight", async ({ page, browser }) => {
   await signInAs(page, ["SCHEDULER"]);
   await page.goto("/");
-  await openNav(page);
+  await openConfigs(page);
   await expect(page.getByRole("link", { name: "Freight", exact: true })).toHaveCount(0);
   await page.goto("/settings/freight");
   await expect(

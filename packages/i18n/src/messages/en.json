@@ -32,7 +32,6 @@
     "shippingSettings": "Shipping",
     "packingChecks": "Packing checks",
     "activityVisibility": "Activity visibility",
-    "sync": "Sync",
     "users": "Users",
     "stations": "Stations",
     "openMenu": "Open menu",
@@ -3650,5 +3649,24 @@
     "size": "{length} × {width} × {height} in",
     "weight": "{weight} lb",
     "qrLabel": "QR code for order {number}"
+  },
+  "configs": {
+    "title": "Configs",
+    "hints": {
+      "boxes": "Box sizes and weights packers choose from.",
+      "users": "Invite people and set their roles.",
+      "stations": "Shared devices on the floor and their lock rules.",
+      "settings": "Store, integrations and pick groups.",
+      "zones": "Warehouse zones and which orders go where.",
+      "kits": "Products that ship as a bundle.",
+      "inserts": "Flyers and freebies added to packages.",
+      "freight": "Freight carriers and pallet shipping.",
+      "priorityRules": "Which orders get picked first.",
+      "shipping": "Label providers, carriers and rate checks.",
+      "packingChecks": "What packers must confirm before sealing.",
+      "activity": "Who can see whose activity.",
+      "customs": "Customs descriptions and HS codes for products.",
+      "lumexia": "Link products to their Lumexia items."
+    }
   }
 }

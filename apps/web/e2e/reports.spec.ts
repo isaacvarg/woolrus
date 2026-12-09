@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs, signInAsUser } from "./support/auth";
-import { openNav } from "./support/nav";
+import { openConfigs, openNav } from "./support/nav";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { findUserRow } from "./support/users";
 
@@ -84,8 +84,11 @@ test("an admin ticks the Reports role; a Packer with it reaches Reports and Real
     await expect(lead.getByText(forbidden)).toBeVisible();
 
     // Still no settings or user admin.
-    await expect(await navLink(lead, "Users")).toHaveCount(0);
-    await expect(lead.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
+    await lead.goto("/");
+    await openConfigs(lead);
+    for (const adminOnly of ["Users", "Settings"]) {
+      await expect(lead.getByRole("link", { name: adminOnly, exact: true })).toHaveCount(0);
+    }
     for (const path of ["/users", "/settings"]) {
       await lead.goto(path);
       await expect(lead.getByText(forbidden)).toBeVisible();

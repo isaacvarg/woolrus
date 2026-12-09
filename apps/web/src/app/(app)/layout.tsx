@@ -1,5 +1,6 @@
 import { avatarUrl, boxPickerColumns, can, publicEmail } from "@woolrus/core";
 import type { MessageKey } from "@woolrus/i18n";
+import { Settings } from "lucide-react";
 import type { Route } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -15,6 +16,7 @@ import {
   resolveStationDevice,
 } from "@/server/actor";
 import { currentZones, rememberedZoneId } from "@/server/zones";
+import { configLinks } from "./configs/links";
 import { DrawerNav } from "./drawer-nav";
 import { FailedJobsNav } from "./failed-jobs-nav";
 import { NavFooter } from "./nav-footer";
@@ -58,28 +60,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     },
   ]);
   const showFailedJobs = can(actor, "ops.jobs");
-  const settings = can(actor, "settings.manage");
-  const configs = visible([
-    { href: "/boxes", label: "nav.boxes", show: true },
-    { href: "/users", label: "nav.users", show: can(actor, "user.manage") },
-    { href: "/stations", label: "nav.stations", show: can(actor, "station.manage") },
-    { href: "/settings", label: "nav.settings", show: settings },
-    { href: "/settings/zones", label: "nav.zones", show: can(actor, "zone.manage") },
-    { href: "/settings/kits", label: "nav.kits", show: can(actor, "kit.manage") },
-    { href: "/settings/inserts", label: "nav.inserts", show: can(actor, "insert.manage") },
-    {
-      href: "/settings/freight",
-      label: "nav.freightSettings",
-      show: can(actor, "freight.manage"),
-    },
-    { href: "/settings/priority-rules", label: "nav.priorityRules", show: settings },
-    { href: "/settings/shipping", label: "nav.shippingSettings", show: settings },
-    { href: "/settings/packing-checks", label: "nav.packingChecks", show: settings },
-    { href: "/settings/activity", label: "nav.activityVisibility", show: settings },
-    { href: "/settings/customs", label: "nav.customs", show: can(actor, "product.manage") },
-    { href: "/lumexia", label: "nav.lumexiaItems", show: can(actor, "lumexia.manage") },
-    { href: "/sync", label: "nav.sync", show: settings },
-  ]);
+  const showConfigs = configLinks(actor).length > 0;
 
   return (
     <ZonesProvider zones={zones} remembered={zoneId} userId={actor.userId}>
@@ -133,19 +114,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 {showFailedJobs && <FailedJobsNav />}
               </>
             )}
-            {configs.length > 0 && (
-              <>
-                <li className="menu-title mt-4">{t("nav.configs")}</li>
-                {configs.map((link) => (
-                  <li key={link.href}>
-                    <Link href={link.href}>{t(link.label)}</Link>
-                  </li>
-                ))}
-              </>
+            {showConfigs && (
+              <li className="mt-4">
+                <Link href="/configs">
+                  <Settings aria-hidden="true" className="size-4" />
+                  {t("nav.configs")}
+                </Link>
+              </li>
             )}
             {/* Sync status sits at the bottom, just above who is signed in. */}
             <div className="mt-auto flex flex-col gap-2 pt-4">
-              <SyncIndicator />
+              <SyncIndicator canOpenSync={can(actor, "settings.manage")} />
               {user && (
                 <NavFooter
                   userId={user.id}

@@ -59,14 +59,14 @@ test.describe("the WooCommerce webhook route", () => {
   });
 });
 
-test("a Picker sees when sync last ran but has no Sync link and is refused at /sync", async ({
+test("a Picker sees when sync last ran but it links nowhere, and is refused at /sync", async ({
   page,
 }) => {
   await signInAs(page, ["PICKER"]);
   await page.goto("/boxes");
   await openNav(page);
   await expect(syncStatus(page)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Sync", exact: true })).toHaveCount(0);
+  await expect(page.locator('a[href="/sync"]')).toHaveCount(0);
 
   await page.goto("/sync");
   await expect(page.getByText("You don't have permission to do that.")).toBeVisible();
@@ -80,8 +80,8 @@ test("an admin queues a products sync from the Sync page and it shows in the log
   await signInAs(page, ["ADMIN"]);
   await page.goto("/boxes");
   await openNav(page);
-  await expect(page.getByRole("link", { name: "Sync", exact: true })).toBeVisible();
-  await page.goto("/sync");
+  // The sync status is the way in.
+  await page.getByRole("navigation").locator('a[href="/sync"]').click();
   await expect(page.getByRole("heading", { name: "Sync", level: 1 })).toBeVisible();
 
   const newestProductsRun = async () => {
