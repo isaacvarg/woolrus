@@ -3,12 +3,16 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   IsoDate,
+  parcelDimensions,
+  parcelWeightOz,
   type RealOrders,
   type RealOrdersInput,
   type RealOrdersLaneWeek,
+  type RealOrdersPackage,
 } from "@woolrus/contracts";
+import { formatWeight } from "@woolrus/core/format";
 import { useSearchParams } from "next/navigation";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import {
   Bar,
@@ -90,7 +94,7 @@ export function toInput(f: Filters): RealOrdersInput {
   };
 }
 
-const laneName = (lane: { country: string; state: string | null }) =>
+export const laneName = (lane: { country: string; state: string | null }) =>
   lane.state ? `${lane.country}-${lane.state}` : lane.country;
 
 /** Real orders (SPEC-rate-lab): what real packages paid, and what else they were offered. */
@@ -211,6 +215,18 @@ export function useFigures() {
     percent: (part: number, whole: number) =>
       format.number(whole === 0 ? 0 : part / whole, { style: "percent", maximumFractionDigits: 1 }),
   };
+}
+
+/** A package's size as quoted (outer inches, "10 × 8 × 4") and its weight in the store's display. */
+export function usePackageSize() {
+  const locale = useLocale();
+  const settings = useQuery(orpc.settings.public.queryOptions());
+  // Until settings load, use the schema default so the table isn't held back.
+  const weightDisplay = settings.data?.weightDisplay ?? "LB_OZ";
+  return (p: Pick<RealOrdersPackage, "parcels">) => ({
+    dimensions: parcelDimensions(p.parcels, " × "),
+    weight: formatWeight(parcelWeightOz(p.parcels), weightDisplay, locale),
+  });
 }
 
 function Dashboard({ data }: { data: RealOrders }) {
@@ -610,6 +626,7 @@ function Alternatives({ data, cents }: { data: RealOrders; cents: Cents }) {
   const t = useTranslations("rateLab.realOrders");
   const format = useFormatter();
   const { packages, total } = data.alternatives;
+  const size = usePackageSize();
   return (
     <section className="space-y-2 rounded-box bg-base-100 p-4 shadow-sm">
       <h2 className="font-semibold">{t("alternatives")}</h2>
@@ -625,6 +642,7 @@ function Alternatives({ data, cents }: { data: RealOrders; cents: Cents }) {
               <th>{t("columns.package")}</th>
               <th>{t("columns.purchased")}</th>
               <th>{t("columns.lane")}</th>
+              <th>{t("columns.size")}</th>
               <th>{t("columns.reason")}</th>
               <th>{t("columns.quotes")}</th>
             </tr>
@@ -643,6 +661,12 @@ function Alternatives({ data, cents }: { data: RealOrders; cents: Cents }) {
                 </td>
                 <td>{format.dateTime(p.purchasedAt, { dateStyle: "medium" })}</td>
                 <td>{laneName(p)}</td>
+                <td>
+                  {p.boxName && <div>{p.boxName}</div>}
+                  <div className={p.boxName ? "text-sm opacity-70" : undefined}>
+                    {size(p).dimensions} · {size(p).weight}
+                  </div>
+                </td>
                 <td>{p.reason ? t(`reasons.${p.reason}`) : "—"}</td>
                 <td>
                   <ul className="space-y-1">

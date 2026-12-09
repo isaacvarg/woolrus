@@ -1,10 +1,16 @@
-import { RealOrdersInput } from "@woolrus/contracts";
+import {
+  parcelDimensions,
+  parcelWeightOz,
+  type QuotedParcel,
+  RealOrdersInput,
+} from "@woolrus/contracts";
 import type { Db, DbTx } from "@woolrus/db";
 import type { z } from "zod";
 import type { CsvCell } from "../csv";
 import { AppError } from "../errors";
 import { type Actor, assertCan } from "../permissions";
-import { type FreightSpendRow, realOrderRows } from "./real-orders";
+import { OZ_PER_LB } from "../units";
+import { type FreightSpendRow, quotedParcel, realOrderRows } from "./real-orders";
 import { getLabRun } from "./run-detail";
 import { groupBy } from "./shared";
 
@@ -39,9 +45,32 @@ export const REAL_ORDERS_CSV_HEADER = [
   "Purchased at",
   "Lane",
   "Parcel",
+  "Dimensions (in)",
+  "Length (in)",
+  "Width (in)",
+  "Height (in)",
+  "Weight (lb)",
+  "Weight (oz)",
   ...QUOTE_COLUMNS,
   "Pallets",
 ] as const;
+
+/** A package's size columns. A multi-box label lists each box's size and has no one length. */
+function sizeCells(parcels: QuotedParcel[]): CsvCell[] {
+  const one = parcels.length === 1 ? parcels[0] : undefined;
+  const weightOz = Math.round(parcelWeightOz(parcels) * 100) / 100;
+  return [
+    parcelDimensions(parcels),
+    one?.lengthIn ?? null,
+    one?.widthIn ?? null,
+    one?.heightIn ?? null,
+    Math.round((weightOz / OZ_PER_LB) * 100) / 100,
+    weightOz,
+  ];
+}
+
+/** A freight booking's size columns: its pallets are not a box. */
+const NO_SIZE: CsvCell[] = [null, null, null, null, null, null];
 
 const yesNo = (value: boolean) => (value ? "yes" : "no");
 const amount = (cents: number) => cents / 100;
@@ -118,6 +147,7 @@ export async function realOrdersCsv(
         f.pickedUpAt.toISOString(),
         laneName(f.country, f.state),
         null,
+        ...NO_SIZE,
         "FREIGHT",
         names.carriers.get(f.carrierId) ?? null,
         null,
@@ -155,6 +185,7 @@ export async function realOrdersCsv(
       const byFetch = groupBy(quotes, (q) => q.fetchId);
       for (const label of batch) {
         yield* bookingsAfter(label.purchasedAt);
+        const size = sizeCells(label.parcels.map(quotedParcel));
         for (const q of byFetch.get(label.fetchId) ?? []) {
           const bought = q.id === label.quoteId;
           yield [
@@ -163,6 +194,7 @@ export async function realOrdersCsv(
             label.purchasedAt.toISOString(),
             laneName(label.country, label.state),
             label.boxId ? (names.boxes.get(label.boxId) ?? null) : null,
+            ...size,
             q.provider,
             names.carriers.get(q.carrierId) ?? q.carrier.label ?? q.carrier.name,
             q.service.label ?? q.serviceName,

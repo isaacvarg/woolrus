@@ -142,6 +142,25 @@ export const RealOrdersQuote = z.object({
 });
 export type RealOrdersQuote = z.infer<typeof RealOrdersQuote>;
 
+/** One box as its rates were fetched: outer inches (or the package's own size) and ounces. */
+export const QuotedParcel = z.object({
+  lengthIn: z.number(),
+  widthIn: z.number(),
+  heightIn: z.number(),
+  weightOz: z.number(),
+});
+export type QuotedParcel = z.infer<typeof QuotedParcel>;
+
+/** "10 x 8 x 4", one per box joined with " + ". */
+export function parcelDimensions(parcels: readonly QuotedParcel[], times = " x "): string {
+  return parcels.map((p) => [p.lengthIn, p.widthIn, p.heightIn].join(times)).join(" + ");
+}
+
+/** All the boxes' weight, in ounces. */
+export function parcelWeightOz(parcels: readonly QuotedParcel[]): number {
+  return parcels.reduce((total, p) => total + p.weightOz, 0);
+}
+
 export const RealOrdersPackage = z.object({
   labelId: Id,
   orderId: Id,
@@ -152,6 +171,10 @@ export const RealOrdersPackage = z.object({
   country: z.string(),
   state: z.string().nullable(),
   reason: RateSelectionReason.nullable(),
+  /** Null for a multi-box label, or a box since deleted. */
+  boxName: z.string().nullable(),
+  /** The boxes as quoted, in label order. */
+  parcels: z.array(QuotedParcel).min(1),
   /** Cheapest first. */
   quotes: z.array(RealOrdersQuote),
 });

@@ -1,4 +1,5 @@
 import {
+  type QuotedParcel,
   type RateSelectionReason,
   type RealOrders,
   RealOrdersInput,
@@ -42,6 +43,8 @@ export type RealOrderRow = {
   country: string;
   state: string | null;
   boxId: string | null;
+  /** The boxes as quoted, in label order: outer inches (or the package's own size) and ounces. */
+  parcels: QuotedParcel[];
   orderId: string;
   orderNumber: string;
   /** The boxes the label covers, in label order ("Boxes 1+2" for a multi-box label). */
@@ -92,6 +95,11 @@ async function loadRows(
            f.dest_country AS "country", f.dest_state AS "state",
            -- A multi-box label has no one box (SPEC-shipment-plans "Rate history").
            CASE WHEN f.parcel_count = 1 THEN f.box_id END AS "boxId",
+           CASE WHEN f.parcel_count > 1 THEN f.parcels
+                ELSE jsonb_build_array(jsonb_build_object(
+                  'lengthIn', f.length_in, 'widthIn', f.width_in, 'heightIn', f.height_in,
+                  'weightOz', f.weight_oz))
+           END AS "parcels",
            o.id AS "orderId", o.number AS "orderNumber", lp.numbers AS "packageNumbers",
            o.shipping_charged_cents AS "chargedCents"
     FROM shipping_labels l
@@ -159,6 +167,14 @@ async function loadNames(
     boxes: new Map(boxes.map((b) => [b.id, b.name])),
   };
 }
+
+/** A logged parcel without the multi-box fetch's other keys (`packageId`, `boxId`). */
+export const quotedParcel = (p: QuotedParcel): QuotedParcel => ({
+  lengthIn: Number(p.lengthIn),
+  widthIn: Number(p.widthIn),
+  heightIn: Number(p.heightIn),
+  weightOz: Number(p.weightOz),
+});
 
 /** The middle value, or the rounded mean of the two middle ones. */
 export function medianCents(values: readonly number[]): number {
@@ -310,6 +326,8 @@ async function alternatives(
     country: row.country,
     state: row.state,
     reason: row.reason,
+    boxName: row.boxId ? (names.boxes.get(row.boxId) ?? null) : null,
+    parcels: row.parcels.map(quotedParcel),
     quotes: (byFetch.get(row.fetchId) ?? []).map((q) => ({
       id: q.id,
       carrierName: names.carriers.get(q.carrierId) ?? q.carrier.label ?? q.carrier.name,
