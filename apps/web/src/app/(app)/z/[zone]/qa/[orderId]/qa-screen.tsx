@@ -5,7 +5,7 @@ import type { QaPackage, QaResult, QaRow, QaView } from "@woolrus/contracts";
 import { ArrowUpRight, Check, Flag, MessageSquareWarning, Package } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { BackToQueue } from "@/components/back-to-queue";
 import { OrderChip } from "@/components/combined/order-chip";
 import { ReportIssueFlow } from "@/components/exceptions/report-issue-flow";
@@ -28,6 +28,7 @@ import { QaDrawer } from "./qa-drawer";
 import { RowLots } from "./qa-lots";
 import { RatesTable, RefreshRatesButton, reasonSavesSettled } from "./qa-rates";
 import { FailedPackages, isUnknownPurchase, MarkNotBought } from "./qa-settle";
+import { ShipmentsPanel, ShipsWithChip } from "./qa-shipments";
 import { isVoidable, VoidLabelButton } from "./qa-void";
 
 // The QA screen (SPEC-qa "UI", FR-QA-01). A tap verifies a row in full and a second tap clears
@@ -348,6 +349,9 @@ function QaLayout({
           </div>
         </>
       )}
+      {!freight && !byLine && view.packages.length > 1 && (
+        <ShipmentsPanel view={view} disabled={!mayVerify || !canPurchase} />
+      )}
       {mayVerify && <ScanBanner outcome={scanned} linkTo={[]} linking={false} onLink={() => {}} />}
 
       {canPurchase && order.status === "QA" && order.claim?.userId === userId && !purchasing && (
@@ -378,6 +382,8 @@ function QaLayout({
             canSettle={canSettle}
             disabled={!mayVerify}
             canVoid={canVoid && order.status === "QA"}
+            shipsWith={<ShipsWithChip view={view} packageId={focused.id} />}
+            grouped={(focused.shipmentKey ?? "").includes("+")}
             scanning={mayVerify}
             onFocus={() => setFocusedId(focused.id)}
             onReport={
@@ -561,6 +567,8 @@ function PackageCard({
   canSettle,
   disabled,
   canVoid,
+  shipsWith,
+  grouped,
   scanning,
   onFocus,
   onTap,
@@ -576,6 +584,10 @@ function PackageCard({
   canSettle: boolean;
   disabled: boolean;
   canVoid: boolean;
+  /** The "Ships with Box 2" chip, shown instead of the rates when the box shares a shipment. */
+  shipsWith: ReactNode;
+  /** The box ships with others: its rate is the shipment's, chosen in the Shipments panel. */
+  grouped: boolean;
   /** Scans go to the card on screen; says so while the viewer can scan. */
   scanning: boolean;
   onFocus: () => void;
@@ -586,6 +598,11 @@ function PackageCard({
   const format = useFormatter();
   const verified = pkg.rows.filter((r) => r.verifiedQuantity === r.quantity).length;
   const { label } = pkg;
+  // This box's own tracking number: a label covering several boxes has one per box.
+  const boxTracking =
+    label?.packages.find((p) => p.number === pkg.number)?.trackingNumber ??
+    label?.trackingNumber ??
+    null;
   const title =
     pkg.kind === "PALLET"
       ? t("qa.pallet", { number: pkg.number, total })
@@ -623,11 +640,16 @@ function PackageCard({
           />
         ))}
       </ul>
-      {!freight && <RatesTable orderId={orderId} pkg={pkg} disabled={disabled} />}
+      {!freight &&
+        (grouped ? (
+          <div>{shipsWith}</div>
+        ) : (
+          <RatesTable orderId={orderId} pkg={pkg} disabled={disabled} />
+        ))}
       {!freight && label && (
         <div className="rounded-box bg-base-200 p-3 text-sm" data-testid="qa-label">
           <div className="font-semibold">{t(labelKeys[label.status])}</div>
-          {label.trackingNumber && <div>{t("qa.tracking", { number: label.trackingNumber })}</div>}
+          {boxTracking && <div>{t("qa.tracking", { number: boxTracking })}</div>}
           {label.costCents !== null && label.quotedAmountCents !== null && (
             <div>
               {t("qa.cost", {
@@ -642,7 +664,9 @@ function PackageCard({
               {t("qa.reasonGiven", { reason: label.errorReason })}
             </div>
           )}
-          {canVoid && isVoidable(label) && <VoidLabelButton orderId={orderId} label={label} />}
+          {canVoid && isVoidable(label) && (
+            <VoidLabelButton orderId={orderId} label={label} packageNumber={pkg.number} />
+          )}
           {canSettle && isUnknownPurchase(pkg) && (
             <MarkNotBought orderId={orderId} orderNumber={orderNumber} pkg={pkg} />
           )}

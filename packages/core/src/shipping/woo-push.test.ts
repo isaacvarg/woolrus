@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { coverBoxes, labelsByBox, setBoxTracking } from "../../test/labels";
 import { StoreError } from "../adapters/woocommerce/errors";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
 import { noteText, pushToWoo } from "./woo-push";
@@ -19,15 +20,8 @@ async function shipped(store: FakeStoreAdapter, numbers: string[] = ["9400111"])
     status: "COMPLETED",
     packages: numbers.map(() => ({ label: "ACTIVE" as const })),
   });
-  const labels = await db.shippingLabel.findMany({
-    where: { package: { orderId: built.order.id } },
-    orderBy: { package: { number: "asc" } },
-  });
-  for (const [i, label] of labels.entries()) {
-    await db.shippingLabel.update({
-      where: { id: label.id },
-      data: { trackingNumber: numbers[i] },
-    });
+  for (const [i, pkg] of built.packages.entries()) {
+    await setBoxTracking(db, pkg.id, numbers[i] as string);
   }
   const order = await db.order.update({
     where: { id: built.order.id },
@@ -256,10 +250,7 @@ describe("pushToWoo tracking on (SPEC-shipping success criteria 3, 6 and 7)", ()
     });
 
   const carriers = async (orderId: string, codes: string[]) => {
-    const labels = await db.shippingLabel.findMany({
-      where: { package: { orderId } },
-      orderBy: { package: { number: "asc" } },
-    });
+    const labels = await labelsByBox(db, orderId);
     for (const [i, label] of labels.entries()) {
       await db.shippingLabel.update({ where: { id: label.id }, data: { carrierCode: codes[i] } });
     }
@@ -326,8 +317,8 @@ describe("pushToWoo tracking on (SPEC-shipping success criteria 3, 6 and 7)", ()
     ]);
     // No tracking note while the plugin carries the numbers; the one note is the staff note.
     expect(store.notesOf(wooId)).toHaveLength(1);
-    const labels = await db.shippingLabel.findMany({ orderBy: { createdAt: "asc" } });
-    expect(labels.every((l) => l.wooTrackingId !== null)).toBe(true);
+    const links = await db.shippingLabelPackage.findMany();
+    expect(links.every((l) => l.wooTrackingId !== null)).toBe(true);
     expect(await state(order.id)).toMatchObject({
       wooPushStatus: "SUCCEEDED",
       wooTrackingNoteId: null,
@@ -356,8 +347,10 @@ describe("pushToWoo tracking on (SPEC-shipping success criteria 3, 6 and 7)", ()
     await pushToWoo(db, store, { orderId: order.id });
 
     expect(store.trackingsOf(wooId).map((t) => t.tracking_number)).toEqual(["9400111", "1Z999"]);
-    const labels = await db.shippingLabel.findMany({ orderBy: { createdAt: "asc" } });
-    expect(labels.map((l) => l.wooTrackingId)).toEqual(
+    const links = await db.shippingLabelPackage.findMany({
+      orderBy: { package: { number: "asc" } },
+    });
+    expect(links.map((l) => l.wooTrackingId)).toEqual(
       store.trackingsOf(wooId).map((t) => t.tracking_id),
     );
   });
@@ -379,5 +372,61 @@ describe("pushToWoo tracking on (SPEC-shipping success criteria 3, 6 and 7)", ()
     expect(store.notesOf(wooId)).toHaveLength(0);
     expect((await store.getOrder(wooId))?.status).not.toBe("completed");
     expect(await db.auditEvent.count({ where: { action: "woo.push.failed" } })).toBe(1);
+  });
+});
+
+describe("pushToWoo with a label covering two boxes (SPEC-shipment-plans)", () => {
+  /** A shipped 2-box order on one label: box 1 tracks as 1Z1, box 2 as 1Z2. */
+  async function sharedShipped(store: FakeStoreAdapter) {
+    const woo = store.addOrder();
+    const built = await createOrder(db, {
+      status: "COMPLETED",
+      packages: [{ label: "ACTIVE" }, {}],
+    });
+    const [one, two] = built.packages;
+    await setBoxTracking(db, one?.id as string, "1Z1");
+    const label = await db.shippingLabel.findFirstOrThrow({
+      where: { packages: { some: { packageId: one?.id as string } } },
+    });
+    await coverBoxes(db, label.id, [two?.id as string], ["1Z2"]);
+    const order = await db.order.update({
+      where: { id: built.order.id },
+      data: { wooOrderId: woo.id, wooPushStatus: "PENDING" },
+    });
+    return { order, wooId: woo.id, label };
+  }
+  const switchOn = () =>
+    db.settings.upsert({
+      where: { id: 1 },
+      create: { id: 1, wooTrackingEnabled: true },
+      update: { wooTrackingEnabled: true },
+    });
+
+  it("lists each box in the tracking note", async () => {
+    const store = new FakeStoreAdapter();
+    const { order, wooId } = await sharedShipped(store);
+    await pushToWoo(db, store, { orderId: order.id });
+    const note = store.notesOf(wooId)[0]?.note;
+    expect(note).toContain("Package 1: USPS 1Z1");
+    expect(note).toContain("Package 2: USPS 1Z2");
+  });
+
+  it("adds one tracking item per box, stores each on its link, and never twice on a retry", async () => {
+    const store = new FakeStoreAdapter();
+    const { order, wooId, label } = await sharedShipped(store);
+    await switchOn();
+    store.failNext("completeOrder", new StoreError("unreachable", "boom"));
+    await expect(pushToWoo(db, store, { orderId: order.id })).rejects.toBeInstanceOf(StoreError);
+    await pushToWoo(db, store, { orderId: order.id });
+
+    const items = store.trackingsOf(wooId);
+    expect(items.map((t) => t.tracking_number)).toEqual(["1Z1", "1Z2"]);
+    expect(methods(store).filter((m) => m === "addShipmentTracking")).toHaveLength(2);
+    const links = await db.shippingLabelPackage.findMany({
+      where: { labelId: label.id },
+      orderBy: { position: "asc" },
+    });
+    expect(links.map((l) => l.wooTrackingId)).toEqual(items.map((t) => t.tracking_id));
+    expect(await state(order.id)).toMatchObject({ wooPushStatus: "SUCCEEDED" });
   });
 });

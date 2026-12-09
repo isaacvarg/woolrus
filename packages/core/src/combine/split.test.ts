@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { fullActivity } from "../../test/activity";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { type BuiltOrder, createOrder, type LineSpec } from "../../test/factories";
+import { createLinkedLabel, onBox } from "../../test/labels";
 import type { Actor } from "../permissions";
 import { splitGroup, splitOrder } from "./split";
 
@@ -246,7 +247,7 @@ describe("splitOrder", () => {
     if (!lead || !member) throw new Error("fixture");
     const label = await db.shippingLabel.create({
       data: {
-        packageId: box.id,
+        ...(await onBox(db, box.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: `label-${crypto.randomUUID()}`,
@@ -266,6 +267,55 @@ describe("splitOrder", () => {
     await split(actor, g, member);
     expect(await row(member.id)).toMatchObject({ groupId: null, status: "PACKING" });
     expect(await row(lead.id)).toMatchObject({ status: "PACKING" });
+  });
+
+  it("counts a live multi-box label through its link rows", async () => {
+    const actor = await admin();
+    const {
+      group: g,
+      orders: [lead, member],
+      box,
+    } = await group("READY", [
+      { number: "1234", lines: [picked()] },
+      { number: "1240", lines: [picked()] },
+    ]);
+    if (!lead || !member) throw new Error("fixture");
+    const spare = await db.package.create({ data: { orderId: lead.id, number: 2 } });
+    await createLinkedLabel(db, { orderId: lead.id, packageIds: [spare.id, box.id] });
+
+    await expect(split(actor, g, member)).rejects.toMatchObject({
+      messageKey: "errors.combine.labelBought",
+    });
+  });
+
+  it("discards, never deletes, an emptied box a dead multi-box label covers", async () => {
+    const actor = await admin();
+    const {
+      group: g,
+      orders: [lead, member],
+    } = await group("PACKING", [
+      { number: "1234", lines: [picked()] },
+      { number: "1240", lines: [picked()] },
+    ]);
+    if (!lead || !member) throw new Error("fixture");
+    // Box 2 holds only the member's unit; a voided label covered it as its second box.
+    const memberItem = await db.orderItem.findFirstOrThrow({ where: { orderId: member.id } });
+    const box2 = await db.package.create({ data: { orderId: lead.id, number: 2 } });
+    await db.packageItem.updateMany({
+      where: { orderItemId: memberItem.id },
+      data: { packageId: box2.id },
+    });
+    const box1 = await db.package.findFirstOrThrow({ where: { orderId: lead.id, number: 1 } });
+    await createLinkedLabel(db, {
+      orderId: lead.id,
+      packageIds: [box1.id, box2.id],
+      status: "VOIDED",
+    });
+
+    await split(actor, g, member);
+    expect(await db.package.findUnique({ where: { id: box2.id } })).toMatchObject({
+      discardedAt: expect.any(Date),
+    });
   });
 
   it("keeps a held group held, each order resuming where it lands", async () => {

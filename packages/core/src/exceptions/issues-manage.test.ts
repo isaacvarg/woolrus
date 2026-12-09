@@ -290,7 +290,7 @@ describe("deleteIssue", () => {
 
 describe("linkIssueToRepack", () => {
   const labelOf = (packageId: string) =>
-    db.shippingLabel.findFirstOrThrow({ where: { packageId } });
+    db.shippingLabel.findFirstOrThrow({ where: { packages: { some: { packageId } } } });
 
   it("sets the label and triggeredRepack", async () => {
     const qa = await createActor(db, ["QA"]);

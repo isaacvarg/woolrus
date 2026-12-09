@@ -36,6 +36,16 @@ enum RatesStatus {
   @@map("rates_status")
 }
 
+/// An order's background quote of box groupings (SPEC-shipment-plans "Quoting", job `rates.groups`).
+enum PlansStatus {
+  NONE
+  FETCHING
+  READY
+  FAILED
+
+  @@map("plans_status")
+}
+
 model Box {
   id            String    @id @default(uuid(7)) @db.Uuid
   name          String    @unique
@@ -121,13 +131,13 @@ model Package {
   createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  order            Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  box              Box?               @relation(fields: [boxId], references: [id], onDelete: Restrict)
-  boxConfirmedBy   User?              @relation("PackageBoxConfirmedBy", fields: [boxConfirmedById], references: [id], onDelete: SetNull)
-  placardAppliedBy User?              @relation("PackagePlacardAppliedBy", fields: [placardAppliedById], references: [id], onDelete: SetNull)
+  order            Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  box              Box?                   @relation(fields: [boxId], references: [id], onDelete: Restrict)
+  boxConfirmedBy   User?                  @relation("PackageBoxConfirmedBy", fields: [boxConfirmedById], references: [id], onDelete: SetNull)
+  placardAppliedBy User?                  @relation("PackagePlacardAppliedBy", fields: [placardAppliedById], references: [id], onDelete: SetNull)
   items            PackageItem[]
-  rates            ShippingRate[]
-  labels           ShippingLabel[]
+  rateSets         RateSetPackage[]
+  labelLinks       ShippingLabelPackage[]
   notes            Note[]
   qualityIssues    QualityIssue[]
   rateFetches      RateFetch[]
@@ -306,9 +316,44 @@ model CarrierService {
   @@map("carrier_services")
 }
 
+/// A set of an order's packages quoted as one shipment (SPEC-shipment-plans "Concepts"). Its key is
+/// the package numbers joined with `+` ("1+2"). A single-package set is today's per-package quote.
+model RateSet {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  orderId     String      @map("order_id") @db.Uuid
+  /// The order's `rateGeneration` the set was last quoted in.
+  generation  Int
+  key         String
+  ratesStatus RatesStatus @default(NONE) @map("rates_status")
+  /// Providers whose quote failed: [{ provider, messageKey }], as on Package.rateErrors.
+  rateErrors  Json        @default("[]") @map("rate_errors")
+  fetchedAt   DateTime?   @map("fetched_at") @db.Timestamptz(3)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order    Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  packages RateSetPackage[]
+  rates    ShippingRate[]
+
+  @@unique([orderId, key])
+  @@map("rate_sets")
+}
+
+model RateSetPackage {
+  rateSetId String @map("rate_set_id") @db.Uuid
+  packageId String @map("package_id") @db.Uuid
+
+  rateSet RateSet @relation(fields: [rateSetId], references: [id], onDelete: Cascade)
+  package Package @relation(fields: [packageId], references: [id], onDelete: Cascade)
+
+  @@id([rateSetId, packageId])
+  @@index([packageId])
+  @@map("rate_set_packages")
+}
+
 model ShippingRate {
   id                  String               @id @default(uuid(7)) @db.Uuid
-  packageId           String               @map("package_id") @db.Uuid
+  rateSetId           String               @map("rate_set_id") @db.Uuid
   provider            ShippingProviderId
   carrierId           String               @map("carrier_id") @db.Uuid
   serviceId           String               @map("service_id") @db.Uuid
@@ -333,12 +378,12 @@ model ShippingRate {
   /// Only with reason OTHER (hand-written CHECK); at most 200 characters.
   selectionNote       String?              @map("selection_note")
 
-  package Package         @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  rateSet RateSet         @relation(fields: [rateSetId], references: [id], onDelete: Cascade)
   carrier ShippingCarrier @relation(fields: [carrierId], references: [id], onDelete: Restrict)
   service CarrierService  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   quote   RateQuote?      @relation(fields: [quoteId], references: [id], onDelete: Restrict)
 
-  @@index([packageId])
+  @@index([rateSetId])
   @@index([carrierId])
   @@index([serviceId])
   @@index([quoteId])
@@ -360,10 +405,13 @@ enum LabelStatus {
 }
 
 /// A purchased (or attempted) label. Voided labels are kept for history and billing reconciliation.
-/// Exactly one of packageId / returnId is set (check constraint in migration).
+/// It ships for an order or a return (exactly one; check constraint in migration). The packages a
+/// label covers are its `ShippingLabelPackage` rows (SPEC-shipment-plans).
 model ShippingLabel {
   id                  String               @id @default(uuid(7)) @db.Uuid
-  packageId           String?              @map("package_id") @db.Uuid
+  /// The order a package label ships for; null for return labels. Exactly one of orderId and returnId
+  /// (hand-written CHECK). The packages it covers are its `packages` links.
+  orderId             String?              @map("order_id") @db.Uuid
   returnId            String?              @map("return_id") @db.Uuid
   status              LabelStatus
   provider            ShippingProviderId
@@ -371,9 +419,8 @@ model ShippingLabel {
   idempotencyKey      String               @unique @map("idempotency_key")
   providerLabelId     String?              @map("provider_label_id")
   providerShipmentId  String?              @map("provider_shipment_id")
+  /// The shipment's master tracking number (the first package's); each link has its package's own.
   trackingNumber      String?              @map("tracking_number")
-  /// AST's `tracking_id` for the tracking item pushed to WooCommerce.
-  wooTrackingId       String?              @map("woo_tracking_id")
   carrierCode         String               @map("carrier_code")
   serviceCode         String               @map("service_code")
   costCents           Int?                 @map("cost_cents")
@@ -412,23 +459,48 @@ model ShippingLabel {
   createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  package       Package?         @relation(fields: [packageId], references: [id], onDelete: Restrict)
-  return        ReturnRequest?   @relation(fields: [returnId], references: [id], onDelete: Restrict)
-  purchasedBy   User?            @relation("LabelPurchasedBy", fields: [purchasedById], references: [id], onDelete: SetNull)
-  voidedBy      User?            @relation("LabelVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
-  manifest      Manifest?        @relation(fields: [manifestId], references: [id], onDelete: SetNull)
-  carrier       ShippingCarrier? @relation(fields: [carrierId], references: [id], onDelete: Restrict)
-  service       CarrierService?  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  rateQuote     RateQuote?       @relation(fields: [rateQuoteId], references: [id], onDelete: Restrict)
+  order         Order?                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  return        ReturnRequest?         @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  purchasedBy   User?                  @relation("LabelPurchasedBy", fields: [purchasedById], references: [id], onDelete: SetNull)
+  voidedBy      User?                  @relation("LabelVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+  manifest      Manifest?              @relation(fields: [manifestId], references: [id], onDelete: SetNull)
+  carrier       ShippingCarrier?       @relation(fields: [carrierId], references: [id], onDelete: Restrict)
+  service       CarrierService?        @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  rateQuote     RateQuote?             @relation(fields: [rateQuoteId], references: [id], onDelete: Restrict)
   qualityIssues QualityIssue[]
+  packages      ShippingLabelPackage[]
 
   @@unique([provider, providerLabelId])
-  @@index([packageId])
+  @@index([orderId])
   @@index([rateQuoteId])
   @@index([trackingNumber])
   /// Rate Lab's Real orders reads active labels by purchase date; status alone is its prefix.
   @@index([status, purchasedAt])
   @@map("shipping_labels")
+}
+
+/// A package a label covers, with its own tracking number (SPEC-shipment-plans "Model and constraints").
+/// `live` mirrors the label's status (PURCHASING, ACTIVE, VOID_REQUESTED, VOID_REJECTED): a trigger
+/// sets it in the statement that changes the status, and on insert. At most one live link per
+/// package (hand-written index).
+model ShippingLabelPackage {
+  labelId        String  @map("label_id") @db.Uuid
+  packageId      String  @map("package_id") @db.Uuid
+  /// 1-based order of the package on the label (the provider's request order).
+  position       Int
+  trackingNumber String? @map("tracking_number")
+  /// AST's `tracking_id` for this package's tracking item in WooCommerce.
+  wooTrackingId  String? @map("woo_tracking_id")
+  live           Boolean @default(false)
+
+  label   ShippingLabel @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  package Package       @relation(fields: [packageId], references: [id], onDelete: Restrict)
+
+  @@id([labelId, packageId])
+  @@unique([labelId, position])
+  @@index([packageId])
+  @@index([trackingNumber])
+  @@map("shipping_label_packages")
 }
 
 /// End-of-day SCAN form per carrier (FR-SHIP-14).
@@ -523,6 +595,13 @@ model RateFetch {
   widthIn        Decimal          @map("width_in") @db.Decimal(8, 2)
   heightIn       Decimal          @map("height_in") @db.Decimal(8, 2)
   weightOz       Decimal          @map("weight_oz") @db.Decimal(10, 2)
+  /// How many boxes the fetch quoted as one shipment. Above 1 the parcel columns hold parcel 1, and
+  /// Rate Lab insights, trends and reporting's parcel queries leave the fetch out.
+  parcelCount    Int              @default(1) @map("parcel_count")
+  /// [{ packageId, boxId, lengthIn, widthIn, heightIn, weightOz }] when parcelCount > 1, else [].
+  parcels        Json             @default("[]")
+  /// The rate set's key ("1+2") for a multi-parcel order fetch, whose `packageId` is null.
+  rateSetKey     String?          @map("rate_set_key")
   /// [{ provider, messageKey, params? }] for providers that failed, as on Package.rateErrors.
   providerErrors Json             @default("[]") @map("provider_errors")
   /// Any provider in this fetch was a fake adapter (decision 6).

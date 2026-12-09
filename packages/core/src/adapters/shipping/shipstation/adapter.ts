@@ -137,6 +137,18 @@ function isShipStationDownload(url: string): boolean {
   );
 }
 
+/**
+ * Each package's tracking number, in the shipment's package order (`sequence` when ShipStation gives
+ * it). A one-package label may list no packages: its tracking number is then the label's.
+ */
+function packageTracking(label: z.output<typeof labelSchema>): { trackingNumber: string }[] {
+  const packages = [...(label.packages ?? [])]
+    .map((p, index) => ({ order: p.sequence ?? index + 1, trackingNumber: p.tracking_number }))
+    .sort((a, b) => a.order - b.order);
+  if (packages.length === 0) return [{ trackingNumber: label.tracking_number }];
+  return packages.map((p) => ({ trackingNumber: p.trackingNumber || label.tracking_number }));
+}
+
 function toLabel(label: z.output<typeof labelSchema>, operation: string): PurchasedLabel {
   const url = label.label_download.pdf ?? label.label_download.href;
   if (!url || !isShipStationDownload(url)) {
@@ -146,6 +158,7 @@ function toLabel(label: z.output<typeof labelSchema>, operation: string): Purcha
     providerLabelId: label.label_id,
     ...(label.shipment_id && { providerShipmentId: label.shipment_id }),
     trackingNumber: label.tracking_number,
+    packages: packageTracking(label),
     carrierCode: label.carrier_code,
     serviceCode: label.service_code,
     costCents: cents(label.shipment_cost) + cents(label.insurance_cost),
@@ -303,18 +316,17 @@ export class ShipStationAdapter implements ShippingProvider {
           ...(item.sku && { sku: item.sku }),
         })),
         ...(request.customs && { customs: toCustoms(request.customs) }),
-        packages: [
-          {
-            package_code: "package",
-            weight: { value: request.package.weightOz, unit: "ounce" },
-            dimensions: {
-              unit: "inch",
-              length: request.package.lengthIn,
-              width: request.package.widthIn,
-              height: request.package.heightIn,
-            },
+        // Several packages make one multi-package shipment, rated and bought as one label.
+        packages: request.packages.map((parcel) => ({
+          package_code: "package",
+          weight: { value: parcel.weightOz, unit: "ounce" },
+          dimensions: {
+            unit: "inch",
+            length: parcel.lengthIn,
+            width: parcel.widthIn,
+            height: parcel.heightIn,
           },
-        ],
+        })),
       },
     };
     const response = await this.call("getRates", "POST", "/v2/rates", ratesResponse, body);

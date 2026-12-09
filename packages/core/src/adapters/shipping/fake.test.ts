@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { contractShipFrom, contractShipTo, describeShippingProvider } from "./contract";
-import { FakeBridgeSourceProvider, FakeShipStationProvider } from "./fake";
+import {
+  FAKE_SHIPMENT_SURCHARGE_CENTS,
+  FakeBridgeSourceProvider,
+  FakeShipStationProvider,
+  fakeLabelPdf,
+} from "./fake";
 import type { CustomsDeclaration, RateRequest, ShippingProvider } from "./provider";
 
 describeShippingProvider("FakeShipStationProvider", () => {
@@ -26,7 +31,7 @@ async function request(provider: ShippingProvider, country = "US"): Promise<Rate
     shipFrom: contractShipFrom,
     shipTo: { ...contractShipTo, country },
     residential: true,
-    package: { lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 16.2 },
+    packages: [{ lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 16.2 }],
     items: [{ sku: "SKU-1", name: "Item", quantity: 1 }],
     services: carriers.flatMap((c) =>
       c.services.map((s) => ({
@@ -49,7 +54,7 @@ describe("FakeShipStationProvider", () => {
     const req = await request(provider);
     provider.requests.length = 0;
     const rates = await provider.getRates(req);
-    expect(provider.requests).toEqual([{ operation: "getRates" }]);
+    expect(provider.requests).toEqual([{ operation: "getRates", parcelCount: 1 }]);
     expect(rates.map((r) => r.serviceCode)).toEqual([
       "demo_ground",
       "demo_ground_saver",
@@ -84,6 +89,7 @@ describe("FakeShipStationProvider", () => {
         providerData: {},
       },
       shipment: req,
+      packageNumbers: [1],
       idempotencyKey: "key-1",
       reference: "1001",
       format: "pdf",
@@ -97,6 +103,7 @@ describe("FakeShipStationProvider", () => {
       buying.purchaseLabel({
         rate: { carrierExternalId: "se-demo-ground", serviceCode: "demo_ground", providerData: {} },
         shipment: req,
+        packageNumbers: [1],
         idempotencyKey: "key-2",
         reference: "1001",
         format: "pdf",
@@ -118,6 +125,7 @@ describe("FakeShipStationProvider", () => {
         providerData: {},
       },
       shipment: req,
+      packageNumbers: [1],
       idempotencyKey: "same-key",
       reference: "1001",
       format: "pdf" as const,
@@ -141,6 +149,7 @@ describe("FakeShipStationProvider", () => {
         providerData: {},
       },
       shipment: req,
+      packageNumbers: [1],
       idempotencyKey: "void-key",
       reference: "1001",
       format: "pdf",
@@ -165,7 +174,7 @@ describe("FakeShipStationProvider", () => {
         },
         shipment: req,
         idempotencyKey: `reject-key-${packageNumber}`,
-        packageNumber,
+        packageNumbers: [packageNumber],
         reference: "1001",
         format: "pdf",
         size: "4x6",
@@ -295,6 +304,7 @@ describe("FakeBridgeSourceProvider", () => {
         providerData: { packageTypeCode: "CUSTOM" },
       },
       shipment: req,
+      packageNumbers: [1],
       idempotencyKey: "bs-key",
       reference: "1001",
       format: "pdf",
@@ -326,7 +336,7 @@ describe("fake purchase triggers", () => {
         providerData: {},
       },
       shipment: req,
-      packageNumber,
+      packageNumbers: [packageNumber],
       idempotencyKey: key,
       reference: "1001",
       format: "pdf",
@@ -382,6 +392,7 @@ describe.each([
         providerData: service?.providerData ?? {},
       },
       shipment,
+      packageNumbers: [1],
       idempotencyKey: crypto.randomUUID(),
       reference: "1001",
       format: "pdf",
@@ -405,5 +416,115 @@ describe.each([
   it("buys a domestic shipment without customs", async () => {
     const provider = make();
     await expect(buy(provider, await request(provider, "US"))).resolves.toBeDefined();
+  });
+});
+
+describe.each([
+  ["FakeShipStationProvider", () => new FakeShipStationProvider()],
+  ["FakeBridgeSourceProvider", () => new FakeBridgeSourceProvider()],
+])("%s multi-box shipments", (_, make) => {
+  const second = { lengthIn: 12, widthIn: 10, heightIn: 6, weightOz: 31.5 };
+  const price = (rates: { serviceCode: string; amountCents: number }[], code: string) =>
+    rates.find((r) => r.serviceCode === code)?.amountCents;
+
+  it("charges the per-shipment surcharge once, so a group costs less than its boxes alone", async () => {
+    const provider = make();
+    const one = await request(provider);
+    const [code] = one.services
+      .filter((s) => s.code !== "demo_express_intl" && s.code !== "EXPINTL")
+      .map((s) => s.code);
+    if (!code) throw new Error("no domestic service");
+    const first = price(await provider.getRates(one), code) ?? 0;
+    const alone = price(await provider.getRates({ ...one, packages: [second] }), code) ?? 0;
+    const together = price(
+      await provider.getRates({ ...one, packages: [...one.packages, second] }),
+      code,
+    );
+    expect(together).toBe(first + alone - FAKE_SHIPMENT_SURCHARGE_CENTS);
+    expect(provider.requests.filter((r) => r.operation === "getRates").at(-1)?.parcelCount).toBe(2);
+  });
+
+  it("quotes no multi-box rate for a service a NO-MULTI-<code> line names, singles unchanged", async () => {
+    const provider = make();
+    const req = await request(provider);
+    const [named, other] = req.services.map((s) => s.code);
+    req.shipTo = { ...req.shipTo, address2: `Apt NO-MULTI-${named}` };
+    const singles = await provider.getRates(req);
+    expect(singles.map((r) => r.serviceCode)).toContain(named);
+    const group = await provider.getRates({ ...req, packages: [...req.packages, second] });
+    expect(group.map((r) => r.serviceCode)).not.toContain(named);
+    expect(group.map((r) => r.serviceCode)).toContain(other);
+  });
+
+  it("quotes nothing for more boxes than a MAX-BOXES-<n> line allows, n boxes as usual", async () => {
+    const provider = make();
+    const req = await request(provider);
+    req.shipTo = { ...req.shipTo, address2: "Unit 4 MAX-BOXES-2" };
+    const two = await provider.getRates({ ...req, packages: [...req.packages, second] });
+    expect(two.length).toBeGreaterThan(0);
+    const three = await provider.getRates({ ...req, packages: [...req.packages, second, second] });
+    expect(three).toEqual([]);
+  });
+});
+
+describe("fake multi-box labels", () => {
+  it("returns a tracking number per box, the first as the master, and a PDF page per box", async () => {
+    const provider = new FakeShipStationProvider();
+    const one = await request(provider);
+    const req = {
+      ...one,
+      packages: [...one.packages, { lengthIn: 6, widthIn: 6, heightIn: 6, weightOz: 8 }],
+    };
+    const [rate] = await provider.getRates(req);
+    const label = await provider.purchaseLabel({
+      rate: {
+        providerRateId: rate?.providerRateId,
+        carrierExternalId: "",
+        serviceCode: "",
+        providerData: {},
+      },
+      shipment: req,
+      packageNumbers: [2, 3],
+      idempotencyKey: "multi-key",
+      reference: "1001",
+      format: "pdf",
+      size: "4x6",
+    });
+    expect(label.packages).toHaveLength(2);
+    expect(label.trackingNumber).toBe(label.packages[0]?.trackingNumber);
+    expect(label.packages[0]?.trackingNumber).not.toBe(label.packages[1]?.trackingNumber);
+    expect("url" in label.document && atob(label.document.url.split(",")[1] ?? "")).toContain(
+      "/Count 2",
+    );
+  });
+
+  it("refuses a label covering the package a FAIL-BUY-<n> line names", async () => {
+    const provider = new FakeShipStationProvider();
+    const req = await request(provider);
+    req.shipTo = { ...req.shipTo, address2: "FAIL-BUY-3" };
+    const [rate] = await provider.getRates(req);
+    await expect(
+      provider.purchaseLabel({
+        rate: {
+          providerRateId: rate?.providerRateId,
+          carrierExternalId: "",
+          serviceCode: "",
+          providerData: {},
+        },
+        shipment: { ...req, packages: [...req.packages, ...req.packages] },
+        packageNumbers: [2, 3],
+        idempotencyKey: "fail-multi",
+        reference: "1001",
+        format: "pdf",
+        size: "4x6",
+      }),
+    ).rejects.toMatchObject({ kind: "notOffered" });
+  });
+
+  it("builds a valid PDF with one page per box", () => {
+    const pdf = fakeLabelPdf("X", 3);
+    expect(pdf).toContain("/Count 3");
+    expect(pdf.match(/\/Type \/Page /g)).toHaveLength(3);
+    expect(fakeLabelPdf("X")).toContain("/Count 1");
   });
 });

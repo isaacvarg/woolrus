@@ -109,6 +109,19 @@ model Order {
   /// Bumped by each rate fetch enqueue; an older job's writes are discarded.
   rateGeneration    Int          @default(0) @map("rate_generation")
 
+  // Shipment plans (SPEC-shipment-plans "Quoting", "Rate history"): the background quote of box
+  // groupings, who last chose the plan, why a pricier one, and what was bought against the cheapest.
+  /// The `rates.groups` job's state for this generation; NONE when the order has no groups to quote.
+  plansStatus         PlansStatus          @default(NONE) @map("plans_status")
+  /// Set when QA changes the selection; the groups job only applies its plan while this is null.
+  planChosenById      String?              @map("plan_chosen_by_id") @db.Uuid
+  planChosenAt        DateTime?            @map("plan_chosen_at") @db.Timestamptz(3)
+  planSelectionReason RateSelectionReason? @map("plan_selection_reason")
+  planSelectionNote   String?              @map("plan_selection_note")
+  /// The cheapest plan's and the bought plan's totals, recorded at purchase.
+  cheapestPlanCents   Int?                 @map("cheapest_plan_cents")
+  chosenPlanCents     Int?                 @map("chosen_plan_cents")
+
   // Push of Completed + tracking back to WooCommerce (FR-SHIP-06/07/10)
   wooPushStatus     WooPushStatus @default(NOT_NEEDED) @map("woo_push_status")
   wooPushAttempts   Int           @default(0) @map("woo_push_attempts")
@@ -130,6 +143,7 @@ model Order {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   claimedBy        User?              @relation("OrderClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
+  planChosenBy     User?              @relation("OrderPlanChosenBy", fields: [planChosenById], references: [id], onDelete: SetNull)
   zone             Zone               @relation(fields: [zoneId], references: [id], onDelete: Restrict)
   zoneRule         ZoneRule?          @relation(fields: [zoneRuleId], references: [id], onDelete: SetNull)
   group            OrderGroup?        @relation("OrderGroupMembers", fields: [groupId], references: [id], onDelete: Restrict)
@@ -146,6 +160,8 @@ model Order {
   returns          ReturnRequest[]
   pickBatches      PickBatchOrder[]
   rateFetches      RateFetch[]
+  rateSets         RateSet[]
+  shippingLabels   ShippingLabel[]
   scanMisses       ScanMiss[]
   freightBooking   FreightBooking?
   freightPaperwork FreightPaperwork?

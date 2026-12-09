@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { onBox } from "../../test/labels";
 
 // The qa schema additions (SPEC-qa "Schema additions"): the hand-written range and positive checks.
 
@@ -87,7 +88,7 @@ describe("ShippingLabel purchase fields", () => {
     });
     const label = await db.shippingLabel.create({
       data: {
-        packageId: pkg.id,
+        ...(await onBox(db, pkg.id)),
         status: "PURCHASING",
         provider: "SHIPSTATION",
         idempotencyKey: crypto.randomUUID(),

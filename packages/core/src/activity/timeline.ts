@@ -148,7 +148,7 @@ async function loadContext(
       select: { id: true, packageId: true, orderItemId: true },
     }),
     db.shippingLabel.findMany({
-      where: ofOrder,
+      where: { packages: { some: ofOrder } },
       select: { id: true, carrierCode: true, trackingNumber: true },
     }),
     ids.size > 0

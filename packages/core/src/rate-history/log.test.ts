@@ -1,7 +1,8 @@
 import type { Db, Prisma } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder, createRate } from "../../test/factories";
+import { boxRates, createOrder, createRate, singleRateSetId } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { createFakeShippingProvider } from "../adapters/shipping/fake";
 import type {
   ProviderId,
@@ -165,7 +166,7 @@ describe("every order fetch is logged (SC 1)", () => {
     for (const pkg of packages) {
       const fetch = fetches.find((f) => f.packageId === pkg.id);
       const working = await db.shippingRate.findMany({
-        where: { packageId: pkg.id },
+        where: boxRates(pkg.id),
         include: { quote: true },
       });
       expect(working).toHaveLength(3);
@@ -223,7 +224,7 @@ describe("nothing is lost (SC 2)", () => {
     const fetches = await fetchesOf(order.id);
     expect(fetches.map((f) => f.trigger)).toEqual(["PACKING_COMPLETE", "REFRESH"]);
     expect(fetches[0]?.quotes.map((q) => q.id)).toEqual(first?.quotes.map((q) => q.id));
-    const working = await db.shippingRate.findMany({ where: { packageId: packages[0]?.id } });
+    const working = await db.shippingRate.findMany({ where: boxRates(packages[0]?.id) });
     expect(new Set(working.map((r) => r.quoteId))).toEqual(
       new Set(fetches[1]?.quotes.map((q) => q.id)),
     );
@@ -351,7 +352,7 @@ describe("only fetches a provider answered are logged", () => {
     await vi.waitFor(() => expect(provider.calls).toHaveLength(1));
     await db.shippingLabel.create({
       data: {
-        packageId: packages[0]?.id,
+        ...(await onBox(db, packages[0]?.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: crypto.randomUUID(),
@@ -418,7 +419,7 @@ describe("cheapest on a full tie", () => {
       const [fetch] = await fetchesOf(order.id);
       const cheapest = fetch?.quotes.find((q) => q.cheapest);
       const selected = await db.shippingRate.findFirstOrThrow({
-        where: { packageId: packages[0]?.id, selected: true },
+        where: { ...boxRates(packages[0]?.id), selected: true },
       });
       expect(cheapest?.id).toBe(selected.quoteId);
       winners.push(selected.serviceCode);
@@ -430,18 +431,21 @@ describe("cheapest on a full tie", () => {
 
       // The server agrees too: a reason is refused on that one and accepted on the other.
       const other = await db.shippingRate.findFirstOrThrow({
-        where: { packageId: packages[0]?.id, selected: false },
+        where: { ...boxRates(packages[0]?.id), selected: false },
       });
       await expect(
         selectRate(db, qa, {
-          packageId: packages[0]?.id as string,
+          rateSetId: await singleRateSetId(db, packages[0]?.id as string),
           rateId: selected.id,
           reason: "FASTER_DELIVERY",
         }),
       ).rejects.toMatchObject({ messageKey: "errors.qa.reasonNotNeeded" });
-      await selectRate(db, qa, { packageId: packages[0]?.id as string, rateId: other.id });
+      await selectRate(db, qa, {
+        rateSetId: await singleRateSetId(db, packages[0]?.id as string),
+        rateId: other.id,
+      });
       await setRateSelectionReason(db, qa, {
-        packageId: packages[0]?.id as string,
+        rateSetId: await singleRateSetId(db, packages[0]?.id as string),
         rateId: other.id,
         reason: "CARRIER_RELIABILITY",
       });
@@ -571,7 +575,7 @@ describe("cheapest (SC 6)", () => {
     const [fetch] = await fetchesOf(order.id);
     expect(fetch?.quotes.filter((q) => q.cheapest)).toHaveLength(1);
     const selected = await db.shippingRate.findFirstOrThrow({
-      where: { packageId: packages[0]?.id, selected: true },
+      where: { ...boxRates(packages[0]?.id), selected: true },
     });
     expect(fetch?.quotes.find((q) => q.cheapest)?.id).toBe(selected.quoteId);
   });
@@ -736,10 +740,10 @@ describe("the migration's check constraints (SC 10)", () => {
   it("rejects a selection note without reason OTHER, on rates and labels", async () => {
     const { packages } = await createOrder(db, { status: "QA", packages: [{}] });
     const packageId = packages[0]?.id as string;
-    const label = (data: Partial<Prisma.ShippingLabelUncheckedCreateInput>) =>
+    const label = async (data: Partial<Prisma.ShippingLabelUncheckedCreateInput>) =>
       db.shippingLabel.create({
         data: {
-          packageId,
+          ...(await onBox(db, packageId)),
           status: "VOIDED",
           provider: "SHIPSTATION",
           idempotencyKey: crypto.randomUUID(),

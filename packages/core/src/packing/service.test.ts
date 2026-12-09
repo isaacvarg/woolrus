@@ -1,7 +1,14 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
-import { createOrder, createRate, type LineSpec } from "../../test/factories";
+import {
+  boxRates,
+  createOrder,
+  createRate,
+  createRateSet,
+  type LineSpec,
+} from "../../test/factories";
+import { createLinkedLabel, onBox } from "../../test/labels";
 import { getPackView } from "./queries";
 import {
   addPackage,
@@ -290,7 +297,7 @@ describe("packUnits / unpackUnits", () => {
     await createRate(db, pkg);
     await db.shippingLabel.create({
       data: {
-        packageId: pkg,
+        ...(await onBox(db, pkg)),
         status: "VOIDED",
         provider: "SHIPSTATION",
         idempotencyKey: key(),
@@ -308,8 +315,10 @@ describe("packUnits / unpackUnits", () => {
       qaVerifiedById: null,
       qaVerifiedQuantity: 0,
     });
-    expect(await db.shippingRate.count({ where: { packageId: pkg } })).toBe(0);
-    expect(await db.shippingLabel.count({ where: { packageId: pkg } })).toBe(1);
+    expect(await db.shippingRate.count({ where: boxRates(pkg) })).toBe(0);
+    expect(
+      await db.shippingLabel.count({ where: { packages: { some: { packageId: pkg } } } }),
+    ).toBe(1);
   });
 });
 
@@ -385,7 +394,7 @@ describe("setPackageBox: what a box change keeps and clears", () => {
 
     await setPackageBox(db, packer, { packageId: pkg, box: { boxId: large.id } });
 
-    expect(await db.shippingRate.count({ where: { packageId: pkg } })).toBe(0);
+    expect(await db.shippingRate.count({ where: boxRates(pkg) })).toBe(0);
     expect((await rows(pkg))[0]?.qaVerifiedAt).not.toBeNull();
   });
 
@@ -581,6 +590,41 @@ describe("box scans (SPEC-packing A1, criterion 25)", () => {
   });
 });
 
+describe("a box change and rate sets", () => {
+  it("drops the rates of every rate set the box is in, and marks those sets stale", async () => {
+    const { packer, order } = await packing();
+    const box = await makeBox();
+    const add = () =>
+      addPackage(db, packer, { orderId: order.id, box: { boxId: box.id }, idempotencyKey: key() });
+    await add();
+    await add();
+    const { packages } = await add();
+    const [p1, p2, p3] = packages.map((p) => p.id as string);
+    const set = (key: string, ids: string[]) =>
+      db.rateSet.create({
+        data: {
+          orderId: order.id,
+          generation: 0,
+          key,
+          ratesStatus: "READY",
+          packages: { create: ids.map((packageId) => ({ packageId })) },
+        },
+      });
+    const pair = await set("1+2", [p1 as string, p2 as string]);
+    const other = await set("1+3", [p1 as string, p3 as string]);
+    await createRate(db, p1 as string, { rateSetId: pair.id });
+    await createRate(db, p1 as string, { rateSetId: other.id });
+
+    await setWeight(db, packer, { packageId: p2 as string, weightOz: 20 });
+
+    expect(await db.shippingRate.count({ where: { rateSetId: pair.id } })).toBe(0);
+    expect(await db.rateSet.findUniqueOrThrow({ where: { id: pair.id } })).toMatchObject({
+      ratesStatus: "STALE",
+    });
+    expect(await db.shippingRate.count({ where: { rateSetId: other.id } })).toBe(1);
+  });
+});
+
 describe("deletePackage", () => {
   it("returns units to unassigned and renumbers later packages", async () => {
     const { packer, order, items } = await packing([{ quantity: 3 }]);
@@ -606,10 +650,42 @@ describe("deletePackage", () => {
     });
   });
 
-  const labelOn = (packageId: string, status: "VOIDED" | "WRITTEN_OFF" | "ACTIVE") =>
+  it("drops the rate sets of the deleted box and of every box renumbered after it", async () => {
+    const { packer, order } = await packing();
+    const box = await makeBox();
+    const add = () =>
+      addPackage(db, packer, { orderId: order.id, box: { boxId: box.id }, idempotencyKey: key() });
+    await add();
+    await add();
+    const { packages } = await add();
+    const [p1, p2, p3] = packages.map((p) => ({ id: p.id, number: p.number }));
+    if (!p1 || !p2 || !p3) throw new Error("fixture");
+    for (const p of [p1, p2, p3]) {
+      await createRate(db, p.id);
+      await db.package.update({ where: { id: p.id }, data: { ratesStatus: "READY" } });
+    }
+    await createRateSet(db, order.id, [p2, p3]);
+
+    await deletePackage(db, packer, { packageId: p1.id });
+
+    // Set "1" emptied, "2" holding the box now numbered 1, "2+3": none of them fits any more.
+    expect(await db.rateSet.count({ where: { orderId: order.id } })).toBe(0);
+    expect(await db.shippingRate.count({ where: { rateSet: { orderId: order.id } } })).toBe(0);
+    const left = await db.package.findMany({
+      where: { orderId: order.id },
+      orderBy: { number: "asc" },
+      select: { id: true, number: true, ratesStatus: true },
+    });
+    expect(left).toEqual([
+      { id: p2.id, number: 1, ratesStatus: "STALE" },
+      { id: p3.id, number: 2, ratesStatus: "STALE" },
+    ]);
+  });
+
+  const labelOn = async (packageId: string, status: "VOIDED" | "WRITTEN_OFF" | "ACTIVE") =>
     db.shippingLabel.create({
       data: {
-        packageId,
+        ...(await onBox(db, packageId)),
         status,
         provider: "SHIPSTATION",
         idempotencyKey: key(),
@@ -636,6 +712,25 @@ describe("deletePackage", () => {
     expect(await db.package.count({ where: { id: pkg, discardedAt: null } })).toBe(1);
   });
 
+  it("is refused for a box a live multi-box label covers past its first", async () => {
+    const { packer, order } = await packing();
+    const box = await makeBox();
+    const add = () =>
+      addPackage(db, packer, { orderId: order.id, box: { boxId: box.id }, idempotencyKey: key() });
+    await add();
+    const { packages } = await add();
+    const [p1, p2] = packages.map((p) => p.id);
+    await createLinkedLabel(db, {
+      orderId: order.id,
+      packageIds: [id(packages[0]), id(packages[1])],
+    });
+
+    await expect(deletePackage(db, packer, { packageId: p2 as string })).rejects.toMatchObject({
+      messageKey: "errors.packing.packageHasLabels",
+    });
+    expect(await db.package.count({ where: { id: { in: [p1, p2] as string[] } } })).toBe(2);
+  });
+
   it("discards a package whose labels are all voided or written off", async () => {
     const { packer, order, items } = await packing([{ quantity: 3 }]);
     const box = await makeBox();
@@ -655,7 +750,9 @@ describe("deletePackage", () => {
     const kept = await db.package.findUniqueOrThrow({ where: { id: id(p2) } });
     expect(kept.discardedAt).not.toBeNull();
     expect(await rows(id(p2))).toHaveLength(0);
-    expect(await db.shippingLabel.count({ where: { packageId: id(p2) } })).toBe(2);
+    expect(
+      await db.shippingLabel.count({ where: { packages: { some: { packageId: id(p2) } } } }),
+    ).toBe(2);
 
     // The packed gate ignores it: the empty discarded box isn't reported.
     const view = await getPackView(db, packer, { orderId: order.id });
@@ -944,7 +1041,7 @@ describe("setWeight", () => {
 
     await setWeight(db, packer, { packageId: pkg, weightOz: 10 });
 
-    expect(await db.shippingRate.count({ where: { packageId: pkg } })).toBe(0);
+    expect(await db.shippingRate.count({ where: boxRates(pkg) })).toBe(0);
     expect((await rows(pkg))[0]?.qaVerifiedAt).not.toBeNull();
   });
 

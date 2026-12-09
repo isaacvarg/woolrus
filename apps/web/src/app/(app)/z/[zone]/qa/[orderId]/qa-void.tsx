@@ -5,6 +5,7 @@ import type { QaLabel, QaResult, QaView } from "@woolrus/contracts";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
+import { useBoxesLabel } from "@/components/shipping/use-boxes-label";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, TextField } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
@@ -12,14 +13,26 @@ import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 
 // Void label (SPEC-qa "Settling and voiding"): confirm with a reason. A void that was requested
-// but never answered (VOID_REQUESTED) can be sent again.
+// but never answered (VOID_REQUESTED) can be sent again. A label covering several boxes names the
+// others: voiding it voids theirs too, and they're quoted again (SPEC-shipment-plans "Shipping").
 
 /** Whether a void can start or be repeated for the label. */
 export const isVoidable = (label: Pick<QaLabel, "status">) =>
   label.status === "ACTIVE" || label.status === "VOID_REQUESTED";
 
-export function VoidLabelButton({ orderId, label }: { orderId: string; label: QaLabel }) {
+export function VoidLabelButton({
+  orderId,
+  label,
+  packageNumber,
+}: {
+  orderId: string;
+  label: QaLabel;
+  /** The box whose card shows the button. */
+  packageNumber: number;
+}) {
   const t = useTranslations();
+  const boxes = useBoxesLabel();
+  const others = label.packages.map((p) => p.number).filter((n) => n !== packageNumber);
   const errorMessage = useErrorMessage();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -54,6 +67,11 @@ export function VoidLabelButton({ orderId, label }: { orderId: string; label: Qa
             }}
           >
             <p>{t("qa.voidBody")}</p>
+            {others.length > 0 && (
+              <p className="alert alert-warning" data-testid="qa-void-shared">
+                {t("qa.voidShared", { boxes: boxes(others) })}
+              </p>
+            )}
             <TextField
               label={t("qa.voidReason")}
               name="reason"

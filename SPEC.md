@@ -46,6 +46,7 @@ paid orders in, pick, pack, QA, buy labels and ship from one app, with every rul
 | `combined-orders` | Combine orders to the same address (lead order owns shared boxes and label), address key and combine suggestions, combine/split before label, group-aware workflow, picking, packing, QA and Woo push, combined badge and combined order page | — (M7) | workflow, zones, store-sync, picking, packing, qa, carriers, shipping, order-activity |
 | `kits` | Kits (packs) and their components, resolving a store pack line into component lines at import, the floor-line rule, re-resolution when a kit changes, per-order correction, pack suggestions | — (M8) | store-sync, workflow, picking, packing, qa, order-activity |
 | `inserts` | Rules that add a kit or product to Woolrus orders the customer didn't buy (all orders, random %, order filters, first order, caps, date windows); per-order add and remove; never written to WooCommerce | — (M8) | kits, zones, picking, order-activity |
+| `shipment-plans` | Quote every grouping of an order's boxes into shipments, pick the cheapest plan, buy one multi-package label per shipment | — (M9) | carriers, qa, shipping, rate-history, combined-orders |
 
 Module ids are permanent. If two modules turn out to need each other, merge them rather than adding a cycle.
 The contract between two modules belongs in the **provider's** spec.
@@ -62,6 +63,7 @@ The contract between two modules belongs in the **provider's** spec.
 | **M6 Zones & freight** | `zones` → `freight` | Freight and pallet orders worked in their own area, booked by a scheduler and closed out in Woo at pickup |
 | **M7 Combined orders** | `combined-orders` | Orders to the same address picked, packed and shipped together on one label, still separate orders in Woo |
 | **M8 Packs & inserts** | `kits` → `inserts` | Packs picked, packed and shipped as their real items while orders still show what was bought; sample packs and other extras added to orders by rule |
+| **M9 Cheaper shipping** | `shipment-plans` | Multi-box orders shipped on the cheapest grouping of boxes into multi-package labels |
 
 ### Status
 
@@ -95,6 +97,7 @@ States: `not started` → `spec draft` → `spec approved` → `planned` → `in
 | `combined-orders` | M7 | [SPEC-combined-orders](docs/specs/SPEC-combined-orders.md) | [#260](https://github.com/isaacvarg/woolrus/issues/260) | done |
 | `kits` | M8 | [SPEC-kits](docs/specs/SPEC-kits.md) | [#297](https://github.com/isaacvarg/woolrus/issues/297) | done |
 | `inserts` | M8 | [SPEC-inserts](docs/specs/SPEC-inserts.md) | [#298](https://github.com/isaacvarg/woolrus/issues/298) | done |
+| `shipment-plans` | M9 | [SPEC-shipment-plans](docs/specs/SPEC-shipment-plans.md) | [#278](https://github.com/isaacvarg/woolrus/issues/278) | done |
 
 **Next up:** pick the first module in roadmap order whose dependencies are `done` and whose own state isn't `done`.
 

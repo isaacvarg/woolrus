@@ -3,8 +3,9 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { resetDb, testDb } from "../../test/db";
 import { createCarrierService, createOrder, createRate } from "../../test/factories";
 
-// The provider-neutral shipping schema (SPEC-carriers "Schema changes"). The init migration's
-// hand-written constraints must survive it, so each one is proven here.
+// The provider-neutral shipping schema (SPEC-carriers "Schema changes"). Its hand-written rate and
+// label constraints, in their rate-set and label-link forms (SPEC-shipment-plans "Model and
+// constraints"), are each proven here.
 
 const db: Db = testDb();
 afterAll(() => db.$disconnect());
@@ -17,11 +18,16 @@ async function onePackage() {
   return { order, pkg };
 }
 
-function label(packageId: string | null, returnId: string | null, status: LabelStatus = "ACTIVE") {
+/** A label for an order (covering `packageId`, if given) or a return, or for both or neither. */
+function label(
+  owner: { orderId?: string; packageId?: string; returnId?: string },
+  status: LabelStatus = "ACTIVE",
+) {
   return db.shippingLabel.create({
     data: {
-      packageId,
-      returnId,
+      orderId: owner.orderId ?? null,
+      returnId: owner.returnId ?? null,
+      ...(owner.packageId && { packages: { create: { packageId: owner.packageId, position: 1 } } }),
       status,
       provider: "SHIPSTATION",
       idempotencyKey: crypto.randomUUID(),
@@ -32,8 +38,8 @@ function label(packageId: string | null, returnId: string | null, status: LabelS
   });
 }
 
-describe("hand-written constraints from the init migration", () => {
-  it("allows at most one selected rate per package", async () => {
+describe("hand-written rate and label constraints", () => {
+  it("allows at most one selected rate per package's rate set", async () => {
     const { pkg } = await onePackage();
     await createRate(db, pkg.id, { selected: true });
     await createRate(db, pkg.id, { selected: false });
@@ -41,20 +47,26 @@ describe("hand-written constraints from the init migration", () => {
   });
 
   it("allows at most one live label per package", async () => {
-    const { pkg } = await onePackage();
-    await label(pkg.id, null, "VOIDED");
-    await label(pkg.id, null, "ACTIVE");
-    await expect(label(pkg.id, null, "PURCHASING")).rejects.toThrow();
+    const { order, pkg } = await onePackage();
+    const owner = { orderId: order.id, packageId: pkg.id };
+    await label(owner, "VOIDED");
+    await label(owner, "ACTIVE");
+    await expect(label(owner, "PURCHASING")).rejects.toThrow(
+      /shipping_label_packages_one_live_per_package|Unique constraint/,
+    );
   });
 
-  it("puts a label on exactly one of a package or a return", async () => {
-    const { order, pkg } = await onePackage();
+  it("puts a label on exactly one of an order or a return", async () => {
+    const { order } = await onePackage();
     const ret = await db.returnRequest.create({
       data: { orderId: order.id, rmaNumber: "RMA-1", reason: "Damaged" },
     });
-    await expect(label(null, null)).rejects.toThrow();
-    await expect(label(pkg.id, ret.id)).rejects.toThrow();
-    await expect(label(null, ret.id)).resolves.toMatchObject({ returnId: ret.id });
+    await expect(label({})).rejects.toThrow(/shipping_labels_one_owner/);
+    await expect(label({ orderId: order.id, returnId: ret.id })).rejects.toThrow(
+      /shipping_labels_one_owner/,
+    );
+    await expect(label({ returnId: ret.id })).resolves.toMatchObject({ returnId: ret.id });
+    await expect(label({ orderId: order.id })).resolves.toMatchObject({ orderId: order.id });
   });
 });
 
@@ -97,9 +109,9 @@ describe("provider-neutral shipping tables", () => {
   });
 
   it("makes a label id unique per provider", async () => {
-    const { pkg } = await onePackage();
-    const a = await label(pkg.id, null, "VOIDED");
-    const b = await label(pkg.id, null, "VOIDED");
+    const { order, pkg } = await onePackage();
+    const a = await label({ orderId: order.id, packageId: pkg.id }, "VOIDED");
+    const b = await label({ orderId: order.id, packageId: pkg.id }, "VOIDED");
     await db.shippingLabel.update({ where: { id: a.id }, data: { providerLabelId: "L1" } });
     await expect(
       db.shippingLabel.update({ where: { id: b.id }, data: { providerLabelId: "L1" } }),

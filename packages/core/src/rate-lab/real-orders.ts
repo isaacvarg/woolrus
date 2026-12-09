@@ -44,7 +44,8 @@ export type RealOrderRow = {
   boxId: string | null;
   orderId: string;
   orderNumber: string;
-  packageNumber: number;
+  /** The boxes the label covers, in label order ("Boxes 1+2" for a multi-box label). */
+  packageNumbers: number[];
   chargedCents: number;
 };
 
@@ -88,14 +89,20 @@ async function loadRows(
            q.id AS "quoteId", q.fetch_id AS "fetchId", q.amount_cents AS "amountCents",
            q.cheapest, c.amount_cents AS "cheapestCents",
            q.carrier_id AS "carrierId", q.service_id AS "serviceId",
-           f.dest_country AS "country", f.dest_state AS "state", f.box_id AS "boxId",
-           o.id AS "orderId", o.number AS "orderNumber", p.number AS "packageNumber",
+           f.dest_country AS "country", f.dest_state AS "state",
+           -- A multi-box label has no one box (SPEC-shipment-plans "Rate history").
+           CASE WHEN f.parcel_count = 1 THEN f.box_id END AS "boxId",
+           o.id AS "orderId", o.number AS "orderNumber", lp.numbers AS "packageNumbers",
            o.shipping_charged_cents AS "chargedCents"
     FROM shipping_labels l
     JOIN rate_quotes q ON q.id = l.rate_quote_id
     JOIN rate_fetches f ON f.id = q.fetch_id
-    JOIN packages p ON p.id = l.package_id
-    JOIN orders o ON o.id = p.order_id
+    JOIN LATERAL (
+      SELECT array_agg(p.number ORDER BY lp.position)::int[] AS numbers
+      FROM shipping_label_packages lp JOIN packages p ON p.id = lp.package_id
+      WHERE lp.label_id = l.id
+    ) lp ON lp.numbers IS NOT NULL
+    JOIN orders o ON o.id = l.order_id
     LEFT JOIN rate_quotes c ON c.fetch_id = f.id AND c.cheapest
     WHERE l.status = 'ACTIVE'
       AND l.purchased_at >= ${from} AND l.purchased_at < ${to}
@@ -235,14 +242,13 @@ async function orderLabelCosts(
 ): Promise<Map<string, number>> {
   if (orderIds.length === 0) return new Map();
   const totals = await db.$queryRaw<{ orderId: string; costCents: number }[]>`
-    SELECT p.order_id AS "orderId",
+    SELECT l.order_id AS "orderId",
            SUM(COALESCE(l.cost_cents, l.quoted_amount_cents, q.amount_cents, 0))::int AS "costCents"
-    FROM packages p
-    JOIN shipping_labels l ON l.package_id = p.id AND l.status = 'ACTIVE'
+    FROM shipping_labels l
     LEFT JOIN rate_quotes q ON q.id = l.rate_quote_id
-    WHERE p.order_id = ANY(${orderIds}::uuid[])
+    WHERE l.order_id = ANY(${orderIds}::uuid[]) AND l.status = 'ACTIVE'
       ${includeFake ? Prisma.empty : Prisma.sql`AND (q.id IS NULL OR NOT q.fake)`}
-    GROUP BY p.order_id`;
+    GROUP BY l.order_id`;
   return new Map(totals.map((t) => [t.orderId, t.costCents]));
 }
 
@@ -299,7 +305,7 @@ async function alternatives(
     labelId: row.labelId,
     orderId: row.orderId,
     orderNumber: row.orderNumber,
-    packageNumber: row.packageNumber,
+    packageNumbers: row.packageNumbers,
     purchasedAt: row.purchasedAt,
     country: row.country,
     state: row.state,

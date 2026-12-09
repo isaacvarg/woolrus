@@ -21,8 +21,16 @@ const migration = readFileSync(
 );
 
 async function runBackfill() {
-  const section = /-- backfill:begin([\s\S]*)-- backfill:end/.exec(migration)?.[1];
-  if (!section) throw new Error("migration has no backfill section");
+  const section = /-- backfill:begin([\s\S]*)-- backfill:end/
+    .exec(migration)?.[1]
+    // Labels have since moved from a package to their order (SPEC-shipment-plans, #347).
+    ?.replace(
+      `(SELECT p."order_id" FROM "shipping_labels" x JOIN "packages" p ON p."id" = x."package_id"`,
+      `(SELECT x."order_id" FROM "shipping_labels" x`,
+    );
+  if (!section?.includes(`SELECT x."order_id" FROM "shipping_labels" x`)) {
+    throw new Error("migration has no backfill section, or its label clause changed");
+  }
   const statements = section
     .split(/;\s*$/m)
     .map((s) => s.replace(/^\s*--.*$/gm, "").trim())
@@ -56,7 +64,9 @@ describe("audit order backfill", () => {
     const pkg = packages[0];
     if (!line || !pkg) throw new Error("fixture");
     const packageItem = await db.packageItem.findFirstOrThrow({ where: { packageId: pkg.id } });
-    const label = await db.shippingLabel.findFirstOrThrow({ where: { packageId: pkg.id } });
+    const label = await db.shippingLabel.findFirstOrThrow({
+      where: { packages: { some: { packageId: pkg.id } } },
+    });
     const trip = await db.packageCheckTrip.create({
       data: { packageId: pkg.id, check: "OVER_MAX", mode: "WARN" },
     });

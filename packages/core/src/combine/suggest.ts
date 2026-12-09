@@ -9,7 +9,6 @@ import type { Db, DbTx } from "@woolrus/db";
 import { AppError, forbidden } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { floorLineSql } from "../workflow/floor-lines";
-import { liveLabelStatuses } from "../workflow/gates";
 
 // Combine suggestions (SPEC-combined-orders "Address key and suggestions"): open orders with the
 // same address key in the same non-freight zone, not on hold and with no live label. A set needs a
@@ -35,7 +34,7 @@ export async function suggestCombines(db: Db | DbTx, actor: Actor): Promise<Comb
       await db.package.findMany({
         where: {
           orderId: { in: candidates.map((c) => c.id) },
-          labels: { some: { status: { in: [...liveLabelStatuses] } } },
+          labelLinks: { some: { live: true } },
         },
         select: { orderId: true },
       })

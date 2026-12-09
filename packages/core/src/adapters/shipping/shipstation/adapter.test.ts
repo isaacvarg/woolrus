@@ -20,6 +20,7 @@ import error429 from "./__fixtures__/error-429.json" with { type: "json" };
 import error500 from "./__fixtures__/error-500.json" with { type: "json" };
 import errorManifestCarrier from "./__fixtures__/error-manifest-carrier.json" with { type: "json" };
 import label from "./__fixtures__/label.json" with { type: "json" };
+import labelMulti from "./__fixtures__/label-multi.json" with { type: "json" };
 import labelsEmpty from "./__fixtures__/labels-empty.json" with { type: "json" };
 import manifestCreated from "./__fixtures__/manifest-created.json" with { type: "json" };
 import manifestInProgress from "./__fixtures__/manifest-in-progress.json" with { type: "json" };
@@ -27,6 +28,7 @@ import manifestsEmpty from "./__fixtures__/manifests-empty.json" with { type: "j
 import manifestsList from "./__fixtures__/manifests-list.json" with { type: "json" };
 import rates from "./__fixtures__/rates.json" with { type: "json" };
 import ratesError from "./__fixtures__/rates-error.json" with { type: "json" };
+import ratesMulti from "./__fixtures__/rates-multi.json" with { type: "json" };
 import voidApproved from "./__fixtures__/void-approved.json" with { type: "json" };
 import voidDeclined from "./__fixtures__/void-declined.json" with { type: "json" };
 import { ShipStationAdapter } from "./adapter";
@@ -43,14 +45,18 @@ const errorBodies = { 400: error400, 401: error401, 429: error429, 500: error500
 
 type Call = { method: string; url: URL; headers: Headers; body: unknown };
 
+/** Rate ids in `rates-multi.json`: buying one returns a multi-package label. */
+const multiRateIds = new Set(ratesMulti.rate_response.rates.map((r) => r.rate_id));
+
 /**
- * ShipStation's v2 API played back from the fixtures. Purchases are remembered by
+ * ShipStation's v2 API played back from the fixtures. A shipment of several packages is rated from
+ * `rates-multi.json`, and its rates buy `label-multi.json`. Purchases are remembered by
  * `external_shipment_id`, so a lookup finds the label bought before it, as the real API does.
  */
 function fixtureApi(overrides: Record<string, () => Response> = {}) {
   const calls: Call[] = [];
   const failures: SimulatedFailure[] = [];
-  const bought = new Map<string, typeof label>();
+  const bought = new Map<string, typeof label | typeof labelMulti>();
   const manifests: (typeof manifestCreated.manifests)[number][] = [];
 
   const fetch: typeof globalThis.fetch = async (input, init = {}) => {
@@ -68,17 +74,32 @@ function fixtureApi(overrides: Record<string, () => Response> = {}) {
     const override = overrides[route];
     if (override) return override();
     if (route === "GET /v2/carriers") return json(carriers);
-    if (route === "POST /v2/rates") return json(rates);
+    if (route === "POST /v2/rates") {
+      const { shipment } = body as { shipment: { packages: unknown[] } };
+      return json(shipment.packages.length > 1 ? ratesMulti : rates);
+    }
     if (route === "POST /v2/addresses/validate") return json(addressVerified);
     if (method === "POST" && url.pathname.startsWith("/v2/labels/rates/")) {
       const key = (body as { external_shipment_id: string }).external_shipment_id;
       const n = bought.size + 1;
-      const made = {
-        ...label,
-        label_id: `se-50000${n}`,
-        tracking_number: `1Z00000000000000${n}`,
-        external_shipment_id: key,
-      };
+      const rateId = decodeURIComponent(url.pathname.slice("/v2/labels/rates/".length));
+      const made = multiRateIds.has(rateId)
+        ? {
+            ...labelMulti,
+            label_id: `se-50001${n}`,
+            tracking_number: `1Z0000000000000${n}1`,
+            packages: labelMulti.packages.map((p) => ({
+              ...p,
+              tracking_number: `1Z0000000000000${n}${p.sequence}`,
+            })),
+            external_shipment_id: key,
+          }
+        : {
+            ...label,
+            label_id: `se-50000${n}`,
+            tracking_number: `1Z00000000000000${n}`,
+            external_shipment_id: key,
+          };
       bought.set(key, made);
       return json(made);
     }
@@ -121,7 +142,7 @@ const request: RateRequest = {
   shipFrom: contractShipFrom,
   shipTo: contractShipTo,
   residential: true,
-  package: { lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 22.5 },
+  packages: [{ lengthIn: 10, widthIn: 8, heightIn: 4, weightOz: 22.5 }],
   items: [{ sku: "SKU-1", name: "Contract item", quantity: 2 }],
   services: [
     { carrierExternalId: "se-1000001", code: "ups_ground", providerData: {} },
@@ -140,10 +161,32 @@ const purchaseInput = (idempotencyKey = "label-key-1"): PurchaseInput => ({
     providerData: {},
   },
   shipment: request,
+  packageNumbers: [1],
   idempotencyKey,
   reference: request.orderNumber,
   format: "pdf",
   size: "4x6",
+});
+
+/** Two boxes in one shipment, as `rates-multi.json` answers it. */
+const twoBoxRequest: RateRequest = {
+  ...request,
+  orderNumber: "CONTRACT-1002",
+  packages: [...request.packages, { lengthIn: 12, widthIn: 10, heightIn: 6, weightOz: 40 }],
+};
+
+const multiPurchaseInput = (idempotencyKey = "multi-key-1"): PurchaseInput => ({
+  ...purchaseInput(idempotencyKey),
+  rate: {
+    providerRateId: "se-3000011",
+    providerShipmentId: "se-2000002",
+    carrierExternalId: "se-1000001",
+    serviceCode: "ups_ground",
+    providerData: {},
+  },
+  shipment: twoBoxRequest,
+  packageNumbers: [1, 2],
+  reference: twoBoxRequest.orderNumber,
 });
 
 async function rejection(promise: Promise<unknown>): Promise<ShippingError> {
@@ -275,6 +318,35 @@ describe("ShipStation adapter", () => {
           ],
         },
       });
+    });
+
+    it("sends every box of a multi-package shipment in shipment.packages, in order", async () => {
+      const { provider, calls } = setup();
+      await provider.getRates(twoBoxRequest);
+      const body = calls.at(-1)?.body as { shipment: { packages: unknown[] } };
+      expect(body.shipment.packages).toEqual([
+        {
+          package_code: "package",
+          weight: { value: 22.5, unit: "ounce" },
+          dimensions: { unit: "inch", length: 10, width: 8, height: 4 },
+        },
+        {
+          package_code: "package",
+          weight: { value: 40, unit: "ounce" },
+          dimensions: { unit: "inch", length: 12, width: 10, height: 6 },
+        },
+      ]);
+    });
+
+    it("quotes a 2-package shipment as one rate per service, dropping a service that refuses it", async () => {
+      const { provider } = setup();
+      const quoted = await provider.getRates(twoBoxRequest);
+      // USPS answers a multi-package shipment with an invalid rate (no rate id), so it's absent.
+      expect(quoted.map((r) => [r.serviceCode, r.providerRateId, r.amountCents])).toEqual([
+        ["ups_ground", "se-3000011", 2292],
+        ["ups_next_day_air", "se-3000012", 8140],
+      ]);
+      expect(quoted.every((r) => r.providerShipmentId === "se-2000002")).toBe(true);
     });
 
     it("sends no customs block for a domestic shipment", async () => {
@@ -554,7 +626,35 @@ describe("ShipStation adapter", () => {
         currency: "USD",
         document: { url: "https://api.shipstation.com/v2/downloads/10/fixture/label-5000001.pdf" },
         shipDate: new Date("2026-10-27T00:00:00Z"),
+        packages: [{ trackingNumber: "1Z000000000000001" }],
       });
+    });
+
+    it("buys a 2-package label, keeping each package's tracking number in package order", async () => {
+      const { provider } = setup();
+      const bought = await provider.purchaseLabel(multiPurchaseInput("multi-key-1"));
+      expect(bought).toMatchObject({
+        providerLabelId: "se-500011",
+        providerShipmentId: "se-2000002",
+        trackingNumber: "1Z000000000000011",
+        costCents: 2292,
+        packages: [
+          { trackingNumber: "1Z000000000000011" },
+          { trackingNumber: "1Z000000000000012" },
+        ],
+      });
+      // findLabel reads the same packages, so a reconciled purchase keeps them too.
+      expect((await provider.findLabel("multi-key-1"))?.packages).toEqual(bought.packages);
+    });
+
+    it("orders packages by their sequence, whatever order ShipStation lists them in", async () => {
+      const reversed = { ...labelMulti, packages: [...labelMulti.packages].reverse() };
+      const { provider } = setup({ "POST /v2/labels/rates/se-3000011": () => json(reversed) });
+      const bought = await provider.purchaseLabel(multiPurchaseInput());
+      expect(bought.packages).toEqual([
+        { trackingNumber: "1Z0000000000000A1" },
+        { trackingNumber: "1Z0000000000000A2" },
+      ]);
     });
 
     it("refuses a rate without a rate id, or a key ShipStation would truncate, without a call", async () => {
@@ -771,5 +871,52 @@ describe.skipIf(!process.env.SHIPSTATION_LIVE_API_KEY)(
       });
       expect(quotes.length).toBeGreaterThan(0);
     }, 60_000);
+  },
+);
+
+// Opt-in, never in CI: buys a real 2-package label, then voids it. Only with a ShipStation
+// *sandbox* key, run by the user (it touches a real account, SPEC.md boundary):
+// `SHIPSTATION_SANDBOX_API_KEY=… pnpm --filter @woolrus/core exec vitest run src/adapters/shipping/shipstation`.
+describe.skipIf(!process.env.SHIPSTATION_SANDBOX_API_KEY)(
+  "ShipStation adapter against the sandbox: multi-package shipments",
+  () => {
+    const sandbox = new ShipStationAdapter({
+      apiKey: process.env.SHIPSTATION_SANDBOX_API_KEY ?? "",
+    });
+
+    it("rates a 2-package shipment and buys one label with a tracking number per package", async () => {
+      const list = await sandbox.listCarriers();
+      const quotes = await sandbox.getRates({
+        ...twoBoxRequest,
+        services: list.flatMap((c) =>
+          c.services
+            .filter((s) => s.domestic)
+            .map((s) => ({
+              carrierExternalId: c.externalId,
+              code: s.code,
+              providerData: s.providerData,
+            })),
+        ),
+      });
+      const rate = quotes.find((q) => q.providerRateId);
+      if (!rate) throw new Error("the sandbox quoted no 2-package rate");
+      const bought = await sandbox.purchaseLabel({
+        ...multiPurchaseInput(`sandbox-multi-${Date.now()}`),
+        rate: {
+          providerRateId: rate.providerRateId,
+          providerShipmentId: rate.providerShipmentId,
+          carrierExternalId: rate.carrierExternalId,
+          serviceCode: rate.serviceCode,
+          providerData: {},
+        },
+      });
+      try {
+        expect(bought.packages).toHaveLength(2);
+        expect(new Set(bought.packages.map((p) => p.trackingNumber)).size).toBe(2);
+        expect(bought.trackingNumber).toBe(bought.packages[0]?.trackingNumber);
+      } finally {
+        await sandbox.voidLabel(bought.providerLabelId);
+      }
+    }, 120_000);
   },
 );

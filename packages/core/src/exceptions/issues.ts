@@ -463,7 +463,7 @@ export async function linkIssueToRepack(
   const issue = await tx.qualityIssue.findUnique({ where: { id: issueId } });
   if (!issue) throw notFound();
   const label = await tx.shippingLabel.findFirst({
-    where: { id: labelId, package: { orderId: issue.orderId } },
+    where: { id: labelId, packages: { some: { package: { orderId: issue.orderId } } } },
     select: { id: true },
   });
   if (!label) throw notFound();

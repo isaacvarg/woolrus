@@ -2,6 +2,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { createLinkedLabel } from "../../test/labels";
 import { type CsvCell, csvStream } from "../csv";
 import { resolveLines } from "../kits/resolve";
 import type { CsvExport } from "../rate-lab/exports";
@@ -100,11 +101,11 @@ describe("ordersCsv", () => {
       where: { id: shipped.order.id },
       data: { createdAt: new Date("2026-11-01T06:00:00Z"), completedAt: now },
     });
-    await db.shippingLabel.updateMany({
+    await db.shippingLabelPackage.updateMany({
       where: { packageId: shipped.packages[0]?.id },
       data: { trackingNumber: "1Z999" },
     });
-    await db.shippingLabel.updateMany({
+    await db.shippingLabelPackage.updateMany({
       where: { packageId: shipped.packages[1]?.id },
       data: { trackingNumber: "VOIDED-ONE" },
     });
@@ -133,6 +134,34 @@ describe("ordersCsv", () => {
       "1001,2026-11-01T00:30:00-05:00,2026-11-01T01:00:00-05:00,COMPLETED,2,'=SUM(A1),1,2,2026-11-03T12:00:00-06:00,1Z999",
       "1002,2026-11-01T23:30:00-06:00,2026-11-02T00:00:00-06:00,PACKING,0,,1,1,,",
     ]);
+  });
+
+  it("writes a multi-box label's tracking per box, in package order", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const { order, packages } = await createOrder(db, {
+      number: "1001",
+      packages: [{}, { label: "ACTIVE" }, {}],
+    });
+    const [one, two, three] = packages.map((p) => p.id as string);
+    await db.shippingLabelPackage.updateMany({
+      where: { packageId: two },
+      data: { trackingNumber: "BOX2" },
+    });
+    // One label for boxes 1 and 3.
+    await createLinkedLabel(db, {
+      orderId: order.id,
+      packageIds: [one as string, three as string],
+      trackingNumbers: ["BOX1", "BOX3"],
+    });
+
+    const csv = await ordersCsv(
+      db,
+      admin,
+      { sort: "number", dir: "asc", timeZone: en.timeZone },
+      { locale: "en", now },
+    );
+    const row = (await lines(csv)).find((line) => line.startsWith(`${order.number},`));
+    expect(row?.endsWith(",BOX1 BOX2 BOX3")).toBe(true);
   });
 
   it("applies the search and writes Spanish headers", async () => {

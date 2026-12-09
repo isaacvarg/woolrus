@@ -218,8 +218,8 @@ test("a rule sends an imported order to Freight, where the crew picks, QAs and p
     ["PALLET", "NONE", 3],
     ["PALLET", "NONE", 1],
   ]);
-  expect(await db.shippingRate.count({ where: { package: { orderId: order.id } } })).toBe(0);
-  expect(await db.shippingLabel.count({ where: { package: { orderId: order.id } } })).toBe(0);
+  expect(await db.shippingRate.count({ where: { rateSet: { orderId: order.id } } })).toBe(0);
+  expect(await db.shippingLabel.count({ where: { orderId: order.id } })).toBe(0);
 
   // An Admin moves the parcel order to Freight from its order page: it shows in Freight's Pending.
   await signInAs(page, ["ADMIN"]);

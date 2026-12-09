@@ -1,6 +1,8 @@
 import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
+import { createRateSet } from "../../test/factories";
+import { onBox } from "../../test/labels";
 import { demoRate, verifiedQaOrder } from "../../test/qa-fixtures";
 import { AppError } from "../errors";
 import { updateSettings } from "../settings/service";
@@ -139,7 +141,7 @@ describe("Complete QA cost guard", () => {
     const first = packages[0];
     await db.shippingLabel.create({
       data: {
-        packageId: first?.id,
+        ...(await onBox(db, first?.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: "bought",
@@ -161,7 +163,7 @@ describe("Complete QA cost guard", () => {
     const { request, packages } = await ready(100, 1);
     await db.shippingLabel.create({
       data: {
-        packageId: packages[0]?.id,
+        ...(await onBox(db, packages[0]?.id)),
         status: "ACTIVE",
         provider: "SHIPSTATION",
         idempotencyKey: "bought",
@@ -200,5 +202,42 @@ describe("cost thresholds in settings", () => {
   it("labelCostCents sums selected rates", async () => {
     const { order } = await verifiedQaOrder(db, 3);
     expect(await labelCostCents(db, order.id)).toBe(1350);
+  });
+
+  it("labelCostCents counts a label covering two boxes once, through its links", async () => {
+    const { order, packages } = await verifiedQaOrder(db, 3);
+    const [p1, p2] = packages;
+    if (!p1 || !p2) throw new Error("packages");
+    const label = await db.shippingLabel.create({
+      data: {
+        ...(await onBox(db, p1.id)),
+        status: "ACTIVE",
+        provider: "SHIPSTATION",
+        idempotencyKey: "two-boxes",
+        carrierCode: "demo_ground",
+        serviceCode: "demo_ground",
+        currency: "USD",
+        costCents: 1000,
+      },
+    });
+    await db.shippingLabelPackage.create({
+      data: { labelId: label.id, packageId: p2.id, position: 2 },
+    });
+    // 1000 (boxes 1+2, once) + 450 (box 3's rate)
+    expect(await labelCostCents(db, order.id)).toBe(1450);
+  });
+
+  it("labelCostCents counts a selected rate set covering two boxes once", async () => {
+    const { order, packages, rates } = await verifiedQaOrder(db, 3);
+    const [p1, p2] = packages;
+    if (!p1 || !p2) throw new Error("packages");
+    await db.shippingRate.updateMany({
+      where: { id: { in: rates.slice(0, 2).map((r) => r.id) } },
+      data: { selected: false },
+    });
+    const group = await createRateSet(db, order.id, [p1, p2]);
+    await demoRate(db, p1.id, { rateSetId: group.id, amountCents: 700, selected: true });
+    // 700 (boxes 1+2 together) + 450 (box 3)
+    expect(await labelCostCents(db, order.id)).toBe(1150);
   });
 });

@@ -6,21 +6,14 @@ import {
   type RefreshRatesInput,
   ShipFromAddress,
 } from "@woolrus/contracts";
-import {
-  type Db,
-  type DbTx,
-  type LabelStatus,
-  Prisma,
-  type RatesStatus,
-  type WorkflowStatus,
-} from "@woolrus/db";
+import { type Db, type DbTx, Prisma, type RatesStatus, type WorkflowStatus } from "@woolrus/db";
 import { z } from "zod";
 import {
+  type Parcel,
   PROVIDER_TIMEOUT_MS,
   type ProviderId,
   providerCanPurchase,
   providerIds,
-  type RateRequest,
   type ShipAddress,
   type ShippingProvider,
 } from "../adapters/shipping/provider";
@@ -37,12 +30,12 @@ import { loadSettings } from "../settings/service";
 import { buildCustoms, customsLines, customsOrderItemInclude } from "../shipping/customs";
 import { toNumber } from "../units";
 import { isFreight, orderFlow } from "../workflow/flow";
-import { liveLabelStatuses } from "../workflow/gates";
 import { lockOrder } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { resolveShipTo } from "./address";
 import { cheapestPurchasable, compareRates } from "./compare";
 import { checkAddress, laneProviders, type ProviderOutcome, quoteParcel } from "./quote";
+import { upsertSingleRateSet } from "./rate-sets";
 
 // The rate fetch (SPEC-carriers "Rate fetch", job `rates.fetch`): every enabled provider is asked
 // for every package in parallel, and the merged rates are stored with the cheapest selected. Each
@@ -88,8 +81,8 @@ export async function requestRateFetch(
   return rateGeneration;
 }
 
-/** Locks the order and says whether `generation` is still its current one. */
-async function isCurrent(
+/** Locks the order and returns its status while `generation` is still its current one, else null. */
+export async function isCurrent(
   tx: DbTx,
   orderId: string,
   generation: number,
@@ -116,16 +109,14 @@ const orderInclude = {
     include: {
       box: true,
       items: { include: { orderItem: { include: customsOrderItemInclude } } },
-      labels: { select: { status: true } },
+      // Live labels through their links, so a box on another box's label counts.
+      labelLinks: { where: { live: true }, select: { labelId: true } },
     },
   },
 } as const satisfies Prisma.OrderInclude;
 
-const isLive = (label: { status: LabelStatus }) => liveLabelStatuses.includes(label.status);
-
 const hasLiveLabel = async (tx: DbTx, packageId: string) =>
-  (await tx.shippingLabel.count({ where: { packageId, status: { in: [...liveLabelStatuses] } } })) >
-  0;
+  (await tx.shippingLabelPackage.count({ where: { packageId, live: true } })) > 0;
 
 type FetchOrder = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 type FetchPackage = FetchOrder["packages"][number];
@@ -133,7 +124,7 @@ type FetchPackage = FetchOrder["packages"][number];
 /** The package's outer size and weight, or null when it can't be rated yet. */
 export function parcel(
   pkg: Pick<FetchPackage, "lengthIn" | "widthIn" | "heightIn" | "weightOz" | "box">,
-): RateRequest["package"] | null {
+): Parcel | null {
   const dims = (
     own: Prisma.Decimal | null,
     outer?: Prisma.Decimal | null,
@@ -153,8 +144,14 @@ export function parcel(
  */
 const withoutLiveLabel = {
   discardedAt: null,
-  labels: { none: { status: { in: [...liveLabelStatuses] } } },
+  labelLinks: { none: { live: true } },
 } as const satisfies Prisma.PackageWhereInput;
+
+/** The rates of every rate set holding one of the order's open boxes without a live label. */
+const unlabelledRates = (orderId: string) =>
+  ({
+    rateSet: { orderId, packages: { some: { package: withoutLiveLabel } } },
+  }) satisfies Prisma.ShippingRateWhereInput;
 
 /**
  * Sets every package of the order without a live label to `status`, with these errors when it's a
@@ -247,9 +244,20 @@ export async function fetchRates(
           : null;
     // A failed fetch replaces earlier rates with none, as a successful one replaces them.
     if (failure) {
-      await tx.shippingRate.deleteMany({ where: { package: { orderId, ...withoutLiveLabel } } });
+      await tx.shippingRate.deleteMany({ where: unlabelledRates(orderId) });
     }
     await markPackages(tx, orderId, failure ? "FAILED" : "FETCHING", failure ?? undefined, now);
+    // The singles select one rate per box again, so nobody has chosen a plan in this generation.
+    await tx.order.update({
+      where: { id: orderId },
+      data: {
+        plansStatus: "NONE",
+        planChosenById: null,
+        planChosenAt: null,
+        planSelectionReason: null,
+        planSelectionNote: null,
+      },
+    });
     await notifyOrderChanged(tx, { id: orderId, status });
     return failure ? "failed" : "fetching";
   });
@@ -268,7 +276,7 @@ export async function fetchRates(
 
   const asked = await Promise.all(
     order.packages
-      .filter((pkg) => !pkg.labels.some(isLive))
+      .filter((pkg) => pkg.labelLinks.length === 0)
       .map(async (pkg) => {
         const size = parcel(pkg);
         // `quoted` is the parcel the providers were asked about. Without one (no parcel yet, or
@@ -297,7 +305,7 @@ export async function fetchRates(
           lane,
           {
             ...base,
-            package: size,
+            packages: [size],
             ...(declaration && { customs: declaration.customs }),
             items: pkg.items.map((item) => ({
               sku: item.orderItem.sku,
@@ -362,11 +370,25 @@ export async function fetchRates(
             fakeProviders,
           })
         : null;
-      await tx.shippingRate.deleteMany({ where: { packageId: pkg.id } });
+      const ratesStatus = rates.length > 0 ? "READY" : "FAILED";
+      const rateSetId = await upsertSingleRateSet(tx, {
+        orderId,
+        packageId: pkg.id,
+        packageNumber: pkg.number,
+        generation,
+        ratesStatus,
+        rateErrors: errors,
+        fetchedAt: now,
+      });
+      // The box's rates in every set holding it: its single set's are replaced below, and its
+      // groupings are quoted again after the singles (`rates.groups`).
+      await tx.shippingRate.deleteMany({
+        where: { rateSet: { packages: { some: { packageId: pkg.id } } } },
+      });
       await tx.shippingRate.createMany({
         data: rates.map((rate, i) => ({
           quoteId: logged?.quoteIds[i] ?? null,
-          packageId: pkg.id,
+          rateSetId,
           provider: rate.provider,
           carrierId: rate.service.carrierId,
           serviceId: rate.service.id,
@@ -389,7 +411,7 @@ export async function fetchRates(
       await tx.package.update({
         where: { id: pkg.id },
         data: {
-          ratesStatus: rates.length > 0 ? "READY" : "FAILED",
+          ratesStatus,
           ratesFetchedAt: now,
           rateErrors: errors,
         },
@@ -399,7 +421,19 @@ export async function fetchRates(
     });
     if (!written) return stale;
   }
-  return done;
+  // Phase 2 (SPEC-shipment-plans "Quoting"): groupings of the boxes that could be quoted, on
+  // domestic orders only.
+  const groupable = asked.filter((a) => a.quoted).length;
+  if (!domestic || groupable < 2) return done;
+  const queued = await db.$transaction(async (tx) => {
+    const status = await isCurrent(tx, orderId, generation);
+    if (!status) return false;
+    await tx.order.update({ where: { id: orderId }, data: { plansStatus: "FETCHING" } });
+    await enqueue(tx, queues.ratesGroups, { orderId, generation, trigger });
+    await notifyOrderChanged(tx, { id: orderId, status });
+    return true;
+  });
+  return queued ? done : stale;
 }
 
 const toJson = (address: ShipAddress) => address as Prisma.InputJsonObject;
@@ -430,7 +464,7 @@ async function failFetch(db: Db, { orderId, generation }: RatesPayload) {
   await db.$transaction(async (tx) => {
     const status = await isCurrent(tx, orderId, generation);
     if (!status) return;
-    await tx.shippingRate.deleteMany({ where: { package: { orderId, ...withoutLiveLabel } } });
+    await tx.shippingRate.deleteMany({ where: unlabelledRates(orderId) });
     await markPackages(
       tx,
       orderId,
@@ -455,8 +489,8 @@ async function lockInQa(tx: DbTx, orderId: string) {
  */
 export async function lockRerate(tx: DbTx, orderId: string) {
   const order = await lockInQa(tx, orderId);
-  const live = await tx.shippingLabel.count({
-    where: { package: { orderId }, status: { in: [...liveLabelStatuses] } },
+  const live = await tx.shippingLabelPackage.count({
+    where: { live: true, package: { orderId } },
   });
   if (live > 0) throw new AppError("CONFLICT", "errors.qa.addressLockedByLabel");
   return order;
@@ -475,7 +509,7 @@ export async function refetch(
   const generation = await requestRateFetch(tx, orderId, trigger);
   // Freight orders have no rates to drop or fetch: nothing is marked fetching.
   if (isFreight(await orderFlow(tx, orderId))) return generation;
-  if (dropRates) await tx.shippingRate.deleteMany({ where: { package: { orderId } } });
+  if (dropRates) await tx.shippingRate.deleteMany({ where: { rateSet: { orderId } } });
   await tx.package.updateMany({
     where: { orderId, ...withoutLiveLabel },
     data: { ratesStatus: "FETCHING" },
@@ -499,15 +533,15 @@ export async function refreshRates(
     if (isFreight(await orderFlow(tx, orderId))) {
       throw new AppError("CONFLICT", "errors.carriers.freightNoRates");
     }
-    const labels = await tx.shippingLabel.findMany({
-      where: { package: { orderId }, status: { in: [...liveLabelStatuses] } },
-      select: { status: true, packageId: true },
+    const links = await tx.shippingLabelPackage.findMany({
+      where: { live: true, package: { orderId } },
+      select: { packageId: true, label: { select: { status: true } } },
     });
-    if (labels.some((l) => l.status === "PURCHASING")) {
+    if (links.some((l) => l.label.status === "PURCHASING")) {
       throw new AppError("CONFLICT", "errors.qa.purchaseInProgress");
     }
     const packages = await tx.package.count({ where: { orderId, discardedAt: null } });
-    if (packages > 0 && new Set(labels.map((l) => l.packageId)).size === packages) {
+    if (packages > 0 && new Set(links.map((l) => l.packageId)).size === packages) {
       throw new AppError("CONFLICT", "errors.qa.allPackagesLabelled");
     }
     const generation = await refetch(tx, orderId, "REFRESH");
@@ -558,13 +592,23 @@ export async function getOrderShipping(
           ratesStatus: true,
           ratesFetchedAt: true,
           rateErrors: true,
-          rates: {
-            include: {
-              carrier: { select: { name: true, label: true } },
-              service: { select: { label: true } },
+          // The box's own rates: those of its single-package set.
+          rateSets: {
+            where: { rateSet: { key: { not: { contains: "+" } } } },
+            select: {
+              rateSet: {
+                select: {
+                  rates: {
+                    include: {
+                      carrier: { select: { name: true, label: true } },
+                      service: { select: { label: true } },
+                    },
+                  },
+                },
+              },
             },
           },
-          labels: { where: { status: { in: [...liveLabelStatuses] } }, select: { id: true } },
+          labelLinks: { where: { live: true }, select: { labelId: true } },
         },
       },
     },
@@ -573,7 +617,7 @@ export async function getOrderShipping(
   const quoteOnly = await quoteOnlyProviders(db);
   return {
     orderId: order.id,
-    refreshable: order.status === "QA" && order.packages.every((p) => p.labels.length === 0),
+    refreshable: order.status === "QA" && order.packages.every((p) => p.labelLinks.length === 0),
     shipTo: {
       status: order.shipToStatus,
       address: storedAddress(order.shipTo),
@@ -582,8 +626,9 @@ export async function getOrderShipping(
       checkedAt: order.shipToCheckedAt,
     },
     packages: order.packages.map((pkg) => {
-      const cheapest = cheapestPurchasable(pkg.rates, quoteOnly);
-      const selected = pkg.rates.find((rate) => rate.selected);
+      const rates = pkg.rateSets.flatMap((member) => member.rateSet.rates);
+      const cheapest = cheapestPurchasable(rates, quoteOnly);
+      const selected = rates.find((rate) => rate.selected);
       return {
         id: pkg.id,
         number: pkg.number,
@@ -593,7 +638,7 @@ export async function getOrderShipping(
         rateErrors: storedErrors.parse(pkg.rateErrors),
         selectionReason: selected?.selectionReason ?? null,
         selectionNote: selected?.selectionNote ?? null,
-        rates: [...pkg.rates].sort(compareRates).map((rate) => ({
+        rates: [...rates].sort(compareRates).map((rate) => ({
           id: rate.id,
           provider: rate.provider,
           carrierName: rate.carrier.label ?? rate.carrier.name,

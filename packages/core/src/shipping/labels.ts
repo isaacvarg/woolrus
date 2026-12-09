@@ -12,6 +12,7 @@ import { type VoidLabelOptions, voidLabelStep } from "../qa/labels";
 import type { QaOptions } from "../qa/queries";
 import { lockOrder } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
+import { byFirstBox, firstBox, labelBoxes } from "./label-links";
 
 // Labels stuck in Ready because their void was rejected or never answered (SPEC-shipping
 // "Repack (write-off)", SRS §7.1 #6). Retry asks the provider again; an admin who has checked
@@ -54,9 +55,9 @@ export async function writeOffLabel(
   return db.$transaction(async (tx) => {
     const found = await tx.shippingLabel.findUnique({
       where: { id: labelId },
-      select: { package: { select: { orderId: true } } },
+      select: { orderId: true },
     });
-    const orderId = found?.package?.orderId;
+    const orderId = found?.orderId;
     if (!orderId) throw notFound();
     const order = await lockOrder(tx, orderId);
 
@@ -91,19 +92,19 @@ export async function stuckLabels(
 ): Promise<StuckLabels> {
   assertCan(actor, "order.repack");
   const labels = await db.shippingLabel.findMany({
-    where: { status: { in: [...stuckStatuses] }, package: { orderId } },
+    where: { status: { in: [...stuckStatuses] }, orderId },
     select: {
       id: true,
       status: true,
       error: true,
       voidReason: true,
-      package: { select: { number: true } },
+      createdAt: true,
+      ...labelBoxes,
     },
-    orderBy: [{ package: { number: "asc" } }, { createdAt: "asc" }],
   });
-  const items = labels.map((l) => ({
+  const items = byFirstBox(labels).map((l) => ({
     id: l.id,
-    packageNumber: l.package?.number ?? 0,
+    packageNumber: firstBox(l),
     status: l.status as StuckLabels["labels"][number]["status"],
     error: l.error,
     voidReason: l.voidReason,

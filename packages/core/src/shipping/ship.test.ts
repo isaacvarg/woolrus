@@ -26,7 +26,7 @@ const readyOrder = (printCount = 1, label: "ACTIVE" | "VOIDED" | "NONE" = "ACTIV
     packages: [label === "NONE" ? {} : { label }],
   }).then(async (built) => {
     await db.shippingLabel.updateMany({
-      where: { package: { orderId: built.order.id } },
+      where: { orderId: built.order.id },
       data: { printCount },
     });
     return built.order;

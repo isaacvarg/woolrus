@@ -19,14 +19,14 @@ import { AppError } from "../errors";
 import { type Actor, can } from "../permissions";
 import { loadSettings } from "../settings/service";
 import { buildCustoms, customsLines, customsOrderItemInclude } from "../shipping/customs";
-import { liveLabelStatuses } from "../workflow/gates";
 import { lockUnit } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { transition } from "../workflow/service";
 import { isStored } from "./complete";
+import { selectedRateSets } from "./shipments";
 
 // The `labels.purchase` job (SPEC-qa "The labels.purchase job"). Complete QA already recorded a
-// PURCHASING label per package; this buys each one, copies its PDF into our storage and moves the
+// PURCHASING label per shipment; this buys each one, copies its PDF into our storage and moves the
 // order to Ready as the user who pressed the button. The intent is written before every paid call
 // (NFR-REL-02), so a retry looks the label up before it can buy twice.
 
@@ -64,21 +64,23 @@ type Outcome =
   /** Worth another attempt: the provider or storage failed in a way that may pass. */
   | { kind: "retry"; error: unknown };
 
+/** The packages a label covers, through its links, in the provider's request order. */
 const labelInclude = {
-  package: {
+  packages: {
+    orderBy: { position: "asc" },
     include: {
-      box: true,
-      items: { include: { orderItem: { include: customsOrderItemInclude } } },
-      rates: {
-        where: { selected: true },
-        include: { carrier: true, service: true },
+      package: {
+        include: {
+          box: true,
+          items: { include: { orderItem: { include: customsOrderItemInclude } } },
+        },
       },
     },
   },
 } as const satisfies Prisma.ShippingLabelInclude;
 
 type Label = Prisma.ShippingLabelGetPayload<{ include: typeof labelInclude }>;
-type LabelPackage = NonNullable<Label["package"]>;
+type LabelPackage = Label["packages"][number]["package"];
 
 /**
  * The reference a label carries: the order number, or for a combined order the lead's number plus
@@ -133,26 +135,29 @@ class Purchase {
     return { kind: "settled" };
   }
 
-  /** The shipment the provider books from, rebuilt from the package and the order. */
-  private async shipment(pkg: LabelPackage): Promise<RateRequest | ErrorCode> {
+  /** The shipment the provider books from, rebuilt from the label's packages and the order. */
+  private async shipment(packages: readonly LabelPackage[]): Promise<RateRequest | ErrorCode> {
     // The lead's: its ship-to serves its combined order (SPEC-combined-orders "QA, rates and labels").
     const order = await this.db.order.findUniqueOrThrow({ where: { id: this.orderId } });
     const to = resolveShipTo({ shippingAddress: order.shipTo, billingAddress: null });
     const from = ShipFromAddress.safeParse((await loadSettings(this.db)).shipFromAddress);
-    const size = parcel(pkg);
-    if (to.kind !== "complete" || !size) return "errors.carriers.packageIncomplete";
+    const sizes = packages.map(parcel);
+    if (to.kind !== "complete" || sizes.some((size) => size === null)) {
+      return "errors.carriers.packageIncomplete";
+    }
     if (!from.success) return "errors.carriers.noShipFrom";
     const shipTo: ShipAddress = to.address;
     const abroad = shipTo.country !== from.data.country;
-    const declaration = abroad ? buildCustoms(customsLines(pkg.items)) : null;
+    const items = packages.flatMap((pkg) => pkg.items);
+    const declaration = abroad ? buildCustoms(customsLines(items)) : null;
     if (declaration && !declaration.complete) return "errors.shipping.customsIncomplete";
     return {
       orderNumber: await labelReference(this.db, order),
       shipFrom: from.data,
       shipTo,
       residential: order.shipToResidential ?? !shipTo.company,
-      package: size,
-      items: pkg.items.map((item) => ({
+      packages: sizes.filter((size) => size !== null),
+      items: items.map((item) => ({
         sku: item.orderItem.sku,
         name: item.orderItem.name,
         quantity: item.quantity,
@@ -162,13 +167,69 @@ class Purchase {
     };
   }
 
+  /** The selected rate of the rate set covering exactly the label's packages. */
+  private async selectedRate(packages: readonly LabelPackage[]) {
+    const ids = packages.map((pkg) => pkg.id);
+    const sets = await selectedRateSets(this.db, ids);
+    const same = (set: { packageIds: readonly string[] }) =>
+      set.packageIds.length === ids.length && ids.every((id) => set.packageIds.includes(id));
+    return sets.find(same)?.rate;
+  }
+
+  /**
+   * The provider ids to buy with. Alike shipments are quoted once and the answer copied to each
+   * set (SPEC-shipment-plans "Quoting"), so two shipments of one plan can hold the same provider
+   * rate, which a provider buying by rate id sells once. A grouping's rate that another of the
+   * order's selected shipments also holds is quoted again for this shipment alone; null when that
+   * quote no longer offers the service at the selected price or less.
+   */
+  private async rateIds(
+    provider: ShippingProvider,
+    rate: NonNullable<Awaited<ReturnType<Purchase["selectedRate"]>>>,
+    shipment: RateRequest,
+  ): Promise<{ providerRateId?: string; providerShipmentId?: string } | null> {
+    const own = {
+      providerRateId: rate.providerRateId ?? undefined,
+      providerShipmentId: rate.providerShipmentId ?? undefined,
+    };
+    // Only groupings are copied: a one-box set's rate is its own quote.
+    if (!rate.providerRateId) return own;
+    if ((await this.db.rateSetPackage.count({ where: { rateSetId: rate.rateSetId } })) < 2) {
+      return own;
+    }
+    const shared = await this.db.shippingRate.count({
+      where: {
+        id: { not: rate.id },
+        selected: true,
+        providerRateId: rate.providerRateId,
+        rateSet: { orderId: this.orderId },
+      },
+    });
+    if (shared === 0) return own;
+    const service = {
+      carrierExternalId: rate.carrier.externalId,
+      code: rate.service.code,
+      providerData: z.record(z.string(), z.unknown()).catch({}).parse(rate.service.providerData),
+    };
+    const quotes = await withTimeout(
+      provider.getRates({ ...shipment, services: [service] }),
+      this.timeoutMs,
+    );
+    const fresh = quotes.find(
+      (q) => q.carrierExternalId === service.carrierExternalId && q.serviceCode === service.code,
+    );
+    // QA and the cost guard approved the selected price: a dearer one is a changed rate.
+    if (!fresh?.providerRateId || fresh.amountCents > rate.amountCents) return null;
+    return { providerRateId: fresh.providerRateId, providerShipmentId: fresh.providerShipmentId };
+  }
+
   /** Settles one label; never throws, so one package can't stop the others. */
   async settle(label: Label): Promise<Outcome> {
     try {
       if (label.status === "ACTIVE") return await this.copyPdf(label);
       if (label.error === unknownKey) return { kind: "settled" }; // waits for a person
-      const pkg = label.package;
-      if (!pkg) return await this.fail(label, "errors.carriers.packageIncomplete");
+      const packages = label.packages.map((link) => link.package);
+      if (packages.length === 0) return await this.fail(label, "errors.carriers.packageIncomplete");
       const provider = this.deps.providers.find((p) => p.id === label.provider);
       if (!provider) return await this.fail(label, "errors.qa.providerUnavailable");
 
@@ -181,12 +242,14 @@ class Purchase {
         if (found) return await this.bought(label, found);
       }
 
-      const rate = pkg.rates[0];
+      const rate = await this.selectedRate(packages);
       if (!rate || (rate.expiresAt && rate.expiresAt <= this.now)) {
         return await this.fail(label, "errors.qa.rateExpired");
       }
-      const shipment = await this.shipment(pkg);
+      const shipment = await this.shipment(packages);
       if (typeof shipment === "string") return await this.fail(label, shipment);
+      const ids = await this.rateIds(provider, rate, shipment);
+      if (!ids) return await this.fail(label, "errors.qa.rateExpired");
 
       // The intent, committed before the paid call. Compare-and-set on what this run read, so a
       // second job racing on the same label sees the claim and doesn't buy: the first run
@@ -203,8 +266,7 @@ class Purchase {
       const purchased = await withTimeout(
         provider.purchaseLabel({
           rate: {
-            providerRateId: rate.providerRateId ?? undefined,
-            providerShipmentId: rate.providerShipmentId ?? undefined,
+            ...ids,
             carrierExternalId: rate.carrier.externalId,
             serviceCode: rate.service.code,
             providerData: z
@@ -225,7 +287,7 @@ class Purchase {
               },
             ],
           },
-          packageNumber: pkg.number,
+          packageNumbers: packages.map((pkg) => pkg.number),
           idempotencyKey: label.idempotencyKey,
           reference: shipment.orderNumber,
           format: "pdf",
@@ -291,13 +353,21 @@ class Purchase {
           errorReason: null,
         },
       });
+      // One tracking number per box, in request order (the links' position order).
+      for (const [i, link] of label.packages.entries()) {
+        const trackingNumber = purchased.packages[i]?.trackingNumber ?? purchased.trackingNumber;
+        await tx.shippingLabelPackage.update({
+          where: { labelId_packageId: { labelId: label.id, packageId: link.packageId } },
+          data: { trackingNumber },
+        });
+      }
       await recordAudit(tx, this.actor, {
         entityType: "ShippingLabel",
         entityId: label.id,
         action: "label.purchase",
         orderId: this.orderId,
         after: {
-          packageId: label.packageId,
+          packageIds: label.packages.map((link) => link.packageId),
           trackingNumber: purchased.trackingNumber,
           costCents: purchased.costCents ?? label.quotedAmountCents,
           quotedAmountCents: label.quotedAmountCents,
@@ -361,15 +431,17 @@ class Purchase {
       const packages = await tx.package.findMany({
         where: { orderId: this.orderId },
         select: {
-          labels: {
-            where: { status: { in: [...liveLabelStatuses] } },
-            select: { status: true, storageKey: true },
+          labelLinks: {
+            where: { live: true },
+            select: { label: { select: { status: true, storageKey: true } } },
           },
         },
       });
       if (
         packages.length === 0 ||
-        !packages.every((p) => p.labels.length > 0 && p.labels.every(isStored))
+        !packages.every(
+          (p) => p.labelLinks.length > 0 && p.labelLinks.every(({ label }) => isStored(label)),
+        )
       ) {
         return;
       }
@@ -414,7 +486,7 @@ export async function purchaseLabels(
 
   const labels = await db.shippingLabel.findMany({
     where: {
-      package: { orderId },
+      orderId,
       OR: [{ status: "PURCHASING" }, { status: "ACTIVE", storageKey: null }],
     },
     include: labelInclude,
