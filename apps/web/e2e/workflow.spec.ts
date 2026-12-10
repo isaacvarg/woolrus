@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import en from "@woolrus/i18n/messages/en.json" with { type: "json" };
 import { signInAs } from "./support/auth";
-import { openNav } from "./support/nav";
+import { openConfigs, openNav } from "./support/nav";
 import {
   changeOrderQuietly,
   chooseOrderAction,
@@ -611,7 +611,7 @@ test("a Picker has no Priority rules link and is refused at the page", async ({ 
   // By text: Next's route announcer is an (empty) alert too.
   await expect(page.getByRole("alert").filter({ hasText: en.errors.forbidden })).toBeVisible();
   await expect(page.getByRole("table", { name: "Priority rules" })).toHaveCount(0);
-  await openNav(page);
+  await openConfigs(page);
   await expect(page.getByRole("link", { name: "Priority rules" })).toHaveCount(0);
 });
 

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import en from "@woolrus/i18n/messages/en.json" with { type: "json" };
 import { signInAs } from "./support/auth";
-import { openNav } from "./support/nav";
+import { openConfigs } from "./support/nav";
 import { withSettingsLock } from "./support/settings-lock";
 
 // Settings → Shipping against the fake providers (SHIPPING_PROVIDERS=fake): they accept any
@@ -228,8 +228,8 @@ test("a QA user has no Shipping settings link and is refused at /settings/shippi
 }) => {
   await signInAs(page, ["QA"]);
   await page.goto("/boxes");
-  await openNav(page);
-  await expect(page.getByRole("link", { name: "Boxes" })).toBeVisible();
+  await openConfigs(page);
+  await expect(page.getByRole("link", { name: "Boxes", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Shipping", exact: true })).toHaveCount(0);
 
   await page.goto("/settings/shipping");
@@ -237,7 +237,7 @@ test("a QA user has no Shipping settings link and is refused at /settings/shippi
   await expect(page.getByRole("region", { name: "ShipStation" })).toHaveCount(0);
 });
 
-test("an admin reaches Shipping from the nav, and Integrations no longer shows ShipStation", async ({
+test("an admin reaches Shipping from Configs, and Integrations no longer shows ShipStation", async ({
   page,
 }) => {
   await signInAs(page, ["ADMIN"]);
@@ -245,7 +245,7 @@ test("an admin reaches Shipping from the nav, and Integrations no longer shows S
   await expect(page.getByRole("region", { name: "Lumexia" })).toBeVisible();
   await expect(page.getByRole("region", { name: "ShipStation" })).toHaveCount(0);
 
-  await openNav(page);
+  await openConfigs(page);
   await page.getByRole("link", { name: "Shipping", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Shipping", level: 1 })).toBeVisible();
   await expect(card(page, "ShipStation")).toBeVisible();

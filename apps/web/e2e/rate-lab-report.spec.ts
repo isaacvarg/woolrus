@@ -170,7 +170,7 @@ test("the run report opens from the run page and prints with no nav, within the 
   await expect.poll(() => page.evaluate(() => (window as { printed?: number }).printed)).toBe(1);
 
   // No app nav, and the print button itself is hidden in print.
-  await expect(page.getByRole("link", { name: "Boxes" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Configs" })).toHaveCount(0);
   await expect(page.locator(".drawer-side")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeHidden();
   const overflow = await page.evaluate(() => {

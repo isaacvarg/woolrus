@@ -1,7 +1,7 @@
 import { type BrowserContext, expect, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
-import { openNav } from "./support/nav";
+import { openConfigs } from "./support/nav";
 import { findUserRow } from "./support/users";
 
 const db = createDb();
@@ -30,8 +30,8 @@ async function bearerToken(context: BrowserContext): Promise<string> {
 test("only users who manage users see the Users nav entry and page", async ({ page }) => {
   await signInAs(page, ["PACKER"]);
   await page.goto("/");
-  await openNav(page);
-  await expect(page.getByRole("link", { name: "Users" })).toHaveCount(0);
+  await openConfigs(page);
+  await expect(page.getByRole("link", { name: "Users", exact: true })).toHaveCount(0);
   await page.goto("/users");
   await expect(page.getByText("You don't have permission to do that.")).toBeVisible();
 });
@@ -53,8 +53,8 @@ test("an admin changes a user's roles, deactivates them and reactivates them", a
   expect((await request.get("/api/v1/me", asBearer)).status()).toBe(200);
 
   await page.goto("/");
-  await openNav(page);
-  await page.getByRole("link", { name: "Users" }).click();
+  await openConfigs(page);
+  await page.getByRole("link", { name: "Users", exact: true }).click();
   const row = await findUserRow(page, ana.name);
   await expect(row).toContainText("Picker", slowRender);
   await expect(row).toContainText("Active", slowRender);

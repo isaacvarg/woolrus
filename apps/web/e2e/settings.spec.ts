@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import en from "@woolrus/i18n/messages/en.json" with { type: "json" };
 import es from "@woolrus/i18n/messages/es.json" with { type: "json" };
 import { signInAs } from "./support/auth";
-import { openNav } from "./support/nav";
+import { openConfigs } from "./support/nav";
 import { withSettingsLock } from "./support/settings-lock";
 
 // There is one settings row, and the desktop and tablet projects run in parallel. Tests that change
@@ -99,9 +99,9 @@ test("correcting a field the server rejected clears only its message and lets th
 test("a Picker has no Settings link and is refused at /settings", async ({ page }) => {
   await signInAs(page, ["PICKER"]);
   await page.goto("/boxes");
-  await openNav(page);
-  await expect(page.getByRole("link", { name: "Boxes" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await openConfigs(page);
+  await expect(page.getByRole("link", { name: "Boxes", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
 
   await page.goto("/settings");
   await expect(page.getByText("You don't have permission to do that.")).toBeVisible();
@@ -111,8 +111,8 @@ test("a Picker has no Settings link and is refused at /settings", async ({ page 
 test("an admin sees the Settings link", async ({ page }) => {
   await signInAs(page, ["ADMIN"]);
   await page.goto("/boxes");
-  await openNav(page);
-  await page.getByRole("link", { name: "Settings" }).click();
+  await openConfigs(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
 });
 

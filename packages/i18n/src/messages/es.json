@@ -32,7 +32,6 @@
     "shippingSettings": "Envíos",
     "packingChecks": "Controles de empaque",
     "activityVisibility": "Visibilidad de la actividad",
-    "sync": "Sincronización",
     "users": "Usuarios",
     "stations": "Estaciones",
     "openMenu": "Abrir menú",
@@ -3655,5 +3654,24 @@
     "size": "{length} × {width} × {height} in",
     "weight": "{weight} lb",
     "qrLabel": "Código QR del pedido {number}"
+  },
+  "configs": {
+    "title": "Configuración",
+    "hints": {
+      "boxes": "Tamaños y pesos de cajas para empacar.",
+      "users": "Invita personas y asigna sus roles.",
+      "stations": "Dispositivos compartidos y sus reglas de bloqueo.",
+      "settings": "Tienda, integraciones y grupos de surtido.",
+      "zones": "Zonas del almacén y qué pedidos van a cada una.",
+      "kits": "Productos que se envían como paquete.",
+      "inserts": "Volantes y regalos que se añaden a los paquetes.",
+      "freight": "Transportistas de carga y envíos en tarima.",
+      "priorityRules": "Qué pedidos se surten primero.",
+      "shipping": "Proveedores de etiquetas, paqueterías y tarifas.",
+      "packingChecks": "Lo que se confirma antes de cerrar el paquete.",
+      "activity": "Quién puede ver la actividad de quién.",
+      "customs": "Descripciones aduaneras y códigos HS de productos.",
+      "lumexia": "Vincula productos con sus artículos de Lumexia."
+    }
   }
 }

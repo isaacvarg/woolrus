@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { signInAs } from "./support/auth";
-import { openNav } from "./support/nav";
+import { openConfigs } from "./support/nav";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 import {
   ensureShipFrom,
@@ -96,8 +96,8 @@ test("an admin sets up both providers, packing rates from both, the QA user re-r
 
     // A QA user has no way into Settings → Shipping.
     await qa.goto("/boxes");
-    await openNav(qa);
-    await expect(qa.getByRole("link", { name: "Boxes" })).toBeVisible();
+    await openConfigs(qa);
+    await expect(qa.getByRole("link", { name: "Boxes", exact: true })).toBeVisible();
     await expect(qa.getByRole("link", { name: "Shipping", exact: true })).toHaveCount(0);
 
     await withSettingsLock(async () => {

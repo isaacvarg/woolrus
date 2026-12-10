@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { hashPin } from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { followMagicLink, signInAs } from "./support/auth";
-import { openNav } from "./support/nav";
+import { openConfigs, openNav } from "./support/nav";
 import { chooseTile } from "./support/stations";
 import { findUserRow } from "./support/users";
 
@@ -38,11 +38,12 @@ test("desktop: an invited user signs in with their role's nav, and deactivation 
   await invitee.clock.install();
   await followMagicLink(invitee, email);
   await expect(invitee).toHaveURL("/");
-  const nav = invitee.getByRole("navigation");
-  await expect(nav.getByRole("link", { name: "Boxes" })).toBeVisible();
-  for (const adminOnly of ["Users", "Stations", "Settings", "Sync"]) {
-    await expect(nav.getByRole("link", { name: adminOnly, exact: true })).toHaveCount(0);
+  await openConfigs(invitee);
+  await expect(invitee.getByRole("link", { name: "Boxes", exact: true })).toBeVisible();
+  for (const adminOnly of ["Users", "Stations", "Settings"]) {
+    await expect(invitee.getByRole("link", { name: adminOnly, exact: true })).toHaveCount(0);
   }
+  await expect(invitee.locator('a[href="/sync"]')).toHaveCount(0);
 
   // The admin deactivates them.
   await page.goto("/users");
