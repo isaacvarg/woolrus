@@ -42,6 +42,8 @@ export type RealOrderRow = {
   serviceId: string;
   country: string;
   state: string | null;
+  /** The order's ship-to postal code, else its Woo shipping address's. */
+  zip: string | null;
   boxId: string | null;
   /** The boxes as quoted, in label order: outer inches (or the package's own size) and ounces. */
   parcels: QuotedParcel[];
@@ -62,6 +64,7 @@ export type FreightSpendRow = {
   pallets: number;
   country: string;
   state: string | null;
+  zip: string | null;
   orderId: string;
   orderNumber: string;
 };
@@ -93,6 +96,7 @@ async function loadRows(
            q.cheapest, c.amount_cents AS "cheapestCents",
            q.carrier_id AS "carrierId", q.service_id AS "serviceId",
            f.dest_country AS "country", f.dest_state AS "state",
+           NULLIF(COALESCE(o.ship_to, o.shipping_address)->>'postalCode', '') AS "zip",
            -- A multi-box label has no one box (SPEC-shipment-plans "Rate history").
            CASE WHEN f.parcel_count = 1 THEN f.box_id END AS "boxId",
            CASE WHEN f.parcel_count > 1 THEN f.parcels
@@ -126,6 +130,7 @@ async function loadFreight(db: DbTx, { from, to }: Range): Promise<FreightSpendR
              WHERE p.order_id = o.id AND p.kind = 'PALLET' AND p.discarded_at IS NULL)::int AS "pallets",
            UPPER(COALESCE(o.ship_to, o.shipping_address)->>'country') AS "country",
            NULLIF(UPPER(COALESCE(o.ship_to, o.shipping_address)->>'state'), '') AS "state",
+           NULLIF(COALESCE(o.ship_to, o.shipping_address)->>'postalCode', '') AS "zip",
            o.id AS "orderId", o.number AS "orderNumber"
     FROM freight_bookings b
     JOIN orders o ON o.id = b.order_id
