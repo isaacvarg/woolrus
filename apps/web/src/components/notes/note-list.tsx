@@ -23,12 +23,13 @@ import { type VoiceMemo, VoicePlayer, VoiceRecorder } from "./voice-recorder";
 const photosOf = (note: Note) => note.attachments.filter((a) => a.kind === "IMAGE");
 const voiceOf = (note: Note) => note.attachments.find((a) => a.kind === "VOICE");
 
-const kinds: NoteTargetKind[] = ["order", "item", "package", "issue"];
+const kinds: NoteTargetKind[] = ["order", "item", "package", "issue", "return"];
 const filterLabel = {
   order: "notes.filterOrder",
   item: "notes.filterItem",
   package: "notes.filterPackage",
   issue: "notes.filterIssue",
+  return: "notes.filterReturn",
 } as const;
 
 /** How a target reads: "Line: Lavender soap ×2". */
@@ -62,11 +63,14 @@ export function NoteList({
   orderId,
   canWriteCustomer,
   issueId,
+  returnId,
 }: {
   orderId: string;
   canWriteCustomer: boolean;
   /** Shows only the notes on this quality issue, without the target filter. */
   issueId?: string;
+  /** Shows only the notes on this return, without the target filter. */
+  returnId?: string;
 }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
@@ -77,17 +81,22 @@ export function NoteList({
 
   if (notes.isPending) return <p>{t("common.loading")}</p>;
   if (notes.error) return <p className="text-error">{errorMessage(notes.error)}</p>;
-  const shown = issueId
-    ? notes.data.filter((n) => n.target.kind === "issue" && n.target.id === issueId)
+  const only = issueId
+    ? { kind: "issue", id: issueId }
+    : returnId
+      ? { kind: "return", id: returnId }
+      : null;
+  const shown = only
+    ? notes.data.filter((n) => n.target.kind === only.kind && n.target.id === only.id)
     : notes.data;
   if (shown.length === 0) return <p>{t("notes.empty")}</p>;
 
   const groups = groupByTarget(shown).filter(
-    (g) => issueId || filter === "all" || g.target.kind === filter,
+    (g) => only || filter === "all" || g.target.kind === filter,
   );
   return (
     <div className="space-y-3">
-      {!issueId && (
+      {!only && (
         <ToggleButtonGroup
           aria-label={t("notes.filter")}
           selectionMode="single"

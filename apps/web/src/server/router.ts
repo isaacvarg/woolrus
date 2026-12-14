@@ -63,6 +63,7 @@ import {
   dismissFailedJob,
   duplicateLabAddress,
   duplicateLabParcel,
+  findReturnable,
   finishBatch,
   freightBoard,
   freightCounts,
@@ -166,6 +167,7 @@ import {
   quoteOneOff,
   reactivateUser,
   realOrders,
+  receiveReturn,
   recheckAddress,
   recheckLabAddress,
   redeemStationSetupCode,
@@ -973,6 +975,12 @@ export const router = implementer.router({
     ),
     reject: api.returns.reject.handler(async ({ input, context }) =>
       rejectReturn(db, context.actor, input, { providers: await createShippingProviders(db) }),
+    ),
+    find: api.returns.find.handler(({ input, context }) =>
+      findReturnable(db, context.actor, input),
+    ),
+    receive: api.returns.receive.handler(({ input, context }) =>
+      receiveReturn(db, context.actor, input),
     ),
     forOrder: api.returns.forOrder.handler(({ input, context }) =>
       orderReturns(db, context.actor, input),

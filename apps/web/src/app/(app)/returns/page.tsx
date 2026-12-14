@@ -1,5 +1,6 @@
 import { can } from "@woolrus/core";
 import { getTranslations } from "next-intl/server";
+import { ReceiveBox } from "@/components/returns/receive-box";
 import { currentActor } from "@/server/actor";
 import { ReturnsList, type ReturnsTab } from "./returns-list";
 
@@ -27,7 +28,10 @@ export default async function ReturnsPage({ searchParams }: PageProps<"/returns"
 
   return (
     <section className="mx-auto max-w-6xl space-y-6">
-      <h1 className="text-3xl font-bold">{t("returns.list.title")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold">{t("returns.list.title")}</h1>
+        <ReceiveBox />
+      </div>
       <ReturnsList tabs={tabs} initialTab={initialTab} />
     </section>
   );

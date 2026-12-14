@@ -14,6 +14,16 @@ export const returnActions = defineActions({
     groups: false,
     describe: (row) => ({ params: { rma: field(row.after, "rmaNumber") }, target: null }),
   },
+  "return.receive": {
+    category: "problems",
+    groups: false,
+    describe: (row) => ({ params: { rma: field(row.after, "rmaNumber") }, target: null }),
+  },
+  "return.inspect": {
+    category: "problems",
+    groups: false,
+    describe: (row) => ({ params: { rma: field(row.after, "rmaNumber") }, target: null }),
+  },
   "return.label": {
     category: "problems",
     groups: false,

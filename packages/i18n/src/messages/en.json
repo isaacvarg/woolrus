@@ -1731,7 +1731,8 @@
       "order": "Order #{label}",
       "item": "Line: {label}",
       "package": "Package {label}",
-      "issue": "Issue: {label}"
+      "issue": "Issue: {label}",
+      "return": "Return {label}"
     },
     "filter": "Show notes on",
     "filterAll": "All",
@@ -1764,7 +1765,8 @@
     "removeVoice": "Remove voice memo",
     "keepVoice": "Keep voice memo",
     "voiceCapped": "Recording stopped at the 5-minute limit.",
-    "micUnavailable": "Can't use the microphone. Allow it for this site and try again."
+    "micUnavailable": "Can't use the microphone. Allow it for this site and try again.",
+    "filterReturn": "Returns"
   },
   "exports": {
     "button": "Export CSV",
@@ -2317,7 +2319,11 @@
       "labelInProgress": "This label is being bought right now. Reload in a moment.",
       "labelPdf": "The label was bought, but its PDF couldn't be saved. Press Buy label again to retry; you won't be charged twice.",
       "voidRefused": "The provider refused to void the return label, so the return wasn't cancelled. Try again, or write the label off after checking with the carrier.",
-      "voidLabelFirst": "This return has a live return label. Void it before the customer pays return shipping."
+      "voidLabelFirst": "This return has a live return label. Void it before the customer pays return shipping.",
+      "notReceivable": "This return isn't waiting for its parcel any more. Reload to see where it stands.",
+      "notReceivedRestock": "A unit that didn't come back can't go back to stock.",
+      "receivedLines": "The units don't add up to what this return expects. Reload and try again.",
+      "conditionMissing": "Choose a condition for every unit before finishing."
     }
   },
   "emails": {
@@ -3740,7 +3746,16 @@
       "openedBy": "{at} by {name}",
       "lines": "Items",
       "order": "Order #{number}",
-      "closedReason": "Why it was closed"
+      "closedReason": "Why it was closed",
+      "condition": "Condition",
+      "restock": "Restock",
+      "lot": "Lot",
+      "restockYes": "Yes",
+      "restockNo": "No",
+      "noCondition": "Not inspected",
+      "received": "Received",
+      "receive": "Receive parcel",
+      "notes": "Notes and photos"
     },
     "label": {
       "title": "Return label",
@@ -3828,6 +3843,37 @@
       "confirm": "Cancel return",
       "keep": "Keep return",
       "done": "Return cancelled."
+    },
+    "condition": {
+      "UNOPENED": "Unopened",
+      "OPENED": "Opened",
+      "DAMAGED": "Damaged",
+      "NOT_RECEIVED": "Not received"
+    },
+    "receive": {
+      "open": "Receive",
+      "findTitle": "Receive a parcel",
+      "query": "RMA number",
+      "queryHint": "Scan or type the number written on the parcel, with or without the R.",
+      "find": "Find",
+      "notFound": "No return has the RMA number {query}.",
+      "notWaiting": "This return isn't waiting for its parcel.",
+      "toReturn": "Open the return",
+      "expected": "What's expected",
+      "row": "{quantity} × {name}",
+      "condition": "Condition of {name}",
+      "restock": "Back to stock",
+      "notReceivedHint": "Units that didn't come back never go back to stock.",
+      "lot": "Lot",
+      "lotPrefilled": "From the lot packed on this order. Change it if the label says otherwise.",
+      "lotHint": "Scan or type the lot on the label.",
+      "split": "Split off one unit",
+      "join": "Join back",
+      "save": "Save",
+      "done": "Done",
+      "saved": "Saved. The parcel is logged.",
+      "inspected": "Inspection finished.",
+      "notes": "Notes and photos"
     }
   }
 }

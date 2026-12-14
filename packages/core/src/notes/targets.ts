@@ -4,7 +4,7 @@ import { AppError } from "../errors";
 import { assertNotSoldAsLine } from "../kits/lines";
 
 // A note is always on an order, plus at most one narrower target (the `notes_single_target`
-// constraint). `returnId` is reserved for `returns`.
+// constraint).
 
 const LABEL_MAX = 80;
 
@@ -14,6 +14,7 @@ export const targetInclude = {
   orderItem: { select: { name: true, quantity: true } },
   package: { select: { number: true } },
   qualityIssue: { select: { description: true } },
+  return: { select: { rmaNumber: true } },
 } satisfies Prisma.NoteInclude;
 
 type TargetedNote = Prisma.NoteGetPayload<{ include: typeof targetInclude }>;
@@ -32,10 +33,18 @@ export function targetOf(note: TargetedNote): NoteTarget {
   if (note.qualityIssueId && note.qualityIssue) {
     return { kind: "issue", id: note.qualityIssueId, label: cut(note.qualityIssue.description) };
   }
+  if (note.returnId && note.return) {
+    return { kind: "return", id: note.returnId, label: note.return.rmaNumber };
+  }
   return { kind: "order", id: note.orderId, label: note.order.number };
 }
 
-type TargetColumns = { orderItemId?: string; packageId?: string; qualityIssueId?: string };
+type TargetColumns = {
+  orderItemId?: string;
+  packageId?: string;
+  qualityIssueId?: string;
+  returnId?: string;
+};
 
 /**
  * The note's target columns, once the target is known to belong to the order. An unknown id is
@@ -69,6 +78,10 @@ export async function resolveTarget(
     case "issue":
       found = await tx.qualityIssue.findFirst(where(target.id));
       columns = { qualityIssueId: target.id };
+      break;
+    case "return":
+      found = await tx.returnRequest.findFirst(where(target.id));
+      columns = { returnId: target.id };
       break;
   }
   if (!found) throw new AppError("BAD_REQUEST", "errors.notes.targetMismatch");

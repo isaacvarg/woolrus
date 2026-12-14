@@ -200,7 +200,13 @@ async function shippedTogetherText(db: Db, orderId: string): Promise<string | nu
 const plain = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-const targetWord = { item: "Line", package: "Package", issue: "Issue", order: "Order" } as const;
+const targetWord = {
+  item: "Line",
+  package: "Package",
+  issue: "Issue",
+  return: "Return",
+  order: "Order",
+} as const;
 
 export function noteText(note: NoteToPush): string {
   if (note.visibility === "CUSTOMER") return plain(note.content);

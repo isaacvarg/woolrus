@@ -1,10 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReturnView as Return } from "@woolrus/contracts";
+import { RECEIVABLE_RETURN_STATUSES, type ReturnView as Return } from "@woolrus/contracts";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
+import { NoteComposer } from "@/components/notes/note-composer";
+import { NoteList } from "@/components/notes/note-list";
 import { ReasonDialog } from "@/components/returns/reason-dialog";
 import { ReturnLabelSection } from "@/components/returns/return-label-section";
 import { ReturnStatusBadge } from "@/components/returns/return-status";
@@ -18,9 +20,19 @@ const CANCELLABLE = new Set(["APPROVED", "LABEL_SENT"]);
 
 /**
  * A return (SPEC-returns "Return page"): its status, lines, who pays return shipping and, when we
- * do, its return label. Receiving, refunds and their actions join it as their tickets land.
+ * do, its return label; what came back and the notes on it. Refunds join it as their tickets land.
  */
-export function ReturnView({ id, canManage }: { id: string; canManage: boolean }) {
+export function ReturnView({
+  id,
+  canManage,
+  canReceive,
+  canWriteCustomer,
+}: {
+  id: string;
+  canManage: boolean;
+  canReceive: boolean;
+  canWriteCustomer: boolean;
+}) {
   const t = useTranslations();
   const format = useFormatter();
   const errorMessage = useErrorMessage();
@@ -35,6 +47,7 @@ export function ReturnView({ id, canManage }: { id: string; canManage: boolean }
   }
   const view = query.data;
   if (!view) return <p>{t("common.loading")}</p>;
+  const received = view.receivedAt !== null || view.lines.some((line) => line.condition !== null);
 
   return (
     <section className="mx-auto max-w-4xl space-y-6">
@@ -43,6 +56,16 @@ export function ReturnView({ id, canManage }: { id: string; canManage: boolean }
           <h1 className="font-mono text-2xl font-bold">{view.rmaNumber}</h1>
           <ReturnStatusBadge status={view.status} />
           {canManage && CANCELLABLE.has(view.status) && <CancelReturn view={view} />}
+          {canReceive && RECEIVABLE_RETURN_STATUSES.includes(view.status) && (
+            <Link
+              href={`/returns/${view.id}/receive`}
+              // Not prefetched: under `next dev` the prefetch made this page reload in a loop.
+              prefetch={false}
+              className="btn btn-primary min-h-12"
+            >
+              {t("returns.page.receive")}
+            </Link>
+          )}
         </div>
         <p>
           <Link href={`/orders/${view.orderId}`} className="link">
@@ -79,6 +102,22 @@ export function ReturnView({ id, canManage }: { id: string; canManage: boolean }
             </dd>
           </>
         )}
+        {view.receivedAt && (
+          <>
+            <dt className="font-semibold">{t("returns.page.received")}</dt>
+            <dd>
+              {view.receivedBy
+                ? t("returns.page.openedBy", {
+                    name: view.receivedBy.name,
+                    at: format.dateTime(view.receivedAt, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    }),
+                  })
+                : format.dateTime(view.receivedAt, { dateStyle: "medium", timeStyle: "short" })}
+            </dd>
+          </>
+        )}
       </dl>
 
       <section aria-labelledby="return-lines" className="space-y-2">
@@ -91,14 +130,34 @@ export function ReturnView({ id, canManage }: { id: string; canManage: boolean }
               <th>{t("order.line")}</th>
               <th className="hidden md:table-cell">{t("order.sku")}</th>
               <th className="text-end">{t("order.qty")}</th>
+              {received && (
+                <>
+                  <th>{t("returns.page.condition")}</th>
+                  <th>{t("returns.page.restock")}</th>
+                  <th>{t("returns.page.lot")}</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
             {view.lines.map((line) => (
-              <tr key={line.id}>
+              <tr key={line.id} data-testid="return-line">
                 <td>{line.name}</td>
                 <td className="hidden md:table-cell">{line.sku}</td>
                 <td className="text-end tabular-nums">{line.quantity}</td>
+                {received && (
+                  <>
+                    <td>
+                      {line.condition
+                        ? t(`returns.condition.${line.condition}`)
+                        : t("returns.page.noCondition")}
+                    </td>
+                    <td>
+                      {line.restock ? t("returns.page.restockYes") : t("returns.page.restockNo")}
+                    </td>
+                    <td className="font-mono">{line.lotCode}</td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>
@@ -106,6 +165,18 @@ export function ReturnView({ id, canManage }: { id: string; canManage: boolean }
       </section>
 
       {canManage && view.prepaidLabel && <ReturnLabelSection view={view} />}
+
+      <section aria-labelledby="return-notes" className="space-y-3">
+        <h2 id="return-notes" className="text-lg font-semibold">
+          {t("returns.page.notes")}
+        </h2>
+        <NoteList orderId={view.orderId} canWriteCustomer={canWriteCustomer} returnId={view.id} />
+        <NoteComposer
+          orderId={view.orderId}
+          canWriteCustomer={canWriteCustomer}
+          initialTarget={{ kind: "return", id: view.id }}
+        />
+      </section>
     </section>
   );
 }

@@ -148,6 +148,7 @@ export * from "./returns/lines";
 export * from "./returns/list";
 export * from "./returns/machine";
 export * from "./returns/queries";
+export * from "./returns/receive";
 export * from "./returns/service";
 export * from "./settings/crypto";
 export { encryptionKey } from "./settings/env";

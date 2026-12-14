@@ -106,6 +106,31 @@ describe("note targets", () => {
     expect(row).toMatchObject({ orderItemId: item.id, packageId: null, qualityIssueId: null });
   });
 
+  it("creates a note on a return of the order, labelled by its RMA number", async () => {
+    const { order, items } = await createOrder(db, { status: "COMPLETED", number: "5002" });
+    const [item] = items;
+    if (!item) throw new Error("fixture");
+    const rma = await db.returnRequest.create({
+      data: {
+        orderId: order.id,
+        rmaNumber: "R5002-1",
+        reason: "Damaged",
+        items: { create: { orderItemId: item.id, quantity: 1 } },
+      },
+    });
+
+    const note = await createNote(
+      db,
+      storage,
+      picker,
+      input(order.id, { kind: "return", id: rma.id }),
+    );
+
+    expect(note.target).toEqual({ kind: "return", id: rma.id, label: "R5002-1" });
+    const row = await db.note.findUniqueOrThrow({ where: { id: note.id } });
+    expect(row).toMatchObject({ returnId: rma.id, orderItemId: null });
+  });
+
   it("defaults to the order when no target is given", async () => {
     const { order } = await createOrder(db);
     const { target: _, ...withoutTarget } = input(order.id, { kind: "order" });
@@ -133,11 +158,15 @@ describe("note targets", () => {
     const [otherItem] = other.items;
     const [otherPackage] = other.packages;
     if (!otherItem || !otherPackage) throw new Error("fixture");
+    const otherReturn = await db.returnRequest.create({
+      data: { orderId: other.order.id, rmaNumber: `R${other.order.number}-1`, reason: "x" },
+    });
 
     for (const target of [
       { kind: "item", id: otherItem.id },
       { kind: "package", id: otherPackage.id },
       { kind: "issue", id: otherIssue.id },
+      { kind: "return", id: otherReturn.id },
       { kind: "item", id: crypto.randomUUID() },
     ] as const) {
       await expect(createNote(db, storage, picker, input(order.id, target))).rejects.toMatchObject({
