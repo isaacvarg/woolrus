@@ -25,6 +25,17 @@ export type ReturnStatus = z.infer<typeof ReturnStatus>;
 export const ReturnItemCondition = z.enum(["UNOPENED", "OPENED", "DAMAGED", "NOT_RECEIVED"]);
 export type ReturnItemCondition = z.infer<typeof ReturnItemCondition>;
 
+/**
+ * Quality issue types that are our mistake (SPEC-returns decision 1): a return started from one
+ * pre-ticks **We pay return shipping**.
+ */
+export const OUR_FAULT_ISSUE_TYPES: ReadonlySet<string> = new Set([
+  "WRONG_ITEM",
+  "MISSING_ITEM",
+  "DAMAGED_ITEM",
+  "WRONG_QUANTITY",
+]);
+
 /** One order line and how many of its units come back. */
 export const ReturnLineInput = z.object({
   orderItemId: Id,
@@ -44,6 +55,8 @@ const returnFields = {
 
 export const StartReturnInput = z.object({
   orderId: Id,
+  /** A customer-reported quality issue of this order the return starts from; it is linked. */
+  issueId: Id.optional(),
   ...returnFields,
   idempotencyKey: IdempotencyKey,
 });
@@ -83,6 +96,8 @@ export const ReturnView = z.object({
   reason: z.string(),
   prepaidLabel: z.boolean(),
   prepaidReason: z.string().nullable(),
+  /** The customer-reported quality issue the return was started from, if any. */
+  qualityIssueId: Id.nullable(),
   createdBy: Person,
   createdAt: z.date(),
   receivedAt: z.date().nullable(),

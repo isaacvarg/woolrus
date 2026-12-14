@@ -19,6 +19,7 @@ import { NoteComposer, type TargetOption } from "@/components/notes/note-compose
 import { useTargetName } from "@/components/notes/note-list";
 import { NoteOnTarget, NotesPanel } from "@/components/notes/notes-panel";
 import { ReturnsPanel } from "@/components/returns/returns-panel";
+import { StartReturnFromIssue } from "@/components/returns/start-return-from-issue";
 import { OrderLabels } from "@/components/shipping/order-labels";
 import { OrderShippingPanel } from "@/components/shipping/order-shipping";
 import { PackageSummary } from "@/components/shipping/package-summary";
@@ -232,6 +233,7 @@ function OrderLayout({
             order={order}
             canReport={canReport}
             canWriteCustomer={canWriteCustomer}
+            canManageReturns={canManageReturns}
           />
         </TabPanel>
         <TabPanel id="notes" className="outline-none">
@@ -656,10 +658,12 @@ function ExceptionsPanel({
   order,
   canReport,
   canWriteCustomer,
+  canManageReturns,
 }: {
   order: Order;
   canReport: boolean;
   canWriteCustomer: boolean;
+  canManageReturns: boolean;
 }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
@@ -715,8 +719,11 @@ function ExceptionsPanel({
       ) : (
         <ul className="space-y-2">
           {order.issues.map((issue) => (
-            <li key={issue.id}>
+            <li key={issue.id} className="space-y-2">
               <IssueCard issue={issue} />
+              {canManageReturns && order.status === "COMPLETED" && issue.customerReported && (
+                <StartReturnFromIssue orderId={order.id} issue={issue} />
+              )}
             </li>
           ))}
         </ul>

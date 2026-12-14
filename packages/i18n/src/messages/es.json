@@ -2303,6 +2303,7 @@
     "returns": {
       "illegalTransition": "Esta devolución no puede hacer eso ahora. Recarga para ver su estado.",
       "orderNotCompleted": "Solo un pedido completado puede tener una devolución.",
+      "issueNotReturnable": "Una devolución solo puede empezar desde una incidencia reportada por el cliente en este pedido.",
       "notReturnable": "Ese artículo no se puede devolver por separado. Elige un artículo que compró el cliente.",
       "duplicateLine": "Cada artículo se puede elegir una sola vez.",
       "quantity": "Elige entre 1 y {max} de {line}.",
@@ -3713,6 +3714,7 @@
       "prepaid": "Pagamos el envío de devolución",
       "prepaidReason": "Por qué pagamos",
       "prepaidHint": "Por ejemplo: error nuestro, o dañado en el transporte.",
+      "ourFault": "Error nuestro: {type}",
       "confirm": "Iniciar devolución",
       "done": "La devolución está abierta. Dale al cliente este número RMA:",
       "copy": "Copiar",
