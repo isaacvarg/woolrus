@@ -147,13 +147,30 @@ type Rows = {
 };
 
 /** Inserts in chunks, so a 10,000-order history stays under Postgres' parameter limit. */
+/**
+ * Deletes the seeded history orders and what hangs off them: their labels first (they hold their
+ * orders, ON DELETE RESTRICT) and their audit rows (`order_id` has no foreign key).
+ */
+async function removeHistory(db: Db, history: Prisma.OrderWhereInput): Promise<void> {
+  await db.$transaction(async (tx) => {
+    const ids = (await tx.order.findMany({ where: history, select: { id: true } })).map(
+      (o) => o.id,
+    );
+    await tx.shippingLabel.deleteMany({ where: { orderId: { in: ids } } });
+    await tx.auditEvent.deleteMany({ where: { orderId: { in: ids } } });
+    await tx.order.deleteMany({ where: { id: { in: ids } } });
+  });
+}
+
 async function insert<T>(rows: T[], create: (data: T[]) => Promise<unknown>): Promise<void> {
   for (let i = 0; i < rows.length; i += 2_000) await create(rows.slice(i, i + 2_000));
 }
 
 /**
  * Adds `orders` shipped orders spread evenly over the `days` up to `now` (a few shipped within the
- * last hours, so today has some), unless the history is already there. Returns how many it created.
+ * last hours, so today has some), unless the history is already there and current. History whose
+ * newest order shipped over a day before `now` has aged out of the reports' last 30 days: it is
+ * removed and seeded afresh. Returns how many it created.
  */
 export async function seedReportingHistory(
   db: Db,
@@ -163,10 +180,11 @@ export async function seedReportingHistory(
     days = 30,
   }: { now?: Date; orders?: number; days?: number } = {},
 ): Promise<number> {
-  const existing = await db.order.count({
-    where: { wooOrderId: { gt: HISTORY_BASE, lte: HISTORY_BASE + orders } },
-  });
-  if (existing > 0) return 0;
+  const history = { wooOrderId: { gt: HISTORY_BASE, lte: HISTORY_BASE + orders } };
+  const newest = await db.order.aggregate({ where: history, _max: { completedAt: true } });
+  const shippedLast = newest._max.completedAt;
+  if (shippedLast && shippedLast.getTime() >= now.getTime() - DAY) return 0;
+  if (shippedLast) await removeHistory(db, history);
 
   const catalog = await upsertProducts(db);
   const barcodes = await db.product.findMany({
