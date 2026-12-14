@@ -608,12 +608,16 @@ export async function closeIfRefunded(tx: DbTx, returnId: string, now: Date): Pr
       },
     },
   });
-  if (ret.refunds.length === 0 || ret.refunds.some((r) => r.status !== "SUCCEEDED")) return false;
+  if (ret.refunds.length === 0) return false;
   if (ret.status === "CLOSED" || ret.status === "REJECTED") {
-    // Closed or rejected by an admin with only a restock call to make (close.ts): mark the lines.
-    if (ret.refunds.some((r) => r.restockItems)) await markRestocked(tx, returnId, now);
+    // Ended by an admin (close.ts), its restock call the only one left to go through (other calls
+    // may have failed): mark the lines once it has.
+    if (ret.refunds.some((r) => r.restockItems && r.status === "SUCCEEDED")) {
+      await markRestocked(tx, returnId, now);
+    }
     return true;
   }
+  if (ret.refunds.some((r) => r.status !== "SUCCEEDED")) return false;
   assertReturnTransition(ret.status, "CLOSED");
   await tx.returnRequest.update({
     where: { id: returnId },
@@ -637,7 +641,8 @@ export async function closeIfRefunded(tx: DbTx, returnId: string, now: Date): Pr
   return true;
 }
 
-const markRestocked = (tx: DbTx, returnId: string, now: Date) =>
+/** Marks a return's restock lines back on the shelf (`restockedAt`), once. */
+export const markRestocked = (tx: DbTx, returnId: string, now: Date) =>
   tx.returnItem.updateMany({
     where: { returnId, restock: true, restockedAt: null },
     data: { restockedAt: now },

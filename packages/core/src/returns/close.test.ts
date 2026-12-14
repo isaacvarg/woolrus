@@ -3,6 +3,7 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
+import { StoreError } from "../adapters/woocommerce/errors";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
 import type { Actor } from "../permissions";
 import { rejectReturn } from "./cancel";
@@ -110,6 +111,21 @@ const reject = (s: Setup, actor: Actor = s.admin, reason = "Used, outside the po
 const rows = (returnId: string) =>
   db.returnRefund.findMany({ where: { returnId }, orderBy: { seq: "asc" } });
 
+/** Refunds every received line 1.00, the restock lines in one call, the others in another. */
+async function refundSome(s: Setup) {
+  const items = await db.returnItem.findMany({ where: { returnId: s.returnId } });
+  await refundReturn(db, s.admin, {
+    returnId: s.returnId,
+    lines: items.map((i) => ({
+      returnItemId: i.id,
+      amountCents: i.condition === "NOT_RECEIVED" ? 0 : 100,
+    })),
+    reason: "Partial refund",
+    idempotencyKey: key(),
+  });
+  expect((await rows(s.returnId)).length).toBe(2);
+}
+
 async function runJobs(s: Setup) {
   for (const row of await rows(s.returnId)) {
     await makeReturnRefund(db, s.store, { refundId: row.id });
@@ -211,7 +227,7 @@ describe.each([
     await expect(end(s, s.admin, "  ")).rejects.toMatchObject({ messageKey: "errors.validation" });
   });
 
-  it("refuses a return whose refund has started", async () => {
+  it("refuses a return whose refund is still under way", async () => {
     const s = await setup();
     await refundReturn(db, s.admin, {
       returnId: s.returnId,
@@ -223,6 +239,79 @@ describe.each([
       idempotencyKey: key(),
     });
     await expect(end(s)).rejects.toMatchObject({ messageKey: "errors.returns.refundStarted" });
+  });
+
+  it("after a failed refund, sends the failed restock call again with no money", async () => {
+    const s = await setup();
+    await refundSome(s);
+    s.store.failNext("createRefund", new StoreError("rejected", "declined", 500), 2);
+    await runJobs(s);
+    expect((await rows(s.returnId)).map((r) => r.status)).toEqual(["FAILED", "FAILED"]);
+
+    await expect(end(s)).resolves.toMatchObject({ status });
+    const restock = (await rows(s.returnId)).find((r) => r.restockItems);
+    expect(restock).toMatchObject({ status: "PENDING", amountCents: 0, shippingCents: 0 });
+    const lines = (restock?.lines ?? []) as { refundCents: number }[];
+    expect(lines.every((l) => l.refundCents === 0)).toBe(true);
+
+    await runJobs(s);
+    const made = s.store.refundsOf(s.woo.id);
+    expect(made.map((r) => [r.amount, r.restock_items])).toEqual([["0.00", true]]);
+    expect(made[0]?.reason?.endsWith(`[Woolrus R10234-1/${restock?.seq}]`)).toBe(true);
+    expect(s.store.stockOf(s.candle.id)).toBe(12);
+    const after = await db.returnRequest.findUniqueOrThrow({
+      where: { id: s.returnId },
+      include: { items: true },
+    });
+    expect(after.status).toBe(status);
+    expect(after.items.filter((i) => i.restockedAt !== null).length).toBe(2);
+    // The money call stays FAILED: nothing else is sent.
+    expect((await rows(s.returnId)).find((r) => !r.restockItems)?.status).toBe("FAILED");
+  });
+
+  it("after a refund whose restock call went through, marks the lines and sends nothing", async () => {
+    const s = await setup();
+    await refundSome(s);
+    const [first, second] = await rows(s.returnId);
+    const restock = first?.restockItems ? first : second;
+    const money = first?.restockItems ? second : first;
+    await makeReturnRefund(db, s.store, { refundId: restock?.id as string });
+    s.store.failNext("createRefund", new StoreError("rejected", "declined", 500));
+    await makeReturnRefund(db, s.store, { refundId: money?.id as string });
+    const made = s.store.refundsOf(s.woo.id).length;
+
+    await expect(end(s)).resolves.toMatchObject({ status });
+    expect(s.store.refundsOf(s.woo.id).length).toBe(made);
+    expect(
+      await db.returnRefund.count({ where: { returnId: s.returnId, status: "PENDING" } }),
+    ).toBe(0);
+    const items = await db.returnItem.findMany({ where: { returnId: s.returnId } });
+    expect(items.filter((i) => i.restockedAt !== null).length).toBe(2);
+  });
+
+  it("after a restock call whose response was lost, takes the refund it made instead of another", async () => {
+    const s = await setup();
+    await refundSome(s);
+    const restock = (await rows(s.returnId)).find((r) => r.restockItems);
+    const money = (await rows(s.returnId)).find((r) => !r.restockItems);
+    await makeReturnRefund(db, s.store, { refundId: restock?.id as string });
+    // The call reached WooCommerce, but the job ended FAILED without its answer.
+    await db.returnRefund.update({
+      where: { id: restock?.id as string },
+      data: { status: "FAILED", wooRefundId: null, error: "errors.store.unreachable" },
+    });
+    s.store.failNext("createRefund", new StoreError("rejected", "declined", 500));
+    await makeReturnRefund(db, s.store, { refundId: money?.id as string });
+    const made = s.store.refundsOf(s.woo.id);
+
+    await end(s);
+    await makeReturnRefund(db, s.store, { refundId: restock?.id as string });
+    expect(s.store.refundsOf(s.woo.id)).toEqual(made);
+    expect(
+      await db.returnRefund.findUniqueOrThrow({ where: { id: restock?.id as string } }),
+    ).toMatchObject({ status: "SUCCEEDED", wooRefundId: made[0]?.id });
+    const items = await db.returnItem.findMany({ where: { returnId: s.returnId } });
+    expect(items.filter((i) => i.restockedAt !== null).length).toBe(2);
   });
 
   it("refuses a return that is already closed", async () => {

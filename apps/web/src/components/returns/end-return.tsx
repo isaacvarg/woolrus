@@ -16,7 +16,9 @@ type Kind = "close" | "reject";
  * (SPEC-returns `closeReturn`, `rejectReturn`): each asks why; restock lines still go back to stock.
  */
 export function EndReturn({ view }: { view: ReturnView }) {
-  if (!REFUNDABLE_RETURN_STATUSES.includes(view.status) || view.refunds.length > 0) return null;
+  // After a failed refund it's the way out besides Retry; not while a call is still being sent.
+  const sending = view.refunds.some((r) => r.status !== "FAILED" && r.status !== "SUCCEEDED");
+  if (!REFUNDABLE_RETURN_STATUSES.includes(view.status) || sending) return null;
   return (
     <div className="ms-auto flex flex-wrap gap-2">
       <EndButton view={view} kind="close" />

@@ -5,9 +5,11 @@ import { createOrder } from "../../test/factories";
 import { demoService, enableShipStation } from "../../test/qa-fixtures";
 import { FakeBridgeSourceProvider, FakeShipStationProvider } from "../adapters/shipping/fake";
 import { createMemoryStorage } from "../adapters/storage/memory";
+import { StoreError } from "../adapters/woocommerce/errors";
 import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
 import type { Actor } from "../permissions";
 import { writeOffLabel } from "../shipping/labels";
+import { rejectReturn } from "./cancel";
 import { buyReturnLabel, returnRates } from "./labels";
 import { receiveReturn } from "./receive";
 import { makeReturnRefund } from "./refund";
@@ -304,6 +306,44 @@ describe("refundWithoutReturn", () => {
     const again = await refund(s, { idempotencyKey });
     expect(again.id).toBe(first.id);
     expect(await rows(s.view.id)).toHaveLength(1);
+  });
+});
+
+describe("cancel after a refund without return", () => {
+  const cancel = (s: Setup) =>
+    rejectReturn(
+      db,
+      s.admin,
+      { returnId: s.view.id, reason: "Customer kept it" },
+      { providers: s.providers },
+    );
+
+  it("is refused while the refund is under way, before any label is voided", async () => {
+    const s = await setup({ label: false });
+    await refund(s);
+    await expect(cancel(s)).rejects.toMatchObject({ messageKey: "errors.returns.refundStarted" });
+    expect((await db.returnRequest.findUniqueOrThrow({ where: { id: s.view.id } })).status).toBe(
+      "APPROVED",
+    );
+  });
+
+  it("is refused once the refund went through", async () => {
+    const s = await setup({ label: false });
+    await refund(s);
+    const [row] = await rows(s.view.id);
+    await makeReturnRefund(db, s.store, { refundId: row?.id as string });
+    await expect(cancel(s)).rejects.toMatchObject({
+      messageKey: expect.stringMatching(/^errors\.returns\.(refundStarted|illegalTransition)$/),
+    });
+  });
+
+  it("is allowed when the refund failed: the return is REJECTED", async () => {
+    const s = await setup({ label: false });
+    await refund(s);
+    const [row] = await rows(s.view.id);
+    s.store.failNext("createRefund", new StoreError("rejected", "declined", 500));
+    await makeReturnRefund(db, s.store, { refundId: row?.id as string });
+    await expect(cancel(s)).resolves.toMatchObject({ status: "REJECTED" });
   });
 });
 

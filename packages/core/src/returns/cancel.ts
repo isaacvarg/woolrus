@@ -24,6 +24,16 @@ import { loadReturn } from "./queries";
 const CANCELLABLE = new Set(["APPROVED", "LABEL_SENT"]);
 
 /**
+ * A refund without return that is under way or went through keeps the return from being cancelled;
+ * one that failed doesn't (cancel is one way out of it, Retry the other).
+ */
+function assertNoLiveRefund(refunds: readonly { status: string }[]): void {
+  if (refunds.some((r) => r.status !== "FAILED")) {
+    throw new AppError("CONFLICT", "errors.returns.refundStarted");
+  }
+}
+
+/**
  * Cancels an `APPROVED` or `LABEL_SENT` return (voids its live label, then `REJECTED`), or refuses
  * an `INSPECTED` or `UNANNOUNCED` one, whose restock lines still go back to stock (close.ts).
  */
@@ -40,13 +50,14 @@ export async function rejectReturn(
 
   const found = await db.returnRequest.findUnique({
     where: { id: returnId },
-    select: { status: true },
+    select: { status: true, refunds: { select: { status: true } } },
   });
   if (!found) throw notFound();
   if (REFUNDABLE_RETURN_STATUSES.includes(found.status)) {
     return endInspectedReturn(db, actor, returnId, "REJECTED", why, now);
   }
   if (CANCELLABLE.has(found.status)) {
+    assertNoLiveRefund(found.refunds);
     await voidLiveReturnLabel(db, actor, returnId, why, deps, { ...options, now });
   }
 
@@ -58,13 +69,14 @@ export async function rejectReturn(
     await lockOrder(tx, orderId);
     const current = await tx.returnRequest.findUniqueOrThrow({
       where: { id: returnId },
-      select: { status: true, rmaNumber: true },
+      select: { status: true, rmaNumber: true, refunds: { select: { status: true } } },
     });
     if (!CANCELLABLE.has(current.status)) {
       throw new AppError("CONFLICT", "errors.returns.illegalTransition", undefined, {
         params: { from: current.status, to: "REJECTED" },
       });
     }
+    assertNoLiveRefund(current.refunds);
     // A label bought while the void ran.
     const live = await tx.shippingLabel.count({
       where: { returnId, status: { in: LIVE_LABEL_STATUSES } },
