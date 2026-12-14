@@ -1,3 +1,4 @@
+import { expect, type Page } from "@playwright/test";
 import { createDb, type ReturnStatus } from "@woolrus/db";
 import { createOrder } from "./orders";
 
@@ -44,4 +45,48 @@ export async function createReturn({
     },
   });
   return { order, rmaNumber };
+}
+
+const api = "/api/v1";
+
+/** The response's JSON, after checking it succeeded. */
+export async function ok<T>(
+  response: Promise<{ ok(): boolean; status(): number; json(): Promise<T> }>,
+) {
+  const r = await response;
+  expect(r.ok(), `${r.status()}`).toBe(true);
+  return r.json();
+}
+
+/**
+ * ShipStation on, synced, with only Demo Ground's demo_ground service on. Provider accounts are
+ * global: call it inside `withSettingsLock` and delete the credentials afterwards.
+ */
+export async function enableShipStation(admin: Page) {
+  const shipping = `${api}/shipping`;
+  await ok(
+    admin.request.put(`${shipping}/providers/SHIPSTATION/credentials`, {
+      data: { credentials: { apiKey: "e2e-returns" } },
+    }),
+  );
+  await ok(
+    admin.request.post(`${shipping}/providers/SHIPSTATION/enabled`, { data: { enabled: true } }),
+  );
+  await ok(admin.request.post(`${shipping}/providers/SHIPSTATION/sync`));
+  type Config = {
+    provider: string;
+    carriers: { id: string; name: string; services: { id: string; code: string }[] }[];
+  }[];
+  const config = await ok<Config>(admin.request.get(`${shipping}/config`));
+  for (const c of config.find((p) => p.provider === "SHIPSTATION")?.carriers ?? []) {
+    const on = c.name === "Demo Ground";
+    await ok(admin.request.post(`${shipping}/carriers/${c.id}/enabled`, { data: { enabled: on } }));
+    for (const s of c.services) {
+      await ok(
+        admin.request.post(`${shipping}/services/${s.id}/enabled`, {
+          data: { enabled: on && s.code === "demo_ground" },
+        }),
+      );
+    }
+  }
 }

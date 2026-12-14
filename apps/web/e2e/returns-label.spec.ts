@@ -1,8 +1,9 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { createOrder, deleteCreatedOrders } from "./support/orders";
 import { ensureShipFrom } from "./support/rates";
+import { enableShipStation, ok } from "./support/returns";
 import { withSettingsLock } from "./support/settings-lock";
 
 // SPEC-returns #367: when we pay return shipping, an admin buys a prepaid return label from the
@@ -21,42 +22,6 @@ test.afterAll(async () => {
   await deleteCreatedOrders();
   await db.box.updateMany({ where: { id: { in: boxIds } }, data: { archivedAt: new Date() } });
 });
-
-async function ok<T>(response: Promise<{ ok(): boolean; status(): number; json(): Promise<T> }>) {
-  const r = await response;
-  expect(r.ok(), `${r.status()}`).toBe(true);
-  return r.json();
-}
-
-/** ShipStation on, synced, with only Demo Ground's demo_ground service on. */
-async function enableShipStation(admin: Page) {
-  const shipping = `${api}/shipping`;
-  await ok(
-    admin.request.put(`${shipping}/providers/SHIPSTATION/credentials`, {
-      data: { credentials: { apiKey: "e2e-returns" } },
-    }),
-  );
-  await ok(
-    admin.request.post(`${shipping}/providers/SHIPSTATION/enabled`, { data: { enabled: true } }),
-  );
-  await ok(admin.request.post(`${shipping}/providers/SHIPSTATION/sync`));
-  type Config = {
-    provider: string;
-    carriers: { id: string; name: string; services: { id: string; code: string }[] }[];
-  }[];
-  const config = await ok<Config>(admin.request.get(`${shipping}/config`));
-  for (const c of config.find((p) => p.provider === "SHIPSTATION")?.carriers ?? []) {
-    const on = c.name === "Demo Ground";
-    await ok(admin.request.post(`${shipping}/carriers/${c.id}/enabled`, { data: { enabled: on } }));
-    for (const s of c.services) {
-      await ok(
-        admin.request.post(`${shipping}/services/${s.id}/enabled`, {
-          data: { enabled: on && s.code === "demo_ground" },
-        }),
-      );
-    }
-  }
-}
 
 test("an admin buys a prepaid return label and downloads it; a packer can't", async ({
   page,

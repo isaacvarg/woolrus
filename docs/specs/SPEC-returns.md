@@ -306,6 +306,12 @@ One migration:
 return label, one `INSPECTED` with mixed conditions, and one `UNANNOUNCED`. The fake store adapter has stock for
 those products so restock is visible.
 
+As built (#377, `packages/db/prisma/seed-returns.ts`): order #9901 with R9901-1…4. Its stored payload has
+WooCommerce's line amounts, so the refund dialog proposes amounts, but the order exists only in Woolrus: the dev
+stack talks to the local WooCommerce, so a refund sent from it fails at the store (then Retry or Close without
+refund). The seeded label has no stored PDF. Core's `returns/demo-returns.test.ts` puts the same order and products,
+with stock, in the fake store and refunds the inspected return there, restocking its unopened unit.
+
 ### Files expected to change
 
 `packages/core/src/returns/{machine,service,labels,receive,refund,queries}.ts` (+ tests),
