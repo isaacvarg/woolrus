@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { base, Id, IdempotencyKey } from "./base";
 import { RateError, ShippingProviderId } from "./carriers";
+import { LabelState } from "./qa";
 
 // Returns (SPEC-returns): one RMA on one Completed order, from the admin agreeing to it until the
 // money is back with the customer.
@@ -224,6 +225,49 @@ export const BuyReturnLabelInput = z.object({
   idempotencyKey: IdempotencyKey,
 });
 export type BuyReturnLabelInput = z.infer<typeof BuyReturnLabelInput>;
+/** The Returns page's tabs (SPEC-returns "Reads"). Receivers see `expected` and `inspect` only. */
+export const ReturnListTab = z.enum(["expected", "inspect", "refund", "closed"]);
+export type ReturnListTab = z.infer<typeof ReturnListTab>;
+
+/** How far back the Closed tab reaches. */
+export const RETURNS_CLOSED_DAYS = 90;
+
+export const ReturnListInput = z.object({
+  tab: ReturnListTab.default("expected"),
+  /** RMA number, order-number prefix or part of the customer's name. */
+  search: z.string().trim().max(100).optional(),
+  cursor: z.string().max(500).optional(),
+  // Coerced: over /api/v1 it arrives as a query string.
+  limit: z.coerce.number<number>().int().min(1).max(100).default(50),
+});
+export type ReturnListInput = z.input<typeof ReturnListInput>;
+
+/** A return as the Returns page lists it. */
+export const ReturnListRow = z.object({
+  id: Id,
+  rmaNumber: z.string(),
+  status: ReturnStatus,
+  orderId: Id,
+  orderNumber: z.string(),
+  customerName: z.string(),
+  /** Each line's name and units, in line order. */
+  lines: z.array(z.object({ name: z.string(), quantity: z.number().int() })),
+  /** We pay return shipping; otherwise the customer does. */
+  prepaidLabel: z.boolean(),
+  createdAt: z.date(),
+  closedAt: z.date().nullable(),
+  /** The newest return label's state; null when none was bought. */
+  labelState: LabelState.nullable(),
+  /** A WooCommerce refund call for this return failed and waits for a retry. */
+  refundFailed: z.boolean(),
+});
+export type ReturnListRow = z.infer<typeof ReturnListRow>;
+
+export const ReturnListPage = z.object({
+  rows: z.array(ReturnListRow),
+  nextCursor: z.string().nullable(),
+});
+export type ReturnListPage = z.infer<typeof ReturnListPage>;
 
 export const returns = {
   start: base
@@ -244,6 +288,15 @@ export const returns = {
     })
     .input(UpdateReturnInput)
     .output(ReturnView),
+  list: base
+    .route({
+      method: "GET",
+      path: "/returns",
+      tags,
+      summary: "Returns on one tab of the Returns page",
+    })
+    .input(ReturnListInput)
+    .output(ReturnListPage),
   get: base
     .route({ method: "GET", path: "/returns/{returnId}", tags, summary: "One return" })
     .input(GetReturnInput)

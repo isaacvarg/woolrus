@@ -51,7 +51,8 @@
     "freightBoard": "Tablero de carga",
     "palletPaperwork": "Documentos de tarimas",
     "kits": "Kits",
-    "inserts": "Insertos"
+    "inserts": "Insertos",
+    "returns": "Devoluciones"
   },
   "navFooter": {
     "preferences": "Preferencias",
@@ -3763,6 +3764,45 @@
         "WRITTEN_OFF": "Dada de baja"
       },
       "rates": "Tarifas"
+    },
+    "list": {
+      "title": "Devoluciones",
+      "tabs": {
+        "expected": "Esperadas",
+        "inspect": "Por inspeccionar",
+        "refund": "Listas para reembolsar",
+        "closed": "Cerradas"
+      },
+      "empty": {
+        "expected": "No se espera ninguna devolución.",
+        "inspect": "No hay paquetes esperando inspección.",
+        "refund": "No hay devoluciones listas para reembolsar.",
+        "closed": "Ninguna devolución cerrada en los últimos 90 días."
+      },
+      "search": "Buscar por número RMA, pedido o cliente",
+      "rma": "RMA",
+      "order": "Pedido",
+      "items": "Artículos",
+      "shipping": "Envío de la devolución",
+      "age": "Abierta",
+      "closed": "Cerrada",
+      "label": "Etiqueta",
+      "status": "Estado",
+      "line": "{quantity} × {name}",
+      "wePay": "Pagamos nosotros",
+      "customerPays": "Paga el cliente",
+      "noLabel": "Sin etiqueta",
+      "labelState": {
+        "PURCHASING": "Comprando",
+        "ACTIVE": "Activa",
+        "PURCHASE_FAILED": "Compra fallida",
+        "VOID_REQUESTED": "Anulación solicitada",
+        "VOIDED": "Anulada",
+        "VOID_REJECTED": "Anulación rechazada",
+        "WRITTEN_OFF": "Dada de baja"
+      },
+      "refundFailed": "Reembolso fallido",
+      "loadMore": "Cargar más"
     }
   }
 }

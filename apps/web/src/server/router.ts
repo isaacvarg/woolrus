@@ -124,6 +124,7 @@ import {
   listPriorityRules,
   listProviders,
   listQueue,
+  listReturns,
   listShippingConfig,
   listStationSetupCodes,
   listStations,
@@ -954,6 +955,7 @@ export const router = implementer.router({
     update: api.returns.update.handler(({ input, context }) =>
       updateReturn(db, context.actor, input),
     ),
+    list: api.returns.list.handler(({ input, context }) => listReturns(db, context.actor, input)),
     get: api.returns.get.handler(({ input, context }) => getReturn(db, context.actor, input)),
     rates: api.returns.rates.handler(async ({ input, context }) =>
       returnRates(db, context.actor, input, { providers: await createShippingProviders(db) }),

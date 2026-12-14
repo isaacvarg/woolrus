@@ -144,6 +144,7 @@ export * from "./reporting/today";
 export * from "./reporting/users";
 export * from "./returns/labels";
 export * from "./returns/lines";
+export * from "./returns/list";
 export * from "./returns/machine";
 export * from "./returns/queries";
 export * from "./returns/service";

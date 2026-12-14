@@ -103,6 +103,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               canBookFreight={can(actor, "freight.book")}
               paperwork={can(actor, "freight.paperwork")}
             />
+            {can(actor, "return.receive") && (
+              <li>
+                <Link href="/returns">{t("nav.returns")}</Link>
+              </li>
+            )}
             {(tools.length > 0 || showFailedJobs) && (
               <>
                 <li className="menu-title mt-4">{t("nav.tools")}</li>
