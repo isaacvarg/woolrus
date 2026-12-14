@@ -46,4 +46,41 @@ describe("returns schema", () => {
       db.returnRefund.create({ data: { ...refund, seq: 2, amountCents: -1 } }),
     ).rejects.toThrow(/return_refunds_amounts_non_negative/);
   });
+
+  describe("a RETURN rate fetch (migration 20261214130000_return_rate_fetches)", () => {
+    const fetch = (orderId: string, packageId: string | null = null) =>
+      db.rateFetch.create({
+        data: {
+          source: "RETURN",
+          trigger: "REFRESH",
+          orderId,
+          packageId,
+          destCountry: "US",
+          residential: false,
+          international: false,
+          lengthIn: 10,
+          widthIn: 8,
+          heightIn: 4,
+          weightOz: 20,
+          providerErrors: [],
+          fake: true,
+        },
+      });
+
+    it("inserts for the return's order, and outlives the order with its id cleared", async () => {
+      const { order } = await createOrder(db, { status: "COMPLETED" });
+      const row = await fetch(order.id);
+      // The order's history goes with it (SetNull), as an ORDER fetch's does.
+      await db.order.delete({ where: { id: order.id } });
+      expect((await db.rateFetch.findUniqueOrThrow({ where: { id: row.id } })).orderId).toBeNull();
+    });
+
+    it("refuses a package", async () => {
+      const { order, packages } = await createOrder(db, {
+        status: "COMPLETED",
+        packages: [{}],
+      });
+      await expect(fetch(order.id, packages[0]?.id)).rejects.toThrow(/rate_fetches_source_ids/);
+    });
+  });
 });
