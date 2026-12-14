@@ -1,94 +1,91 @@
 {
-    "id": 38,
-    "date_created": "2026-12-14T19:06:35",
-    "date_created_gmt": "2026-12-14T19:06:35",
-    "amount": "29.00",
-    "reason": "Wrong scent [Woolrus R35-1/2]",
-    "refunded_by": 1,
-    "refunded_payment": false,
-    "meta_data": [
-        {
-            "id": 925,
-            "key": "_refund_type",
-            "value": "partial"
-        }
-    ],
-    "line_items": [
-        {
-            "id": 36,
-            "name": "Vitamin C Serum 1oz",
-            "product_id": 11,
-            "variation_id": 0,
-            "quantity": -1,
-            "tax_class": "",
-            "subtotal": "-24.00",
-            "subtotal_tax": "0.00",
-            "total": "-24.00",
-            "total_tax": "0.00",
-            "taxes": [],
-            "meta_data": [
-                {
-                    "id": 323,
-                    "key": "_refunded_item_id",
-                    "value": "32",
-                    "display_key": "_refunded_item_id",
-                    "display_value": "32"
-                }
-            ],
-            "sku": "SERUM-VC-1",
-            "global_unique_id": "",
-            "price": 24,
-            "image": {
-                "id": "",
-                "src": ""
-            },
-            "parent_name": null
-        }
-    ],
-    "shipping_lines": [
-        {
-            "id": 37,
-            "method_title": "Flat rate",
-            "method_id": "flat_rate",
-            "instance_id": "",
-            "total": "-5.00",
-            "total_tax": "0.00",
-            "taxes": [],
-            "tax_status": "taxable",
-            "meta_data": [
-                {
-                    "id": 329,
-                    "key": "_refunded_item_id",
-                    "value": "33",
-                    "display_key": "_refunded_item_id",
-                    "display_value": "33"
-                }
-            ]
-        }
-    ],
-    "tax_lines": [],
-    "fee_lines": [],
-    "_links": {
-        "self": [
-            {
-                "href": "https://localhost:8090/wp-json/wc/v3/orders/35/refunds/38",
-                "targetHints": {
-                    "allow": [
-                        "GET",
-                        "DELETE"
-                    ]
-                }
-            }
-        ],
-        "collection": [
-            {
-                "href": "https://localhost:8090/wp-json/wc/v3/orders/35/refunds"
-            }
-        ],
-        "up": [
-            {
-                "href": "https://localhost:8090/wp-json/wc/v3/orders/35"
-            }
-        ]
+  "id": 38,
+  "date_created": "2026-12-14T19:06:35",
+  "date_created_gmt": "2026-12-14T19:06:35",
+  "amount": "29.00",
+  "reason": "Wrong scent [Woolrus R35-1/2]",
+  "refunded_by": 1,
+  "refunded_payment": false,
+  "meta_data": [
+    {
+      "id": 925,
+      "key": "_refund_type",
+      "value": "partial"
     }
+  ],
+  "line_items": [
+    {
+      "id": 36,
+      "name": "Vitamin C Serum 1oz",
+      "product_id": 11,
+      "variation_id": 0,
+      "quantity": -1,
+      "tax_class": "",
+      "subtotal": "-24.00",
+      "subtotal_tax": "0.00",
+      "total": "-24.00",
+      "total_tax": "0.00",
+      "taxes": [],
+      "meta_data": [
+        {
+          "id": 323,
+          "key": "_refunded_item_id",
+          "value": "32",
+          "display_key": "_refunded_item_id",
+          "display_value": "32"
+        }
+      ],
+      "sku": "SERUM-VC-1",
+      "global_unique_id": "",
+      "price": 24,
+      "image": {
+        "id": "",
+        "src": ""
+      },
+      "parent_name": null
+    }
+  ],
+  "shipping_lines": [
+    {
+      "id": 37,
+      "method_title": "Flat rate",
+      "method_id": "flat_rate",
+      "instance_id": "",
+      "total": "-5.00",
+      "total_tax": "0.00",
+      "taxes": [],
+      "tax_status": "taxable",
+      "meta_data": [
+        {
+          "id": 329,
+          "key": "_refunded_item_id",
+          "value": "33",
+          "display_key": "_refunded_item_id",
+          "display_value": "33"
+        }
+      ]
+    }
+  ],
+  "tax_lines": [],
+  "fee_lines": [],
+  "_links": {
+    "self": [
+      {
+        "href": "https://localhost:8090/wp-json/wc/v3/orders/35/refunds/38",
+        "targetHints": {
+          "allow": ["GET", "DELETE"]
+        }
+      }
+    ],
+    "collection": [
+      {
+        "href": "https://localhost:8090/wp-json/wc/v3/orders/35/refunds"
+      }
+    ],
+    "up": [
+      {
+        "href": "https://localhost:8090/wp-json/wc/v3/orders/35"
+      }
+    ]
+  }
 }

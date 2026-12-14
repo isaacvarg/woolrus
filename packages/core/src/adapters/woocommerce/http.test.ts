@@ -434,14 +434,25 @@ describe("refunds (recorded fixtures)", () => {
       api_refund: true,
       restock_items: false,
       line_items: [
-        { id: 32, quantity: 1, refund_total: "22.05", refund_tax: [{ id: 1, refund_total: "1.95" }] },
+        {
+          id: 32,
+          quantity: 1,
+          refund_total: "22.05",
+          refund_tax: [{ id: 1, refund_total: "1.95" }],
+        },
         { id: 33, quantity: 0, refund_total: "5.00", refund_tax: [] },
       ],
     });
   });
 
   it("reads WooCommerce's refusal (a 500 with its code) as rejected, other 5xx as unreachable", async () => {
-    const input = { amountCents: 800, reason: "x", apiRefund: true, restockItems: false, lineItems: [] };
+    const input = {
+      amountCents: 800,
+      reason: "x",
+      apiRefund: true,
+      restockItems: false,
+      lineItems: [],
+    };
     const declined = setup(json(refundDeclined, 500));
     expect(await kindOf(declined.adapter.createRefund(35, input))).toBe("rejected");
     expect(declined.calls).toHaveLength(1);

@@ -152,7 +152,13 @@ export class FakeStoreAdapter implements StoreAdapter {
    */
   refundOrder(id: number, amount?: string, reason = ""): WooOrder {
     const cents = amount === undefined ? this.#refundable(this.#order(id)) : toCents(amount);
-    this.#addRefund(id, { amountCents: cents, reason, apiRefund: false, restockItems: false, lineItems: [] });
+    this.#addRefund(id, {
+      amountCents: cents,
+      reason,
+      apiRefund: false,
+      restockItems: false,
+      lineItems: [],
+    });
     return parseOrder(structuredClone(this.#order(id)));
   }
 
@@ -163,7 +169,12 @@ export class FakeStoreAdapter implements StoreAdapter {
     reason: string;
     refunded_payment: boolean;
     restock_items: boolean;
-    line_items: { id: number; quantity: number; refund_total: string; refund_tax: { id: number; refund_total: string }[] }[];
+    line_items: {
+      id: number;
+      quantity: number;
+      refund_total: string;
+      refund_tax: { id: number; refund_total: string }[];
+    }[];
   }[] {
     return structuredClone((this.#refunds.get(orderId) ?? []) as never);
   }
@@ -415,7 +426,10 @@ export class FakeStoreAdapter implements StoreAdapter {
   }
 
   #refundable(order: Json): number {
-    const refunded = (order.refunds as Json[]).reduce((sum, r) => sum - toCents(r.total as string), 0);
+    const refunded = (order.refunds as Json[]).reduce(
+      (sum, r) => sum - toCents(r.total as string),
+      0,
+    );
     return toCents(order.total as string) - refunded;
   }
 

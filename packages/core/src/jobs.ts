@@ -48,6 +48,8 @@ export const queues = {
   lumexiaSweepLots: "lumexia.sweepLots",
   /** Re-resolve the untouched orders' lines after a kit change (SPEC-kits "Re-resolution"). */
   kitsReresolve: "kits.reresolve",
+  /** Make one WooCommerce refund of a return, restocking with it (SPEC-returns "Refund and restock"). */
+  returnRefund: "return.refund",
   /** Decide a new or changed insert rule on the untouched open orders (SPEC-inserts "Evaluation"). */
   insertsEvaluate: "inserts.evaluate",
 } as const;
@@ -91,6 +93,8 @@ export type JobPayloads = {
   [queues.kitsReresolve]: { kitId: string };
   /** The rule created, enabled, restored or changed. Idempotent: decided orders are skipped. */
   [queues.insertsEvaluate]: { ruleId: string };
+  /** One `ReturnRefund` row, committed `PENDING` before the job is sent. */
+  [queues.returnRefund]: { refundId: string };
 };
 
 /** What can cause an order's rate fetch (Rate Lab runs have their own trigger). */
@@ -164,6 +168,9 @@ export const queueOptions: Record<QueueName, QueueSettings> = {
   [queues.kitsReresolve]: { ...keep, retryLimit: 3, retryDelay: 30, retryBackoff: true },
   // The same: a failed order is retried, and the orders already decided are skipped.
   [queues.insertsEvaluate]: { ...keep, retryLimit: 3, retryDelay: 30, retryBackoff: true },
+  // WooCommerce down: 6 attempts over about half an hour. A lost response is found by its marker on
+  // the next try, so a retry never refunds twice; a declined refund ends FAILED, not retried.
+  [queues.returnRefund]: { ...keep, retryLimit: 5, retryDelay: 60, retryBackoff: true },
 };
 
 /** pg-boss keeps its tables in their own schema, separate from Prisma's. */

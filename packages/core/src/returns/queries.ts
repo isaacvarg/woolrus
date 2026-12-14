@@ -48,6 +48,20 @@ const returnInclude = {
   },
   createdBy: { select: nameFields },
   receivedBy: { select: nameFields },
+  refunds: {
+    orderBy: { seq: "asc" },
+    select: {
+      id: true,
+      seq: true,
+      restockItems: true,
+      amountCents: true,
+      shippingCents: true,
+      status: true,
+      wooRefundId: true,
+      error: true,
+      createdAt: true,
+    },
+  },
   items: {
     orderBy: { id: "asc" },
     include: {
@@ -121,6 +135,7 @@ function toReturnView(row: ReturnRow, settings: LotRuleSettings): ReturnView {
       downloadable: label.status === "ACTIVE" && storageKey !== null,
     })),
     parcelDefault: first ? { boxId: first.boxId, weightOz: toNumber(first.weightOz) } : null,
+    refunds: row.refunds,
   };
 }
 

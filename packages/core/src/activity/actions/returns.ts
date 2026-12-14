@@ -36,6 +36,26 @@ export const returnActions = defineActions({
       target: null,
     }),
   },
+  /** An admin asked for the refund; its WooCommerce calls run in the background. */
+  "return.refund": {
+    category: "problems",
+    groups: false,
+    describe: (row) => ({ params: { rma: field(row.after, "rmaNumber") }, target: null }),
+  },
+  /** Every WooCommerce refund of the return went through: it is closed. */
+  "return.refunded": {
+    category: "problems",
+    groups: false,
+    system: "returns",
+    describe: (row) => ({ params: { rma: field(row.after, "rmaNumber") }, target: null }),
+  },
+  /** WooCommerce refused one of the return's refunds (a declined gateway, nothing left to refund). */
+  "return.refund.failed": {
+    category: "problems",
+    groups: false,
+    system: "returns",
+    describe: (row) => ({ params: { rma: field(row.after, "rmaNumber") }, target: null }),
+  },
   /** Cancelled before the parcel came (`after.cancelled`), or refused after inspection. */
   "return.reject": {
     category: "problems",

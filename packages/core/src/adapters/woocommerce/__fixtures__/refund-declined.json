@@ -1,5 +1,5 @@
 {
-    "code": "woocommerce_rest_cannot_create_order_refund",
-    "message": "The payment gateway for this order does not support automatic refunds.",
-    "data": 500
+  "code": "woocommerce_rest_cannot_create_order_refund",
+  "message": "The payment gateway for this order does not support automatic refunds.",
+  "data": 500
 }

@@ -157,10 +157,19 @@ describe("FakeStoreAdapter", () => {
     function setup() {
       const store = new FakeStoreAdapter();
       const soap = store.addProduct({ name: "Soap", price: "8.00", stock_quantity: 10 });
-      const lotion = store.addProduct({ name: "Lotion", type: "variable", variations: [{ stock_quantity: 4 }] });
+      const lotion = store.addProduct({
+        name: "Lotion",
+        type: "variable",
+        variations: [{ stock_quantity: 4 }],
+      });
       return { store, soap, lotion };
     }
-    const line = (id: number, quantity: number, refundCents = 0) => ({ id, quantity, refundCents, taxes: [] });
+    const line = (id: number, quantity: number, refundCents = 0) => ({
+      id,
+      quantity,
+      refundCents,
+      taxes: [],
+    });
 
     it("raises stock only with restock_items, and lists refunds newest first", async () => {
       const { store, soap } = setup();
@@ -184,18 +193,25 @@ describe("FakeStoreAdapter", () => {
       });
       expect(store.stockOf(soap.id)).toBe(12);
 
-      expect((await store.listRefunds(order.id)).map((r) => [r.amount, r.reason, r.refundedPayment])).toEqual([
+      expect(
+        (await store.listRefunds(order.id)).map((r) => [r.amount, r.reason, r.refundedPayment]),
+      ).toEqual([
         ["8.00", "Damaged [Woolrus R1-1/2]", true],
         ["0.00", "Restock [Woolrus R1-1/1]", true],
       ]);
       expect(store.refundsOf(order.id).map((r) => r.restock_items)).toEqual([true, false]);
-      expect((await store.getOrder(order.id))?.refunds.map((r) => r.total)).toEqual(["0.00", "-8.00"]);
+      expect((await store.getOrder(order.id))?.refunds.map((r) => r.total)).toEqual([
+        "0.00",
+        "-8.00",
+      ]);
     });
 
     it("restocks a variation line on the variation", async () => {
       const { store, lotion } = setup();
       const [child] = await store.listVariations(lotion.id);
-      const order = store.addOrder({ lines: [{ product: lotion.id, variation: child?.id, quantity: 2 }] });
+      const order = store.addOrder({
+        lines: [{ product: lotion.id, variation: child?.id, quantity: 2 }],
+      });
       await store.createRefund(order.id, {
         amountCents: 0,
         reason: "r",
@@ -210,9 +226,17 @@ describe("FakeStoreAdapter", () => {
       const { store, soap } = setup();
       const order = store.addOrder({ lines: [{ product: soap.id, quantity: 1 }] }); // 8.00 + 5.00
       store.refundOrder(order.id, "10.00", "By hand");
-      const input = { amountCents: 301, reason: "r", apiRefund: true, restockItems: false, lineItems: [] };
+      const input = {
+        amountCents: 301,
+        reason: "r",
+        apiRefund: true,
+        restockItems: false,
+        lineItems: [],
+      };
       await expect(store.createRefund(order.id, input)).rejects.toMatchObject({ kind: "rejected" });
-      await expect(store.createRefund(order.id, { ...input, amountCents: 300 })).resolves.toMatchObject({ amount: "3.00" });
+      await expect(
+        store.createRefund(order.id, { ...input, amountCents: 300 }),
+      ).resolves.toMatchObject({ amount: "3.00" });
       expect((await store.getOrder(order.id))?.status).toBe("refunded");
       expect((await store.listRefunds(order.id)).map((r) => r.reason)).toEqual(["r", "By hand"]);
     });
@@ -220,13 +244,21 @@ describe("FakeStoreAdapter", () => {
     it("can decline (failNext) or lose the response after making the refund", async () => {
       const { store, soap } = setup();
       const order = store.addOrder({ lines: [{ product: soap.id, quantity: 1 }] });
-      const input = { amountCents: 100, reason: "r", apiRefund: true, restockItems: false, lineItems: [] };
+      const input = {
+        amountCents: 100,
+        reason: "r",
+        apiRefund: true,
+        restockItems: false,
+        lineItems: [],
+      };
       store.failNext("createRefund", new StoreError("rejected", "declined", 500));
       await expect(store.createRefund(order.id, input)).rejects.toMatchObject({ kind: "rejected" });
       expect(store.refundsOf(order.id)).toEqual([]);
 
       store.loseNextRefundResponse(new StoreError("unreachable", "timeout"));
-      await expect(store.createRefund(order.id, input)).rejects.toMatchObject({ kind: "unreachable" });
+      await expect(store.createRefund(order.id, input)).rejects.toMatchObject({
+        kind: "unreachable",
+      });
       expect(store.refundsOf(order.id)).toHaveLength(1);
       await expect(store.listRefunds(9999)).rejects.toMatchObject({ kind: "notFound" });
     });

@@ -2323,7 +2323,13 @@
       "notReceivable": "This return isn't waiting for its parcel any more. Reload to see where it stands.",
       "notReceivedRestock": "A unit that didn't come back can't go back to stock.",
       "receivedLines": "The units don't add up to what this return expects. Reload and try again.",
-      "conditionMissing": "Choose a condition for every unit before finishing."
+      "conditionMissing": "Choose a condition for every unit before finishing.",
+      "overRefund": "That's more than can be refunded. A line can't go above its proposed amount, shipping can't go above what the order paid for it, and the total can't go above the {max} still refundable on the order.",
+      "refundLines": "The refund must list every line of this return once. Reload and try again.",
+      "refundStarted": "This return's refund has already been sent to WooCommerce. Reload to see where it stands.",
+      "nothingToRefund": "There's nothing to refund or restock. Close the return without a refund instead.",
+      "refundDeclined": "WooCommerce refused the refund: the payment gateway declined it or can't refund through the API, or the order has nothing left to refund.",
+      "storeOrderMissing": "Woolrus doesn't have this order's amounts from WooCommerce, or a returned line is missing from them. Sync the order and try again."
     }
   },
   "emails": {
@@ -3321,6 +3327,7 @@
       "operations": "Operations",
       "shipping": "Shipping",
       "lumexia": "Lumexia",
+      "returns": "Returns",
       "unknown": "System"
     },
     "at": "at {station}",
@@ -3874,6 +3881,37 @@
       "saved": "Saved. The parcel is logged.",
       "inspected": "Inspection finished.",
       "notes": "Notes and photos"
+    },
+    "refund": {
+      "title": "Refund",
+      "open": "Refund",
+      "dialogTitle": "Refund {rma}",
+      "loading": "Working out the amounts…",
+      "lineAmount": "Refund (up to {max})",
+      "restockLine": "goes back to stock",
+      "noRestockLine": "not restocked",
+      "shipping": "Shipping (up to {max})",
+      "total": "Total: {total}",
+      "restocks": "Back to stock in WooCommerce: {lines}.",
+      "restocksNone": "Nothing goes back to stock.",
+      "through": "Refunded to the customer's payment method through WooCommerce, which emails the customer.",
+      "reason": "Reason",
+      "reasonHint": "Sent to WooCommerce with the refund.",
+      "keep": "Not now",
+      "confirm": "Refund {total}",
+      "sent": "Refund sent to WooCommerce. The return closes when it goes through.",
+      "call": "WooCommerce refund",
+      "callNumber": "{seq} of {count}",
+      "amount": "Amount",
+      "restock": "Restocks",
+      "restockYes": "Yes",
+      "restockNo": "No",
+      "state": "State",
+      "status": {
+        "PENDING": "Sending",
+        "SUCCEEDED": "Refunded",
+        "FAILED": "Failed"
+      }
     }
   }
 }

@@ -20,7 +20,7 @@ export type SystemActor = {
   roles: readonly Role[];
   stationId: null;
   requestId?: undefined;
-  system: "store-sync" | "operations" | "shipping" | "lumexia";
+  system: "store-sync" | "operations" | "shipping" | "lumexia" | "returns";
 };
 
 export type Actor = UserActor | SystemActor;
@@ -58,6 +58,14 @@ export const lumexiaActor: SystemActor = Object.freeze({
   roles: Object.freeze(["ADMIN"] as const),
   stationId: null,
   system: "lumexia",
+});
+
+/** The `return.refund` job (SPEC-returns "Refund and restock"): audit rows show "Returns". */
+export const returnsActor: SystemActor = Object.freeze({
+  userId: null,
+  roles: Object.freeze(["ADMIN"] as const),
+  stationId: null,
+  system: "returns",
 });
 
 export const permissions = [

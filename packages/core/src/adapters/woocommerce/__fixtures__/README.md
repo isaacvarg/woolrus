@@ -51,3 +51,24 @@ plugin answers WordPress's `rest_no_route` 404 (`error-no-route.json`).
 
 The recordings show that a negative fee is how the store's manual discounts arrive (`fee_lines`, not
 `coupon_lines`), and that a fee's `amount` comes back as `""` while `total` holds the value.
+
+## Refunds (SPEC-returns, #372)
+
+Recorded on 2026-12-14 from the dev store, on a throwaway order (35: 3 × Lavender Bar Soap, 1 × Vitamin C Serum,
+5.00 flat rate, `cod`, Completed) that was deleted afterwards, with both products' stock put back. No tax rates are
+set up in the dev store, so `taxes` is empty here; the line `taxes` shape (`[{ id, total, subtotal }]`) is from the
+WooCommerce docs and the orders fixtures.
+
+| File | Request |
+|---|---|
+| `refund-created-restock.json` | `POST $U/orders/35/refunds` with `{"amount":"0.00","reason":"Restock only [Woolrus R35-1/1]","api_refund":false,"restock_items":true,"line_items":[{"id":31,"quantity":2,"refund_total":"0.00","refund_tax":[]}]}` (201) |
+| `refund-created.json` | the same with `{"amount":"29.00",…,"restock_items":false,"line_items":[{"id":32,"quantity":1,"refund_total":"24.00","refund_tax":[]},{"id":33,"quantity":0,"refund_total":"5.00","refund_tax":[]}]}` (33 is the shipping line) |
+| `refunds.json` | `curl -u $A "$U/orders/35/refunds?per_page=100"` with both refunds above in place |
+| `refund-declined.json` | `POST` with `"api_refund":true` on the `cod` order (the gateway can't refund through the API) |
+
+What the recordings show that the docs don't: a refund WooCommerce refuses (a gateway that declines or can't refund
+through the API, or `"Invalid refund amount."` for more than what's left) is a **500** with code
+`woocommerce_rest_cannot_create_order_refund`, so the adapter reads that code as `rejected` rather than the store
+being down. A 0 amount with `restock_items: true` is accepted and raises stock (107 → 109), which SPEC-returns open
+question 2 needed. Shipping is refunded as a `line_items` entry with the shipping line's id and quantity 0. Refund
+line items come back with negative quantities and totals, and `refunded_payment` says whether the gateway paid out.

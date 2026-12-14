@@ -129,6 +129,26 @@ export const ReturnParcelDefault = z.object({
 });
 export type ReturnParcelDefault = z.infer<typeof ReturnParcelDefault>;
 
+/** Prisma enum ReturnRefundStatus. */
+export const ReturnRefundStatus = z.enum(["PENDING", "SUCCEEDED", "FAILED"]);
+export type ReturnRefundStatus = z.infer<typeof ReturnRefundStatus>;
+
+/** One WooCommerce refund call for the return (at most two per refund: with and without restock). */
+export const ReturnRefundView = z.object({
+  id: Id,
+  seq: z.number().int(),
+  restockItems: z.boolean(),
+  /** Everything this call refunds, shipping and tax included. */
+  amountCents: z.number().int(),
+  shippingCents: z.number().int(),
+  status: ReturnRefundStatus,
+  wooRefundId: z.number().int().nullable(),
+  /** The message key of a failed call. */
+  error: z.string().nullable(),
+  createdAt: z.date(),
+});
+export type ReturnRefundView = z.infer<typeof ReturnRefundView>;
+
 export const ReturnView = z.object({
   id: Id,
   orderId: Id,
@@ -154,6 +174,8 @@ export const ReturnView = z.object({
   labels: z.array(ReturnLabelView),
   /** Null when the order has no package. */
   parcelDefault: ReturnParcelDefault.nullable(),
+  /** The WooCommerce refund calls, in order (`seq`). */
+  refunds: z.array(ReturnRefundView),
 });
 export type ReturnView = z.infer<typeof ReturnView>;
 
@@ -352,6 +374,56 @@ export const ReceiveReturnInput = z.object({
 });
 export type ReceiveReturnInput = z.input<typeof ReceiveReturnInput>;
 
+/** Statuses a return is refunded from: it has been inspected (SPEC-returns "Refund and restock"). */
+export const REFUNDABLE_RETURN_STATUSES: readonly ReturnStatus[] = ["INSPECTED", "UNANNOUNCED"];
+
+export const RefundProposalInput = z.object({ returnId: Id });
+export type RefundProposalInput = z.infer<typeof RefundProposalInput>;
+
+/** One return line's proposed refund: the price paid for its units, with their tax. */
+export const RefundProposalLine = z.object({
+  returnItemId: Id,
+  name: z.string(),
+  sku: z.string().nullable(),
+  quantity: z.number().int(),
+  condition: ReturnItemCondition.nullable(),
+  restock: z.boolean(),
+  /** The most this line can refund; 0 for units that didn't come back. */
+  proposedCents: z.number().int(),
+});
+export type RefundProposalLine = z.infer<typeof RefundProposalLine>;
+
+export const RefundProposal = z.object({
+  returnId: Id,
+  currency: z.string(),
+  lines: z.array(RefundProposalLine),
+  /** The order's shipping with its tax: the most shipping can refund (it proposes 0). */
+  shippingMaxCents: z.number().int(),
+  /** What WooCommerce still allows to refund on the order, less refunds Woolrus has under way. */
+  refundableCents: z.number().int(),
+});
+export type RefundProposal = z.infer<typeof RefundProposal>;
+
+/** Cents, 0 up to a million dollars; core checks each against its proposal. */
+const RefundCents = z.number().int().min(0).max(100_000_000);
+
+export const RefundLineInput = z.object({ returnItemId: Id, amountCents: RefundCents });
+export type RefundLineInput = z.infer<typeof RefundLineInput>;
+
+/**
+ * Refunds an inspected return through WooCommerce, restocking its restock lines in the same call.
+ * Every line of the return is named once, at or below its proposal.
+ */
+export const RefundReturnInput = z.object({
+  returnId: Id,
+  lines: z.array(RefundLineInput).min(1).max(RETURN_LINES_MAX),
+  shippingCents: RefundCents.default(0),
+  /** Sent to WooCommerce as the refund's reason (the customer may see it). */
+  reason: z.string().trim().min(1).max(RETURN_REASON_MAX),
+  idempotencyKey: IdempotencyKey,
+});
+export type RefundReturnInput = z.input<typeof RefundReturnInput>;
+
 export const returns = {
   start: base
     .route({
@@ -437,6 +509,24 @@ export const returns = {
       summary: "Log a returned parcel and record each unit's condition, restock and lot",
     })
     .input(ReceiveReturnInput)
+    .output(ReturnView),
+  refundProposal: base
+    .route({
+      method: "GET",
+      path: "/returns/{returnId}/refund-proposal",
+      tags,
+      summary: "The amounts a refund of this return proposes, and the most it can refund",
+    })
+    .input(RefundProposalInput)
+    .output(RefundProposal),
+  refund: base
+    .route({
+      method: "POST",
+      path: "/returns/{returnId}/refund",
+      tags,
+      summary: "Refund the return through WooCommerce, restocking its restock lines",
+    })
+    .input(RefundReturnInput)
     .output(ReturnView),
   forOrder: base
     .route({
