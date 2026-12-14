@@ -405,7 +405,20 @@ export type ReceiveReturnInput = z.input<typeof ReceiveReturnInput>;
 /** Statuses a return is refunded from: it has been inspected (SPEC-returns "Refund and restock"). */
 export const REFUNDABLE_RETURN_STATUSES: readonly ReturnStatus[] = ["INSPECTED", "UNANNOUNCED"];
 
-export const RefundProposalInput = z.object({ returnId: Id });
+/**
+ * Statuses a return is refunded from without its parcel: it hasn't come (SPEC-returns
+ * `refundWithoutReturn`).
+ */
+export const WITHOUT_RETURN_STATUSES: readonly ReturnStatus[] = ["APPROVED", "LABEL_SENT"];
+
+/** `withoutReturn` proposes full line amounts, for a refund without the parcel. */
+export const RefundProposalKind = z.enum(["refund", "withoutReturn"]);
+export type RefundProposalKind = z.infer<typeof RefundProposalKind>;
+
+export const RefundProposalInput = z.object({
+  returnId: Id,
+  kind: RefundProposalKind.optional(),
+});
 export type RefundProposalInput = z.infer<typeof RefundProposalInput>;
 
 /** One return line's proposed refund: the price paid for its units, with their tax. */
@@ -451,6 +464,13 @@ export const RefundReturnInput = z.object({
   idempotencyKey: IdempotencyKey,
 });
 export type RefundReturnInput = z.input<typeof RefundReturnInput>;
+
+/**
+ * Refunds a return whose parcel isn't coming back, in one WooCommerce call without restock. Every
+ * line of the return is named once, at or below its full price paid.
+ */
+export const RefundWithoutReturnInput = RefundReturnInput;
+export type RefundWithoutReturnInput = z.input<typeof RefundWithoutReturnInput>;
 
 /** One row of a parcel that came without an RMA number: units of an order line, looked at. */
 export const UnannouncedLineInput = ReceiveLineInput.extend({ condition: ReturnItemCondition });
@@ -573,6 +593,16 @@ export const returns = {
       summary: "Refund the return through WooCommerce, restocking its restock lines",
     })
     .input(RefundReturnInput)
+    .output(ReturnView),
+  refundWithoutReturn: base
+    .route({
+      method: "POST",
+      path: "/returns/{returnId}/refund-without-return",
+      tags,
+      summary:
+        "Refund the return without its parcel: void its live label, mark every line Not received",
+    })
+    .input(RefundWithoutReturnInput)
     .output(ReturnView),
   receiveUnannounced: base
     .route({

@@ -255,7 +255,7 @@ export async function createRefundRows(
 
 // ---- Proposal and refund -------------------------------------------------------------------------
 
-const returnSelect = {
+export const returnSelect = {
   id: true,
   orderId: true,
   rmaNumber: true,
@@ -274,7 +274,7 @@ const returnSelect = {
   },
 } as const satisfies Prisma.ReturnRequestSelect;
 
-type RefundableReturn = Prisma.ReturnRequestGetPayload<{ select: typeof returnSelect }>;
+export type RefundableReturn = Prisma.ReturnRequestGetPayload<{ select: typeof returnSelect }>;
 
 type LineProposal = {
   item: RefundableReturn["items"][number];
@@ -282,7 +282,7 @@ type LineProposal = {
   amount: RefundAmount;
 };
 
-type Proposal = {
+export type Proposal = {
   basis: RefundBasis;
   lines: LineProposal[];
   shippingMaxCents: number;
@@ -293,7 +293,7 @@ type Proposal = {
  * What each line may refund, from the stored WooCommerce order, and what's still refundable: its
  * remainder less this order's refunds Woolrus has queued or made that the stored copy doesn't show.
  */
-async function propose(db: Db | DbTx, ret: RefundableReturn): Promise<Proposal> {
+export async function propose(db: Db | DbTx, ret: RefundableReturn): Promise<Proposal> {
   const basis = refundBasis(ret.order.rawPayload);
   const lines = ret.items.map((item): LineProposal => {
     const wooLineItemId = item.orderItem.wooLineItemId;
@@ -361,7 +361,8 @@ export async function refundProposal(
 
 const PROCEDURE = "returns.refund";
 
-const formatMax = (cents: number, currency: string) => `${(cents / 100).toFixed(2)} ${currency}`;
+export const formatMax = (cents: number, currency: string) =>
+  `${(cents / 100).toFixed(2)} ${currency}`;
 
 /**
  * Refunds an inspected return: checks the amounts against the proposal and the order's remainder,
@@ -445,7 +446,7 @@ export async function refundReturn(
 }
 
 /** Checks the admin's amounts against the proposal and turns them into calls. */
-function plan(
+export function plan(
   proposal: Proposal,
   input: RefundReturnInput["lines"],
   shippingCents: number,

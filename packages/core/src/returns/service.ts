@@ -190,11 +190,13 @@ export async function updateReturn(
         prepaidLabel: true,
         prepaidReason: true,
         items: { select: { orderItemId: true, quantity: true }, orderBy: { id: "asc" } },
+        refunds: { select: { id: true }, take: 1 },
       },
     });
     if (!EDITABLE.has(current.status)) {
       throw new AppError("CONFLICT", "errors.returns.notEditable");
     }
+    if (current.refunds.length > 0) throw new AppError("CONFLICT", "errors.returns.refundStarted");
     await assertReturnableLines(tx, found.orderId, fields.lines, input.returnId);
     if (current.prepaidLabel && !fields.prepaidLabel) {
       const live = await tx.shippingLabel.count({

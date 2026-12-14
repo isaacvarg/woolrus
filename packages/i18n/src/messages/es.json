@@ -3913,6 +3913,11 @@
         "FAILED": "Falló"
       }
     },
+    "withoutReturn": {
+      "open": "Reembolsar sin devolución",
+      "dialogTitle": "Reembolsar {rma} sin devolución",
+      "body": "Para artículos que no vale la pena enviar de vuelta. Primero se anula su etiqueta de devolución sin usar, cada línea se marca como No recibida y nada vuelve al inventario. La devolución se cierra cuando el reembolso se complete."
+    },
     "unannounced": {
       "matches": "Pedidos completados",
       "matchesHint": "Ninguna devolución tiene ese número de RMA. Elige el pedido del que vino el paquete.",

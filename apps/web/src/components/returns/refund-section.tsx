@@ -6,6 +6,7 @@ import {
   RETURN_REASON_MAX,
   type RefundProposal,
   type ReturnView,
+  WITHOUT_RETURN_STATUSES,
 } from "@woolrus/contracts";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -74,24 +75,51 @@ export function RefundSection({ view, canManage }: { view: ReturnView; canManage
   );
 }
 
+/**
+ * **Refund without return** on a return whose parcel hasn't come (SPEC-returns
+ * `refundWithoutReturn`): the refund dialog with every line's full price, nothing restocked.
+ */
+export function RefundWithoutReturn({ view }: { view: ReturnView }) {
+  const t = useTranslations("returns.withoutReturn");
+  const [open, setOpen] = useState(false);
+  if (!WITHOUT_RETURN_STATUSES.includes(view.status) || view.refunds.length > 0) return null;
+  return (
+    <>
+      <Button className="btn-sm btn-outline" onPress={() => setOpen(true)}>
+        {t("open")}
+      </Button>
+      <RefundDialog view={view} isOpen={open} onOpenChange={setOpen} withoutReturn />
+    </>
+  );
+}
+
 function RefundDialog({
   view,
   isOpen,
   onOpenChange,
+  withoutReturn = false,
 }: {
   view: ReturnView;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
+  withoutReturn?: boolean;
 }) {
   const t = useTranslations("returns.refund");
+  const tw = useTranslations("returns.withoutReturn");
   const errorMessage = useErrorMessage();
   const proposal = useQuery({
-    ...orpc.returns.refundProposal.queryOptions({ input: { returnId: view.id } }),
+    ...orpc.returns.refundProposal.queryOptions({
+      input: { returnId: view.id, ...(withoutReturn && { kind: "withoutReturn" as const }) },
+    }),
     enabled: isOpen,
   });
   return (
     <Dialog
-      title={t("dialogTitle", { rma: view.rmaNumber })}
+      title={
+        withoutReturn
+          ? tw("dialogTitle", { rma: view.rmaNumber })
+          : t("dialogTitle", { rma: view.rmaNumber })
+      }
       isOpen={isOpen}
       onOpenChange={onOpenChange}
     >
@@ -101,7 +129,12 @@ function RefundDialog({
             {errorMessage(proposal.error)}
           </p>
         ) : proposal.data ? (
-          <RefundForm view={view} proposal={proposal.data} close={close} />
+          <RefundForm
+            view={view}
+            proposal={proposal.data}
+            close={close}
+            withoutReturn={withoutReturn}
+          />
         ) : (
           <p>{t("loading")}</p>
         )
@@ -117,12 +150,15 @@ function RefundForm({
   view,
   proposal,
   close,
+  withoutReturn,
 }: {
   view: ReturnView;
   proposal: RefundProposal;
   close: () => void;
+  withoutReturn: boolean;
 }) {
   const t = useTranslations("returns.refund");
+  const tw = useTranslations("returns.withoutReturn");
   const tr = useTranslations("returns");
   const format = useFormatter();
   const errorMessage = useErrorMessage();
@@ -145,14 +181,18 @@ function RefundForm({
   const restocked = proposal.lines.filter((line) => line.restock);
 
   const refund = useMutation({
-    mutationFn: () =>
-      client.returns.refund({
+    mutationFn: () => {
+      const input = {
         returnId: view.id,
         lines,
         shippingCents,
         reason: reason.trim(),
         idempotencyKey,
-      }),
+      };
+      return withoutReturn
+        ? client.returns.refundWithoutReturn(input)
+        : client.returns.refund(input);
+    },
     onSuccess: () => {
       close();
       toast.success(t("sent"));
@@ -162,6 +202,7 @@ function RefundForm({
 
   return (
     <>
+      {withoutReturn && <p>{tw("body")}</p>}
       <ul className="space-y-1">
         {proposal.lines.map((line) => (
           <li key={line.returnItemId} className="grid grid-cols-[1fr_10rem] items-end gap-3">

@@ -3913,6 +3913,11 @@
         "FAILED": "Failed"
       }
     },
+    "withoutReturn": {
+      "open": "Refund without return",
+      "dialogTitle": "Refund {rma} without return",
+      "body": "For items not worth sending back. Its unused return label is voided first, every line is marked Not received, and nothing goes back to stock. The return closes when the refund goes through."
+    },
     "unannounced": {
       "matches": "Completed orders",
       "matchesHint": "No return has that RMA number. Pick the order the parcel came from.",

@@ -8,7 +8,7 @@ import { useState } from "react";
 import { NoteComposer } from "@/components/notes/note-composer";
 import { NoteList } from "@/components/notes/note-list";
 import { ReasonDialog } from "@/components/returns/reason-dialog";
-import { RefundSection } from "@/components/returns/refund-section";
+import { RefundSection, RefundWithoutReturn } from "@/components/returns/refund-section";
 import { ReturnLabelSection } from "@/components/returns/return-label-section";
 import { ReturnStatusBadge } from "@/components/returns/return-status";
 import { Button } from "@/components/ui/fields";
@@ -56,17 +56,22 @@ export function ReturnView({
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-mono text-2xl font-bold">{view.rmaNumber}</h1>
           <ReturnStatusBadge status={view.status} />
-          {canManage && CANCELLABLE.has(view.status) && <CancelReturn view={view} />}
-          {canReceive && RECEIVABLE_RETURN_STATUSES.includes(view.status) && (
-            <Link
-              href={`/returns/${view.id}/receive`}
-              // Not prefetched: under `next dev` the prefetch made this page reload in a loop.
-              prefetch={false}
-              className="btn btn-primary min-h-12"
-            >
-              {t("returns.page.receive")}
-            </Link>
+          {canManage && <RefundWithoutReturn view={view} />}
+          {canManage && CANCELLABLE.has(view.status) && view.refunds.length === 0 && (
+            <CancelReturn view={view} />
           )}
+          {canReceive &&
+            RECEIVABLE_RETURN_STATUSES.includes(view.status) &&
+            view.refunds.length === 0 && (
+              <Link
+                href={`/returns/${view.id}/receive`}
+                // Not prefetched: under `next dev` the prefetch made this page reload in a loop.
+                prefetch={false}
+                className="btn btn-primary min-h-12"
+              >
+                {t("returns.page.receive")}
+              </Link>
+            )}
         </div>
         <p>
           <Link href={`/orders/${view.orderId}`} className="link">

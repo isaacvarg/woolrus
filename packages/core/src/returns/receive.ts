@@ -224,6 +224,7 @@ async function receive(
       status: true,
       receivedAt: true,
       receivedById: true,
+      refunds: { select: { id: true }, take: 1 },
       items: {
         orderBy: { id: "asc" },
         select: {
@@ -241,6 +242,8 @@ async function receive(
   if (!RECEIVABLE_RETURN_STATUSES.includes(current.status)) {
     throw new AppError("CONFLICT", "errors.returns.notReceivable");
   }
+  // Refunded without return: its lines are Not received and the refund is under way.
+  if (current.refunds.length > 0) throw new AppError("CONFLICT", "errors.returns.refundStarted");
   const to: ReturnStatus = done ? "INSPECTED" : "RECEIVED";
   if (current.status !== to) assertReturnTransition(current.status, to);
   assertSameUnits(current.items, rows);
