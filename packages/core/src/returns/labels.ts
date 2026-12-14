@@ -94,6 +94,7 @@ async function labelContext(db: Db | DbTx, returnId: string): Promise<LabelConte
       prepaidLabel: true,
       order: { select: { shipTo: true, shippingAddress: true, billingAddress: true } },
       items: { select: { quantity: true, orderItem: { select: { sku: true, name: true } } } },
+      refunds: { select: { id: true }, take: 1 },
     },
   });
   if (!row) throw notFound();
@@ -103,6 +104,8 @@ async function labelContext(db: Db | DbTx, returnId: string): Promise<LabelConte
       params: { from: row.status, to: "LABEL_SENT" },
     });
   }
+  // Refunded without return: the parcel isn't coming.
+  if (row.refunds.length > 0) throw new AppError("CONFLICT", "errors.returns.refundStarted");
   const from = ShipFromAddress.safeParse((await loadSettings(db as DbTx)).shipFromAddress);
   if (!from.success) throw new AppError("BAD_REQUEST", "errors.carriers.noShipFrom");
   // The stored ship-to (maybe corrected by the address check), else the store's address.

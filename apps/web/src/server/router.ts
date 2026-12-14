@@ -176,6 +176,8 @@ import {
   refreshRates,
   refundProposal,
   refundReturn,
+  refundWithoutReturn,
+  refundWithoutReturnProposal,
   registerStation,
   rejectReturn,
   removeAvatar,
@@ -989,13 +991,20 @@ export const router = implementer.router({
       receiveReturn(db, context.actor, input),
     ),
     refundProposal: api.returns.refundProposal.handler(({ input, context }) =>
-      refundProposal(db, context.actor, input),
+      input.kind === "withoutReturn"
+        ? refundWithoutReturnProposal(db, context.actor, input)
+        : refundProposal(db, context.actor, input),
     ),
     refund: api.returns.refund.handler(({ input, context }) =>
       refundReturn(db, context.actor, input),
     ),
     retryRefund: api.returns.retryRefund.handler(({ input, context }) =>
       retryRefund(db, context.actor, input),
+    ),
+    refundWithoutReturn: api.returns.refundWithoutReturn.handler(async ({ input, context }) =>
+      refundWithoutReturn(db, context.actor, input, {
+        providers: await createShippingProviders(db),
+      }),
     ),
     receiveUnannounced: api.returns.receiveUnannounced.handler(({ input, context }) =>
       receiveUnannounced(db, context.actor, input),
