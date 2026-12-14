@@ -6,8 +6,11 @@ import type {
 } from "@woolrus/contracts";
 import type { Db, DbTx, Prisma } from "@woolrus/db";
 import { notFound } from "../errors";
+import { type LotRuleSettings, lotRuleProductSelect, needsLot } from "../lumexia/needs-lot";
 import { type Actor, assertCan } from "../permissions";
+import { loadSettings } from "../settings/service";
 import { toNumber } from "../units";
+import { isSoldAsLine } from "../workflow/floor-lines";
 import { displayName, nameFields } from "../workflow/people";
 import { lineReturns } from "./lines";
 
@@ -44,15 +47,45 @@ const returnInclude = {
     },
   },
   createdBy: { select: nameFields },
+  receivedBy: { select: nameFields },
   items: {
     orderBy: { id: "asc" },
-    include: { orderItem: { select: { name: true, sku: true } } },
+    include: {
+      orderItem: {
+        select: {
+          name: true,
+          sku: true,
+          kitId: true,
+          product: { select: lotRuleProductSelect },
+          // The lots its live boxes hold (SPEC-lumexia): one is the receive screen's prefill.
+          packageItems: {
+            where: { package: { discardedAt: null } },
+            select: { lots: { where: { lotNumber: { not: null } }, select: { lotNumber: true } } },
+          },
+        },
+      },
+    },
   },
 } as const satisfies Prisma.ReturnRequestInclude;
 
 type ReturnRow = Prisma.ReturnRequestGetPayload<{ include: typeof returnInclude }>;
 
-function toReturnView(row: ReturnRow): ReturnView {
+/** A store line whose product needs a lot; a kit's sold-as line never does (its components might). */
+const lotTracked = (
+  line: Pick<ReturnRow["items"][number]["orderItem"], "kitId" | "product">,
+  settings: LotRuleSettings,
+) => !isSoldAsLine(line) && line.product !== null && needsLot(line.product, settings);
+
+/** The one lot number the order's boxes hold for a line, or null for none or several. */
+function packedLotCode(item: ReturnRow["items"][number]): string | null {
+  const lots = new Set(
+    item.orderItem.packageItems.flatMap((box) => box.lots.map((lot) => lot.lotNumber)),
+  );
+  const [only] = lots;
+  return lots.size === 1 && only ? only : null;
+}
+
+function toReturnView(row: ReturnRow, settings: LotRuleSettings): ReturnView {
   const first = row.order.packages[0];
   return {
     id: row.id,
@@ -68,6 +101,7 @@ function toReturnView(row: ReturnRow): ReturnView {
     createdBy: row.createdBy ? { name: displayName(row.createdBy) } : null,
     createdAt: row.createdAt,
     receivedAt: row.receivedAt,
+    receivedBy: row.receivedBy ? { name: displayName(row.receivedBy) } : null,
     closedAt: row.closedAt,
     lines: row.items.map((item) => ({
       id: item.id,
@@ -78,6 +112,8 @@ function toReturnView(row: ReturnRow): ReturnView {
       condition: item.condition,
       restock: item.restock,
       lotCode: item.lotCode,
+      lotTracked: lotTracked(item.orderItem, settings),
+      packedLotCode: packedLotCode(item),
     })),
     labels: row.labels.map(({ storageKey, ...label }) => ({
       ...label,
@@ -94,7 +130,7 @@ export async function loadReturn(tx: Db | DbTx, returnId: string): Promise<Retur
     include: returnInclude,
   });
   if (!row) throw notFound();
-  return toReturnView(row);
+  return toReturnView(row, await loadSettings(tx));
 }
 
 export async function getReturn(db: Db, actor: Actor, { returnId }: GetReturnInput) {

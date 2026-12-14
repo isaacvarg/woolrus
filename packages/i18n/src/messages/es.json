@@ -1731,7 +1731,8 @@
       "order": "Pedido #{label}",
       "item": "Línea: {label}",
       "package": "Paquete {label}",
-      "issue": "Incidencia: {label}"
+      "issue": "Incidencia: {label}",
+      "return": "Devolución {label}"
     },
     "filter": "Mostrar notas sobre",
     "filterAll": "Todo",
@@ -1739,6 +1740,7 @@
     "filterItem": "Líneas",
     "filterPackage": "Paquetes",
     "filterIssue": "Incidencias",
+    "filterReturn": "Devoluciones",
     "noneInFilter": "No hay notas aquí.",
     "addOn": "Agregar una nota sobre {target}",
     "takePhoto": "Tomar foto",
@@ -2315,7 +2317,11 @@
       "noReturnProviders": "Ningún proveedor activo puede hacer etiquetas de devolución. Revisa Ajustes → Envíos.",
       "labelExists": "Esta devolución ya tiene una etiqueta. Anúlala antes de comprar otra.",
       "labelInProgress": "Esta etiqueta se está comprando ahora mismo. Recarga en un momento.",
-      "labelPdf": "La etiqueta se compró, pero no se pudo guardar su PDF. Pulsa Comprar etiqueta otra vez para reintentar; no se cobrará dos veces."
+      "labelPdf": "La etiqueta se compró, pero no se pudo guardar su PDF. Pulsa Comprar etiqueta otra vez para reintentar; no se cobrará dos veces.",
+      "notReceivable": "Esta devolución ya no espera su paquete. Recarga para ver en qué estado está.",
+      "notReceivedRestock": "Una unidad que no llegó no puede volver al inventario.",
+      "receivedLines": "Las unidades no suman lo que espera esta devolución. Recarga e inténtalo de nuevo.",
+      "conditionMissing": "Elige un estado para cada unidad antes de terminar."
     }
   },
   "emails": {
@@ -3737,7 +3743,16 @@
       "opened": "Abierta",
       "openedBy": "{at} por {name}",
       "lines": "Artículos",
-      "order": "Pedido #{number}"
+      "order": "Pedido #{number}",
+      "condition": "Estado",
+      "restock": "Reponer",
+      "lot": "Lote",
+      "restockYes": "Sí",
+      "restockNo": "No",
+      "noCondition": "Sin inspeccionar",
+      "received": "Recibido",
+      "receive": "Recibir paquete",
+      "notes": "Notas y fotos"
     },
     "label": {
       "title": "Etiqueta de devolución",
@@ -3803,6 +3818,37 @@
       },
       "refundFailed": "Reembolso fallido",
       "loadMore": "Cargar más"
+    },
+    "condition": {
+      "UNOPENED": "Sin abrir",
+      "OPENED": "Abierto",
+      "DAMAGED": "Dañado",
+      "NOT_RECEIVED": "No recibido"
+    },
+    "receive": {
+      "open": "Recibir",
+      "findTitle": "Recibir un paquete",
+      "query": "Número RMA",
+      "queryHint": "Escanea o escribe el número anotado en el paquete, con o sin la R.",
+      "find": "Buscar",
+      "notFound": "Ninguna devolución tiene el número RMA {query}.",
+      "notWaiting": "Esta devolución ya no espera su paquete.",
+      "toReturn": "Abrir la devolución",
+      "expected": "Lo que se espera",
+      "row": "{quantity} × {name}",
+      "condition": "Estado de {name}",
+      "restock": "Vuelve al inventario",
+      "notReceivedHint": "Las unidades que no llegaron nunca vuelven al inventario.",
+      "lot": "Lote",
+      "lotPrefilled": "Del lote empacado en este pedido. Cámbialo si la etiqueta dice otro.",
+      "lotHint": "Escanea o escribe el lote de la etiqueta.",
+      "split": "Separar una unidad",
+      "join": "Volver a unir",
+      "save": "Guardar",
+      "done": "Listo",
+      "saved": "Guardado. El paquete quedó registrado.",
+      "inspected": "Inspección terminada.",
+      "notes": "Notas y fotos"
     }
   }
 }

@@ -1731,7 +1731,8 @@
       "order": "Order #{label}",
       "item": "Line: {label}",
       "package": "Package {label}",
-      "issue": "Issue: {label}"
+      "issue": "Issue: {label}",
+      "return": "Return {label}"
     },
     "filter": "Show notes on",
     "filterAll": "All",
@@ -1739,6 +1740,7 @@
     "filterItem": "Lines",
     "filterPackage": "Packages",
     "filterIssue": "Issues",
+    "filterReturn": "Returns",
     "noneInFilter": "No notes here.",
     "addOn": "Add a note on {target}",
     "takePhoto": "Take photo",
@@ -2315,7 +2317,11 @@
       "noReturnProviders": "No enabled provider can make return labels. Check Settings → Shipping.",
       "labelExists": "This return already has a label. Void it before buying another.",
       "labelInProgress": "This label is being bought right now. Reload in a moment.",
-      "labelPdf": "The label was bought, but its PDF couldn't be saved. Press Buy label again to retry; you won't be charged twice."
+      "labelPdf": "The label was bought, but its PDF couldn't be saved. Press Buy label again to retry; you won't be charged twice.",
+      "notReceivable": "This return isn't waiting for its parcel any more. Reload to see where it stands.",
+      "notReceivedRestock": "A unit that didn't come back can't go back to stock.",
+      "receivedLines": "The units don't add up to what this return expects. Reload and try again.",
+      "conditionMissing": "Choose a condition for every unit before finishing."
     }
   },
   "emails": {
@@ -3737,7 +3743,16 @@
       "opened": "Opened",
       "openedBy": "{at} by {name}",
       "lines": "Items",
-      "order": "Order #{number}"
+      "order": "Order #{number}",
+      "condition": "Condition",
+      "restock": "Restock",
+      "lot": "Lot",
+      "restockYes": "Yes",
+      "restockNo": "No",
+      "noCondition": "Not inspected",
+      "received": "Received",
+      "receive": "Receive parcel",
+      "notes": "Notes and photos"
     },
     "label": {
       "title": "Return label",
@@ -3803,6 +3818,37 @@
       },
       "refundFailed": "Refund failed",
       "loadMore": "Load more"
+    },
+    "condition": {
+      "UNOPENED": "Unopened",
+      "OPENED": "Opened",
+      "DAMAGED": "Damaged",
+      "NOT_RECEIVED": "Not received"
+    },
+    "receive": {
+      "open": "Receive",
+      "findTitle": "Receive a parcel",
+      "query": "RMA number",
+      "queryHint": "Scan or type the number written on the parcel, with or without the R.",
+      "find": "Find",
+      "notFound": "No return has the RMA number {query}.",
+      "notWaiting": "This return isn't waiting for its parcel.",
+      "toReturn": "Open the return",
+      "expected": "What's expected",
+      "row": "{quantity} × {name}",
+      "condition": "Condition of {name}",
+      "restock": "Back to stock",
+      "notReceivedHint": "Units that didn't come back never go back to stock.",
+      "lot": "Lot",
+      "lotPrefilled": "From the lot packed on this order. Change it if the label says otherwise.",
+      "lotHint": "Scan or type the lot on the label.",
+      "split": "Split off one unit",
+      "join": "Join back",
+      "save": "Save",
+      "done": "Done",
+      "saved": "Saved. The parcel is logged.",
+      "inspected": "Inspection finished.",
+      "notes": "Notes and photos"
     }
   }
 }

@@ -13,13 +13,21 @@ export async function createReturn({
   prepaidLabel = false,
   createdAt = new Date("2001-01-01T00:00:00Z"),
   closedAt = null,
+  ownProduct = false,
 }: {
   status: ReturnStatus;
   prepaidLabel?: boolean;
   createdAt?: Date;
   closedAt?: Date | null;
+  /** Gives the line a product of its own (deleted with the order), e.g. to make it need a lot. */
+  ownProduct?: boolean;
 }) {
-  const order = await createOrder({ status: "COMPLETED", quantity: 2, lineName: "Candle" });
+  const order = await createOrder({
+    status: "COMPLETED",
+    quantity: 2,
+    lineName: "Candle",
+    ownProduct,
+  });
   const item = await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } });
   const rmaNumber = `R${order.number}-1`;
   await db.returnRequest.create({

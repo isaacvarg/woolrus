@@ -85,6 +85,10 @@ export const ReturnLineView = z.object({
   condition: ReturnItemCondition.nullable(),
   restock: z.boolean(),
   lotCode: z.string().nullable(),
+  /** The product needs a lot (SPEC-lumexia), so the receive screen asks for one. */
+  lotTracked: z.boolean(),
+  /** The lot the order's packages hold for this line, when they hold exactly one: the prefill. */
+  packedLotCode: z.string().nullable(),
 });
 export type ReturnLineView = z.infer<typeof ReturnLineView>;
 
@@ -140,7 +144,9 @@ export const ReturnView = z.object({
   createdBy: Person,
   createdAt: z.date(),
   receivedAt: z.date().nullable(),
+  receivedBy: Person,
   closedAt: z.date().nullable(),
+  /** One row per order line, or several when its units came back in different conditions. */
   lines: z.array(ReturnLineView),
   /** Oldest first. */
   labels: z.array(ReturnLabelView),
@@ -269,6 +275,63 @@ export const ReturnListPage = z.object({
 });
 export type ReturnListPage = z.infer<typeof ReturnListPage>;
 
+/** An RMA number, with or without its `R`, in any case (SPEC-returns "RMA number"). */
+export const FindReturnInput = z.object({ q: z.string().trim().min(1).max(100) });
+export type FindReturnInput = z.infer<typeof FindReturnInput>;
+
+export const FoundReturn = z.object({
+  id: Id,
+  rmaNumber: z.string(),
+  status: ReturnStatus,
+  orderNumber: z.string(),
+  customerName: z.string(),
+});
+export type FoundReturn = z.infer<typeof FoundReturn>;
+
+export const ReturnFindResult = z.object({
+  /** The return the query names by its RMA number; null when there is none. */
+  return: FoundReturn.nullable(),
+});
+export type ReturnFindResult = z.infer<typeof ReturnFindResult>;
+
+/** Statuses a parcel can be received or inspected in. */
+export const RECEIVABLE_RETURN_STATUSES: readonly ReturnStatus[] = [
+  "APPROVED",
+  "LABEL_SENT",
+  "RECEIVED",
+];
+
+export const RETURN_LOT_MAX = 100;
+
+/** `UNOPENED` units go back to stock unless the receiver says otherwise; the rest don't. */
+export const defaultRestock = (condition: ReturnItemCondition | null) => condition === "UNOPENED";
+
+/**
+ * One row of the inspected return: some units of an order line in one condition. A line whose
+ * units differ is sent as several rows; an order line's rows always add up to its units on the
+ * return.
+ */
+export const ReceiveLineInput = z.object({
+  orderItemId: Id,
+  quantity: z.number().int().min(1).max(10_000),
+  /** Null until the units are looked at; `done` needs every one. */
+  condition: ReturnItemCondition.nullable(),
+  /** Defaults from the condition (`defaultRestock`); never true for `NOT_RECEIVED`. */
+  restock: z.boolean().optional(),
+  /** Typed or scanned; not checked against Lumexia. Blank clears it. */
+  lotCode: z.string().trim().max(RETURN_LOT_MAX).optional(),
+});
+export type ReceiveLineInput = z.input<typeof ReceiveLineInput>;
+
+export const ReceiveReturnInput = z.object({
+  returnId: Id,
+  lines: z.array(ReceiveLineInput).min(1).max(RETURN_LINES_MAX),
+  /** Inspection is finished: the return goes to `INSPECTED`. Otherwise it is `RECEIVED`. */
+  done: z.boolean().default(false),
+  idempotencyKey: IdempotencyKey,
+});
+export type ReceiveReturnInput = z.input<typeof ReceiveReturnInput>;
+
 export const returns = {
   start: base
     .route({
@@ -318,6 +381,24 @@ export const returns = {
       summary: "Buy a prepaid return label from one of the return's quotes",
     })
     .input(BuyReturnLabelInput)
+    .output(ReturnView),
+  find: base
+    .route({
+      method: "GET",
+      path: "/returns/find",
+      tags,
+      summary: "Find a return by its RMA number, with or without the R, in any case",
+    })
+    .input(FindReturnInput)
+    .output(ReturnFindResult),
+  receive: base
+    .route({
+      method: "POST",
+      path: "/returns/{returnId}/receive",
+      tags,
+      summary: "Log a returned parcel and record each unit's condition, restock and lot",
+    })
+    .input(ReceiveReturnInput)
     .output(ReturnView),
   forOrder: base
     .route({

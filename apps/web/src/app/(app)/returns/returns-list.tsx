@@ -3,7 +3,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ReturnListRow, ReturnListTab } from "@woolrus/contracts";
 import Link from "next/link";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Input, Label, SearchField, Tab, TabList, Tabs } from "react-aria-components";
 import { ReturnStatusBadge } from "@/components/returns/return-status";
@@ -118,6 +118,7 @@ export function ReturnsList({ tabs, initialTab }: { tabs: ReturnsTab[]; initialT
 function ReturnRow({ row, closed }: { row: ReturnListRow; closed: boolean }) {
   const t = useTranslations();
   const format = useFormatter();
+  const now = useNow({ updateInterval: 60_000 });
   const when = closed && row.closedAt ? row.closedAt : row.createdAt;
 
   return (
@@ -142,7 +143,9 @@ function ReturnRow({ row, closed }: { row: ReturnListRow; closed: boolean }) {
         )}
       </td>
       <td>{row.prepaidLabel ? t("returns.list.wePay") : t("returns.list.customerPays")}</td>
-      <td>{closed ? format.dateTime(when, { dateStyle: "short" }) : format.relativeTime(when)}</td>
+      <td>
+        {closed ? format.dateTime(when, { dateStyle: "short" }) : format.relativeTime(when, now)}
+      </td>
       <td>
         {row.labelState
           ? t(`returns.list.labelState.${row.labelState}`)

@@ -9,5 +9,12 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
   if (!id.success) notFound();
   const actor = await currentActor();
   // Only for showing the actions; the API checks it again.
-  return <ReturnView id={id.data} canManage={actor ? can(actor, "return.manage") : false} />;
+  return (
+    <ReturnView
+      id={id.data}
+      canManage={actor ? can(actor, "return.manage") : false}
+      canReceive={actor ? can(actor, "return.receive") : false}
+      canWriteCustomer={actor ? can(actor, "note.customer") : false}
+    />
+  );
 }
