@@ -125,6 +125,7 @@ describe("listReturns", () => {
         restockItems: true,
         amountCents: 1000,
         shippingCents: 0,
+        reason: "Wrong scent",
         lines: [],
         status: "FAILED",
         error: "errors.returns.refundFailed",
