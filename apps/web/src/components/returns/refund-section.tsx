@@ -15,6 +15,9 @@ import { toast } from "@/components/ui/toast";
 import { useErrorMessage, useMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 
+/** A closed or rejected return takes no more refund calls. */
+const FINISHED = new Set(["CLOSED", "REJECTED"]);
+
 /**
  * The return's refunds (SPEC-returns "Return page"): **Refund** on an inspected return, and each
  * WooCommerce call with its state once the refund is sent.
@@ -27,6 +30,7 @@ export function RefundSection({ view, canManage }: { view: ReturnView; canManage
   const canRefund =
     canManage && REFUNDABLE_RETURN_STATUSES.includes(view.status) && view.refunds.length === 0;
   if (!canRefund && view.refunds.length === 0) return null;
+  const canRetry = canManage && !FINISHED.has(view.status);
   const money = (cents: number) =>
     format.number(cents / 100, { style: "currency", currency: "USD" });
 
@@ -63,14 +67,43 @@ export function RefundSection({ view, canManage }: { view: ReturnView; canManage
                   {refund.error && (
                     <span className="block text-error">{message(refund.error)}</span>
                   )}
+                  {canRetry && refund.status === "FAILED" && (
+                    <RetryRefund view={view} refundId={refund.id} seq={refund.seq} />
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      {canRetry && view.refunds.some((refund) => refund.status === "FAILED") && (
+        <p className="text-sm text-base-content/70">{t("failedHint")}</p>
+      )}
       {canRefund && <RefundDialog view={view} isOpen={open} onOpenChange={setOpen} />}
     </section>
+  );
+}
+
+/** **Retry** on a failed WooCommerce call: sends it again as it was (SPEC-returns step 4). */
+function RetryRefund({ view, refundId, seq }: { view: ReturnView; refundId: string; seq: number }) {
+  const t = useTranslations("returns.refund");
+  const errorMessage = useErrorMessage();
+  const queryClient = useQueryClient();
+  const retry = useMutation({
+    mutationFn: () => client.returns.retryRefund({ returnId: view.id, refundId }),
+    onSuccess: () => toast.success(t("retried")),
+    onError: (error) => toast.error(errorMessage(error)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: orpc.returns.key() }),
+  });
+  return (
+    <Button
+      className="mt-1 min-h-12"
+      aria-label={t("retryLabel", { seq })}
+      isPending={retry.isPending}
+      onPress={() => retry.mutate()}
+    >
+      {t("retry")}
+    </Button>
   );
 }
 

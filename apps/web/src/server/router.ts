@@ -201,6 +201,7 @@ import {
   restoreInsertRule,
   restoreKit,
   retryFailedJob,
+  retryRefund,
   retryVoid,
   retryWooPush,
   returnRates,
@@ -992,6 +993,9 @@ export const router = implementer.router({
     ),
     refund: api.returns.refund.handler(({ input, context }) =>
       refundReturn(db, context.actor, input),
+    ),
+    retryRefund: api.returns.retryRefund.handler(({ input, context }) =>
+      retryRefund(db, context.actor, input),
     ),
     receiveUnannounced: api.returns.receiveUnannounced.handler(({ input, context }) =>
       receiveUnannounced(db, context.actor, input),

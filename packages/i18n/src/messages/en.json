@@ -2329,6 +2329,7 @@
       "refundStarted": "This return's refund has already been sent to WooCommerce. Reload to see where it stands.",
       "nothingToRefund": "There's nothing to refund or restock. Close the return without a refund instead.",
       "refundDeclined": "WooCommerce refused the refund: the payment gateway declined it or can't refund through the API, or the order has nothing left to refund.",
+      "refundNotFailed": "This refund isn't waiting for a retry any more. Reload to see where it stands.",
       "storeOrderMissing": "Woolrus doesn't have this order's amounts from WooCommerce, or a returned line is missing from them. Sync the order and try again."
     }
   },
@@ -3927,6 +3928,10 @@
       "restockYes": "Yes",
       "restockNo": "No",
       "state": "State",
+      "retry": "Retry",
+      "retryLabel": "Retry WooCommerce refund {seq}",
+      "retried": "Refund sent to WooCommerce again.",
+      "failedHint": "Retry once the cause is fixed, or close the return without a refund.",
       "status": {
         "PENDING": "Sending",
         "SUCCEEDED": "Refunded",

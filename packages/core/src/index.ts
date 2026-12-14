@@ -151,6 +151,7 @@ export * from "./returns/machine";
 export * from "./returns/queries";
 export * from "./returns/receive";
 export * from "./returns/refund";
+export * from "./returns/retry";
 export * from "./returns/service";
 export * from "./settings/crypto";
 export { encryptionKey } from "./settings/env";

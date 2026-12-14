@@ -2329,6 +2329,7 @@
       "refundStarted": "El reembolso de esta devolución ya se envió a WooCommerce. Recarga para ver cómo va.",
       "nothingToRefund": "No hay nada que reembolsar ni reponer. Cierra la devolución sin reembolso.",
       "refundDeclined": "WooCommerce rechazó el reembolso: la pasarela de pago lo rechazó o no puede reembolsar por la API, o el pedido ya no tiene nada que reembolsar.",
+      "refundNotFailed": "Este reembolso ya no espera un reintento. Recarga para ver en qué estado está.",
       "storeOrderMissing": "Woolrus no tiene los importes de este pedido de WooCommerce, o falta una línea devuelta. Sincroniza el pedido e inténtalo de nuevo."
     }
   },
@@ -3927,6 +3928,10 @@
       "restockYes": "Sí",
       "restockNo": "No",
       "state": "Estado",
+      "retry": "Reintentar",
+      "retryLabel": "Reintentar el reembolso {seq} de WooCommerce",
+      "retried": "Reembolso enviado de nuevo a WooCommerce.",
+      "failedHint": "Reintenta cuando se resuelva la causa, o cierra la devolución sin reembolso.",
       "status": {
         "PENDING": "Enviando",
         "SUCCEEDED": "Reembolsado",

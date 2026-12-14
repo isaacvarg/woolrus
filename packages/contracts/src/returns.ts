@@ -459,6 +459,10 @@ export const RefundReturnInput = z.object({
 });
 export type RefundReturnInput = z.input<typeof RefundReturnInput>;
 
+/** Sends a FAILED WooCommerce refund call again, as it was (same amount, lines and marker). */
+export const RetryRefundInput = z.object({ returnId: Id, refundId: Id });
+export type RetryRefundInput = z.infer<typeof RetryRefundInput>;
+
 /** One row of a parcel that came without an RMA number: units of an order line, looked at. */
 export const UnannouncedLineInput = ReceiveLineInput.extend({ condition: ReturnItemCondition });
 export type UnannouncedLineInput = z.input<typeof UnannouncedLineInput>;
@@ -590,6 +594,15 @@ export const returns = {
       summary: "Refund the return through WooCommerce, restocking its restock lines",
     })
     .input(RefundReturnInput)
+    .output(ReturnView),
+  retryRefund: base
+    .route({
+      method: "POST",
+      path: "/returns/{returnId}/refunds/{refundId}/retry",
+      tags,
+      summary: "Send a failed WooCommerce refund call again",
+    })
+    .input(RetryRefundInput)
     .output(ReturnView),
   receiveUnannounced: base
     .route({

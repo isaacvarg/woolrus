@@ -20,6 +20,7 @@
     "return_refund": "Refunded return {rma} through WooCommerce",
     "return_refunded": "WooCommerce refunded return {rma}; it is closed",
     "return_refund_failed": "WooCommerce refused a refund for return {rma}",
+    "return_refund_retry": "Sent a refund for return {rma} to WooCommerce again",
     "return_unannounced": "Received {rma}, a parcel without an RMA number"
   },
   "es": {
@@ -43,6 +44,7 @@
     "return_refund": "Reembolsó la devolución {rma} por WooCommerce",
     "return_refunded": "WooCommerce reembolsó la devolución {rma}; quedó cerrada",
     "return_refund_failed": "WooCommerce rechazó un reembolso de la devolución {rma}",
+    "return_refund_retry": "Volvió a enviar a WooCommerce un reembolso de la devolución {rma}",
     "return_unannounced": "Recibió {rma}, un paquete sin número de RMA"
   }
 }
