@@ -24,6 +24,12 @@ export const returnActions = defineActions({
     groups: false,
     describe: (row) => ({ params: { rma: field(row.after, "rmaNumber") }, target: null }),
   },
+  /** A parcel that came without an RMA number, received as a new return. */
+  "return.unannounced": {
+    category: "problems",
+    groups: false,
+    describe: (row) => ({ params: { rma: field(row.after, "rmaNumber") }, target: null }),
+  },
   "return.label": {
     category: "problems",
     groups: false,

@@ -3860,10 +3860,10 @@
     "receive": {
       "open": "Receive",
       "findTitle": "Receive a parcel",
-      "query": "RMA number",
-      "queryHint": "Scan or type the number written on the parcel, with or without the R.",
+      "query": "RMA number, order, name, email or tracking",
+      "queryHint": "Scan or type the number written on the parcel, with or without the R. No number? Search for the order.",
       "find": "Find",
-      "notFound": "No return has the RMA number {query}.",
+      "notFound": "No return or completed order matches {query}.",
       "notWaiting": "This return isn't waiting for its parcel.",
       "toReturn": "Open the return",
       "expected": "What's expected",
@@ -3912,6 +3912,17 @@
         "SUCCEEDED": "Refunded",
         "FAILED": "Failed"
       }
+    },
+    "unannounced": {
+      "matches": "Completed orders",
+      "matchesHint": "No return has that RMA number. Pick the order the parcel came from.",
+      "title": "Receive a parcel without an RMA",
+      "lines": "What came back",
+      "inspect": "Condition of each unit",
+      "note": "Note",
+      "noteHint": "Optional. Saved on the return for the admin. Add photos on the return's page.",
+      "created": "Received as {rma}. It waits for an admin under Ready to refund.",
+      "back": "Back to Returns"
     }
   }
 }

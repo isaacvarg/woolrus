@@ -168,6 +168,7 @@ import {
   reactivateUser,
   realOrders,
   receiveReturn,
+  receiveUnannounced,
   recheckAddress,
   recheckLabAddress,
   redeemStationSetupCode,
@@ -989,6 +990,9 @@ export const router = implementer.router({
     ),
     refund: api.returns.refund.handler(({ input, context }) =>
       refundReturn(db, context.actor, input),
+    ),
+    receiveUnannounced: api.returns.receiveUnannounced.handler(({ input, context }) =>
+      receiveUnannounced(db, context.actor, input),
     ),
     forOrder: api.returns.forOrder.handler(({ input, context }) =>
       orderReturns(db, context.actor, input),
