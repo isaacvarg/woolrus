@@ -2315,7 +2315,9 @@
       "noReturnProviders": "No enabled provider can make return labels. Check Settings → Shipping.",
       "labelExists": "This return already has a label. Void it before buying another.",
       "labelInProgress": "This label is being bought right now. Reload in a moment.",
-      "labelPdf": "The label was bought, but its PDF couldn't be saved. Press Buy label again to retry; you won't be charged twice."
+      "labelPdf": "The label was bought, but its PDF couldn't be saved. Press Buy label again to retry; you won't be charged twice.",
+      "voidRefused": "The provider refused to void the return label, so the return wasn't cancelled. Try again, or write the label off after checking with the carrier.",
+      "voidLabelFirst": "This return has a live return label. Void it before the customer pays return shipping."
     }
   },
   "emails": {
@@ -3737,7 +3739,8 @@
       "opened": "Opened",
       "openedBy": "{at} by {name}",
       "lines": "Items",
-      "order": "Order #{number}"
+      "order": "Order #{number}",
+      "closedReason": "Why it was closed"
     },
     "label": {
       "title": "Return label",
@@ -3763,7 +3766,20 @@
         "VOID_REJECTED": "Void refused",
         "WRITTEN_OFF": "Written off"
       },
-      "rates": "Rates"
+      "rates": "Rates",
+      "void": "Void label",
+      "voidTitle": "Void this return label?",
+      "voidBody": "The provider is asked to void it and the carrier refunds an unused label. The label stays on the return as Voided.",
+      "reason": "Reason",
+      "voidConfirm": "Void label",
+      "keep": "Keep label",
+      "writeOff": "Write off",
+      "writeOffTitle": "Write off this label?",
+      "writeOffBody": "The provider refused to void it. Write it off only after checking with the carrier: it may still be billed.",
+      "writeOffConfirm": "Write off",
+      "voided": "Label voided.",
+      "stillRefused": "The provider refused to void this label again.",
+      "writtenOff": "Label written off."
     },
     "list": {
       "title": "Returns",
@@ -3803,6 +3819,15 @@
       },
       "refundFailed": "Refund failed",
       "loadMore": "Load more"
+    },
+    "cancel": {
+      "open": "Cancel return",
+      "title": "Cancel this return?",
+      "body": "For a parcel that never came. Its unused return label is voided first, and the items can be returned again.",
+      "reason": "Reason",
+      "confirm": "Cancel return",
+      "keep": "Keep return",
+      "done": "Return cancelled."
     }
   }
 }

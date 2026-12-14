@@ -2315,7 +2315,9 @@
       "noReturnProviders": "Ningún proveedor activo puede hacer etiquetas de devolución. Revisa Ajustes → Envíos.",
       "labelExists": "Esta devolución ya tiene una etiqueta. Anúlala antes de comprar otra.",
       "labelInProgress": "Esta etiqueta se está comprando ahora mismo. Recarga en un momento.",
-      "labelPdf": "La etiqueta se compró, pero no se pudo guardar su PDF. Pulsa Comprar etiqueta otra vez para reintentar; no se cobrará dos veces."
+      "labelPdf": "La etiqueta se compró, pero no se pudo guardar su PDF. Pulsa Comprar etiqueta otra vez para reintentar; no se cobrará dos veces.",
+      "voidRefused": "El proveedor se negó a anular la etiqueta de devolución, así que la devolución no se canceló. Inténtalo de nuevo o da de baja la etiqueta después de consultarlo con el transportista.",
+      "voidLabelFirst": "Esta devolución tiene una etiqueta de devolución activa. Anúlala antes de que el cliente pague el envío de la devolución."
     }
   },
   "emails": {
@@ -3737,7 +3739,8 @@
       "opened": "Abierta",
       "openedBy": "{at} por {name}",
       "lines": "Artículos",
-      "order": "Pedido #{number}"
+      "order": "Pedido #{number}",
+      "closedReason": "Motivo del cierre"
     },
     "label": {
       "title": "Etiqueta de devolución",
@@ -3763,7 +3766,20 @@
         "VOID_REJECTED": "Anulación rechazada",
         "WRITTEN_OFF": "Dada de baja"
       },
-      "rates": "Tarifas"
+      "rates": "Tarifas",
+      "void": "Anular etiqueta",
+      "voidTitle": "¿Anular esta etiqueta de devolución?",
+      "voidBody": "Se pide al proveedor que la anule y el transportista reembolsa una etiqueta sin usar. La etiqueta queda en la devolución como Anulada.",
+      "reason": "Motivo",
+      "voidConfirm": "Anular etiqueta",
+      "keep": "Conservar etiqueta",
+      "writeOff": "Dar de baja",
+      "writeOffTitle": "¿Dar de baja esta etiqueta?",
+      "writeOffBody": "El proveedor se negó a anularla. Dala de baja solo después de consultarlo con el transportista: es posible que aún la cobre.",
+      "writeOffConfirm": "Dar de baja",
+      "voided": "Etiqueta anulada.",
+      "stillRefused": "El proveedor volvió a negarse a anular esta etiqueta.",
+      "writtenOff": "Etiqueta dada de baja."
     },
     "list": {
       "title": "Devoluciones",
@@ -3803,6 +3819,15 @@
       },
       "refundFailed": "Reembolso fallido",
       "loadMore": "Cargar más"
+    },
+    "cancel": {
+      "open": "Cancelar devolución",
+      "title": "¿Cancelar esta devolución?",
+      "body": "Para un paquete que nunca llegó. Primero se anula su etiqueta de devolución sin usar, y los artículos se pueden volver a devolver.",
+      "reason": "Motivo",
+      "confirm": "Cancelar devolución",
+      "keep": "Conservar devolución",
+      "done": "Devolución cancelada."
     }
   }
 }

@@ -11,6 +11,7 @@ import { AppError, notFound } from "../errors";
 import { raceWinner, withIdempotency } from "../idempotency";
 import { type Actor, assertCan } from "../permissions";
 import { lockOrder } from "../workflow/lock";
+import { LIVE_LABEL_STATUSES } from "./labels";
 import { assertReturnableLines } from "./lines";
 import { loadReturn } from "./queries";
 
@@ -187,6 +188,12 @@ export async function updateReturn(
       throw new AppError("CONFLICT", "errors.returns.notEditable");
     }
     await assertReturnableLines(tx, found.orderId, fields.lines, input.returnId);
+    if (current.prepaidLabel && !fields.prepaidLabel) {
+      const live = await tx.shippingLabel.count({
+        where: { returnId: input.returnId, status: { in: LIVE_LABEL_STATUSES } },
+      });
+      if (live > 0) throw new AppError("CONFLICT", "errors.returns.voidLabelFirst");
+    }
 
     await tx.returnItem.deleteMany({ where: { returnId: input.returnId } });
     await tx.returnRequest.update({

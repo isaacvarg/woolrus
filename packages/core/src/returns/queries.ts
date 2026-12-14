@@ -69,6 +69,7 @@ function toReturnView(row: ReturnRow): ReturnView {
     createdAt: row.createdAt,
     receivedAt: row.receivedAt,
     closedAt: row.closedAt,
+    closedReason: row.closedReason,
     lines: row.items.map((item) => ({
       id: item.id,
       orderItemId: item.orderItemId,

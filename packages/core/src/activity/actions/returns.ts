@@ -26,4 +26,19 @@ export const returnActions = defineActions({
       target: null,
     }),
   },
+  /** Cancelled before the parcel came (`after.cancelled`), or refused after inspection. */
+  "return.reject": {
+    category: "problems",
+    groups: false,
+    describe: (row) => {
+      const after = row.after as { cancelled?: unknown } | null;
+      return {
+        params: {
+          rma: field(row.after, "rmaNumber"),
+          kind: after?.cancelled === true ? "cancel" : "reject",
+        },
+        target: null,
+      };
+    },
+  },
 });
