@@ -35,7 +35,7 @@ paid orders in, pick, pack, QA, buy labels and ship from one app, with every rul
 | `qa` | Per-item verification, rate choice, idempotent label purchase, blocking on open critical issues | FR-QA-\* | carriers, exceptions |
 | `shipping` | Ready queue, print separate from ship, merged PDF, repack/void, Woo push with retries, customs, manifests | FR-SHIP-04…14 | qa, store-sync |
 | `lumexia` | Lot capture and validation, SKU↔item link | decisions.md | packing, settings |
-| `returns` | RMA flow, return labels, restock | SRS §7.2 #9 | shipping, exceptions |
+| `returns` | RMA flow, return labels, receive and inspect, refund and restock through WooCommerce | SRS §7.2 #9 | shipping, exceptions, carriers, qa, store-sync, notes, lumexia, order-activity |
 | `reporting` | Home dashboard, throughput, cycle time, spend, quality dashboard, CSV export | FR-REP-\*, FR-QI-07 | shipping, exceptions, order-activity |
 | `rate-history` | Append-only log of every rate fetch and quote (orders and Rate Lab), the quote a label was bought from, the reason for a pricier pick | FR-REP-03 (groundwork) | carriers, qa |
 | `rate-lab` | Test addresses and parcels with groups, suite runs and one-off quotes across enabled providers, run insights, trends, the Real orders dashboard, CSV and print reports | FR-REP-03/04 (its reports) | rate-history, carriers, packing, shipping, settings |

@@ -1,8 +1,8 @@
 # Spec: `rate-history`
 
 **Milestone:** M5 · **Depends on:** `carriers` (the rate fetch and the seam), `qa` (rate selection, label purchase)
-· **Used by:** `rate-lab` (writes Lab fetches, reads both for its dashboards), `reporting` (spend and choice
-statistics, later) · **State:** done
+· **Used by:** `rate-lab` (writes Lab fetches, reads both for its dashboards), `returns` (logs return label fetches,
+source `RETURN`), `reporting` (spend and choice statistics, later) · **State:** done
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `rate-history`.
@@ -58,6 +58,8 @@ collecting the day it ships, so `rate-lab`'s dashboards have history to show whe
 enum RateFetchSource {
   ORDER
   LAB
+  /// A return label's rates (SPEC-returns "Return labels"), added by `returns`.
+  RETURN
 
   @@map("rate_fetch_source")
 }
@@ -223,7 +225,8 @@ change; never blocks **Complete QA**. The order drawer shows the reason next to 
 One migration: the two enums for source/trigger, `RateSelectionReason`, `rate_fetches`, `rate_quotes`, the columns
 on `shipping_rates` and `shipping_labels`. Hand-written check constraints at its end:
 - `rate_fetches`: `source = 'ORDER'` ⇒ `lab_*` all null; `source = 'LAB'` ⇒ `order_id` and `package_id` null and
-  `lab_run_id` not null.
+  `lab_run_id` not null. `returns` added `source = 'RETURN'` ⇒ `package_id` and `lab_*` null (the return's
+  order is kept; trigger `REFRESH`), replacing this CHECK in `20261214130000_return_rate_fetches`.
 - `shipping_rates` and `shipping_labels`: `selection_note` only when `selection_reason = 'OTHER'`.
 
 The init migration's constraints are untouched.

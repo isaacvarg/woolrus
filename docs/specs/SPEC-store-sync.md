@@ -2,7 +2,8 @@
 
 **Milestone:** M1 · **Depends on:** `settings` (WooCommerce config), `workflow` data model and transition service
 · **Used by:** every floor module (orders and products to work on), `shipping` (reuses the WooCommerce adapter for
-the Completed + tracking push), `exceptions` (refunds, FR-VOID-07), `operations` (adapter health check) ·
+the Completed + tracking push), `exceptions` (refunds, FR-VOID-07), `returns` (refunds with restock; its own refunds
+aren't flagged), `operations` (adapter health check) ·
 **State:** done
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
@@ -71,6 +72,9 @@ export interface StoreAdapter {
   getProducts(ids: number[]): Promise<WooProduct[]>;         // `include=`, batches of 100
   listProducts(page: number): Promise<{ products: WooProduct[]; totalPages: number }>;
   listVariations(productId: number): Promise<WooVariation[]>;
+  // Added by `returns` (SPEC-returns "Refund and restock"):
+  listRefunds(orderId: number): Promise<WooRefund[]>;
+  createRefund(orderId: number, input: CreateRefundInput): Promise<WooRefund>;   // api_refund, restock_items
 }
 ```
 
@@ -167,6 +171,11 @@ packages, voids, quality issues or notes.
   `completed`; on a `CANCELLED` order, store status `cancelled` / `refunded` / `failed` and any refund. These come
   from Woolrus itself (`shipping` pushes Completed, `exceptions` refunds) and only update `wooStatus` and the
   payload. Other changes on terminal orders are still flagged.
+- **Woolrus's own refunds aren't changes either** (`returns`, `sync/own-refunds.ts`): a refund in the payload whose
+  id is a `ReturnRefund.wooRefundId`, or whose reason carries the `[Woolrus <RMA>/<seq>]` marker, is left out of
+  the refunded total on both sides of the diff and of the flag's baseline, on any order. When those refunds leave
+  nothing to refund and WooCommerce marks a Completed order `refunded` by itself, that status change is dropped
+  too. A refund made by hand in WooCommerce is still flagged.
 
 - `wooStatus`, `wooModifiedAt` and `rawPayload` always take the incoming values; they're informational.
 - **Flag** = set `externalChangeDetectedAt` and `externalChangeSummary` = `{ diff, incoming, baseline }` (the
