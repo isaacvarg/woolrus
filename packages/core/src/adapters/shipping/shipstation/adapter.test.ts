@@ -21,6 +21,7 @@ import error500 from "./__fixtures__/error-500.json" with { type: "json" };
 import errorManifestCarrier from "./__fixtures__/error-manifest-carrier.json" with { type: "json" };
 import label from "./__fixtures__/label.json" with { type: "json" };
 import labelMulti from "./__fixtures__/label-multi.json" with { type: "json" };
+import labelReturn from "./__fixtures__/label-return.json" with { type: "json" };
 import labelsEmpty from "./__fixtures__/labels-empty.json" with { type: "json" };
 import manifestCreated from "./__fixtures__/manifest-created.json" with { type: "json" };
 import manifestInProgress from "./__fixtures__/manifest-in-progress.json" with { type: "json" };
@@ -56,7 +57,7 @@ const multiRateIds = new Set(ratesMulti.rate_response.rates.map((r) => r.rate_id
 function fixtureApi(overrides: Record<string, () => Response> = {}) {
   const calls: Call[] = [];
   const failures: SimulatedFailure[] = [];
-  const bought = new Map<string, typeof label | typeof labelMulti>();
+  const bought = new Map<string, typeof label | typeof labelMulti | typeof labelReturn>();
   const manifests: (typeof manifestCreated.manifests)[number][] = [];
 
   const fetch: typeof globalThis.fetch = async (input, init = {}) => {
@@ -101,6 +102,20 @@ function fixtureApi(overrides: Record<string, () => Response> = {}) {
             external_shipment_id: key,
           };
       bought.set(key, made);
+      return json(made);
+    }
+    if (route === "POST /v2/labels") {
+      // A return label: bought from the inline shipment, not from a rate.
+      const { shipment, rma_number } = body as {
+        shipment: { external_shipment_id: string };
+        rma_number: string;
+      };
+      const made = {
+        ...labelReturn,
+        external_shipment_id: shipment.external_shipment_id,
+        rma_number,
+      };
+      bought.set(shipment.external_shipment_id, made);
       return json(made);
     }
     if (route === "GET /v2/labels") {
@@ -187,6 +202,30 @@ const multiPurchaseInput = (idempotencyKey = "multi-key-1"): PurchaseInput => ({
   shipment: twoBoxRequest,
   packageNumbers: [1, 2],
   reference: twoBoxRequest.orderNumber,
+});
+
+/** A return: the customer (ship-from) sends one parcel back to the warehouse (ship-to). */
+const returnPurchaseInput = (idempotencyKey = "return-key-1"): PurchaseInput => ({
+  rate: {
+    providerRateId: "se-3000001",
+    providerShipmentId: "se-2000001",
+    carrierExternalId: "se-1000001",
+    serviceCode: "ups_ground",
+    providerData: {},
+  },
+  shipment: {
+    ...request,
+    orderNumber: "RMA-1001",
+    shipFrom: contractShipTo,
+    shipTo: contractShipFrom,
+    residential: false,
+  },
+  packageNumbers: [1],
+  idempotencyKey,
+  reference: "RMA-1001",
+  isReturn: true,
+  format: "pdf",
+  size: "4x6",
 });
 
 async function rejection(promise: Promise<unknown>): Promise<ShippingError> {
@@ -688,6 +727,85 @@ describe("ShipStation adapter", () => {
         reason: "Ship To phone number is invalid.",
       });
       expect(error.message).not.toContain("phone");
+    });
+
+    it("says it can make return labels", () => {
+      expect(setup().provider.capabilities.returnLabels).toBe(true);
+    });
+
+    it("buys a return label from the shipment, customer to warehouse, with the RMA as reference", async () => {
+      // v2 takes `is_return_label` only on POST /v2/labels, not when buying from a rate, and
+      // doesn't swap the addresses: ship-from is the customer, ship-to the warehouse.
+      const { provider, calls } = setup();
+      const input = returnPurchaseInput("return-key-1");
+      await provider.purchaseLabel(input);
+      const call = calls.at(-1);
+      expect(call?.method).toBe("POST");
+      expect(call?.url.pathname).toBe("/v2/labels");
+      expect(call?.body).toEqual({
+        is_return_label: true,
+        rma_number: "RMA-1001",
+        charge_event: "carrier_default",
+        label_format: "pdf",
+        label_layout: "4x6",
+        label_download_type: "url",
+        validate_address: "no_validation",
+        shipment: {
+          carrier_id: "se-1000001",
+          service_code: "ups_ground",
+          external_shipment_id: "return-key-1",
+          ship_from: expect.objectContaining({
+            name: contractShipTo.name,
+            address_line1: contractShipTo.address1,
+            address_residential_indicator: "unknown",
+          }),
+          ship_to: expect.objectContaining({
+            name: contractShipFrom.name,
+            address_line1: contractShipFrom.address1,
+            address_residential_indicator: "no",
+          }),
+          items: [{ name: "Contract item", quantity: 2, sku: "SKU-1" }],
+          packages: [
+            {
+              package_code: "package",
+              weight: { value: 22.5, unit: "ounce" },
+              dimensions: { unit: "inch", length: 10, width: 8, height: 4 },
+              label_messages: { reference1: "RMA-1001", reference2: null, reference3: null },
+            },
+          ],
+        },
+      });
+    });
+
+    it("maps the recorded return label to a PurchasedLabel, and finds it again by our key", async () => {
+      const { provider } = setup();
+      const bought = await provider.purchaseLabel(returnPurchaseInput("return-key-1"));
+      expect(bought).toEqual({
+        providerLabelId: "se-5000021",
+        providerShipmentId: "se-2000021",
+        trackingNumber: "1Z000000000000021",
+        packages: [{ trackingNumber: "1Z000000000000021" }],
+        carrierCode: "ups",
+        serviceCode: "ups_ground",
+        costCents: 1185,
+        currency: "USD",
+        document: { url: "https://api.shipstation.com/v2/downloads/10/fixture/label-5000021.pdf" },
+        shipDate: new Date("2026-12-14T00:00:00Z"),
+      });
+      expect(await provider.findLabel("return-key-1")).toEqual(bought);
+    });
+
+    it("buys a return label without a rate id, but refuses a key ShipStation would truncate", async () => {
+      const { provider, calls } = setup();
+      const input = returnPurchaseInput();
+      await provider.purchaseLabel({
+        ...input,
+        rate: { ...input.rate, providerRateId: undefined },
+      });
+      expect(calls).toHaveLength(1);
+      const longKey = await rejection(provider.purchaseLabel(returnPurchaseInput("k".repeat(51))));
+      expect(longKey).toMatchObject({ kind: "rejected", detail: "purchaseLabel key too long" });
+      expect(calls).toHaveLength(1);
     });
 
     it("finds a label by our key, ignoring voided and failed ones", async () => {
