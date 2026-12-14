@@ -2323,7 +2323,13 @@
       "notReceivable": "Esta devolución ya no espera su paquete. Recarga para ver en qué estado está.",
       "notReceivedRestock": "Una unidad que no llegó no puede volver al inventario.",
       "receivedLines": "Las unidades no suman lo que espera esta devolución. Recarga e inténtalo de nuevo.",
-      "conditionMissing": "Elige un estado para cada unidad antes de terminar."
+      "conditionMissing": "Elige un estado para cada unidad antes de terminar.",
+      "overRefund": "Es más de lo que se puede reembolsar. Una línea no puede superar su importe propuesto, el envío no puede superar lo que se pagó por él y el total no puede superar los {max} que aún se pueden reembolsar en el pedido.",
+      "refundLines": "El reembolso debe incluir cada línea de esta devolución una vez. Recarga e inténtalo de nuevo.",
+      "refundStarted": "El reembolso de esta devolución ya se envió a WooCommerce. Recarga para ver cómo va.",
+      "nothingToRefund": "No hay nada que reembolsar ni reponer. Cierra la devolución sin reembolso.",
+      "refundDeclined": "WooCommerce rechazó el reembolso: la pasarela de pago lo rechazó o no puede reembolsar por la API, o el pedido ya no tiene nada que reembolsar.",
+      "storeOrderMissing": "Woolrus no tiene los importes de este pedido de WooCommerce, o falta una línea devuelta. Sincroniza el pedido e inténtalo de nuevo."
     }
   },
   "emails": {
@@ -3321,6 +3327,7 @@
       "operations": "Operaciones",
       "shipping": "Envíos",
       "lumexia": "Lumexia",
+      "returns": "Devoluciones",
       "unknown": "Sistema"
     },
     "at": "en {station}",
@@ -3874,6 +3881,37 @@
       "saved": "Guardado. El paquete quedó registrado.",
       "inspected": "Inspección terminada.",
       "notes": "Notas y fotos"
+    },
+    "refund": {
+      "title": "Reembolso",
+      "open": "Reembolsar",
+      "dialogTitle": "Reembolsar {rma}",
+      "loading": "Calculando los importes…",
+      "lineAmount": "Reembolso (hasta {max})",
+      "restockLine": "vuelve al inventario",
+      "noRestockLine": "no se repone",
+      "shipping": "Envío (hasta {max})",
+      "total": "Total: {total}",
+      "restocks": "Vuelve al inventario en WooCommerce: {lines}.",
+      "restocksNone": "Nada vuelve al inventario.",
+      "through": "Se reembolsa al método de pago del cliente por WooCommerce, que le envía un correo.",
+      "reason": "Motivo",
+      "reasonHint": "Se envía a WooCommerce con el reembolso.",
+      "keep": "Ahora no",
+      "confirm": "Reembolsar {total}",
+      "sent": "Reembolso enviado a WooCommerce. La devolución se cierra cuando se complete.",
+      "call": "Reembolso de WooCommerce",
+      "callNumber": "{seq} de {count}",
+      "amount": "Importe",
+      "restock": "Repone",
+      "restockYes": "Sí",
+      "restockNo": "No",
+      "state": "Estado",
+      "status": {
+        "PENDING": "Enviando",
+        "SUCCEEDED": "Reembolsado",
+        "FAILED": "Falló"
+      }
     }
   }
 }

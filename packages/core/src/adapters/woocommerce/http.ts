@@ -10,6 +10,7 @@ import {
   parseOrder,
   parseOrderNote,
   parseProduct,
+  parseRefund,
   parseShipmentTracking,
   parseVariation,
 } from "./schemas";
@@ -40,8 +41,22 @@ const MAX_RETRIES = 3;
 const BASE_BACKOFF_MS = 500;
 const MAX_RETRY_AFTER_MS = 60_000;
 
-/** `root` replaces the wc/v3 path; `noRoute` is the error for WordPress's `rest_no_route` 404. */
-type RequestOptions = { allowNotFound?: boolean; root?: string; noRoute?: StoreErrorKind };
+/**
+ * `root` replaces the wc/v3 path; `noRoute` is the error for WordPress's `rest_no_route` 404.
+ * `rejectedCodes`: error codes the store answers with a 500 that are a refusal, not an outage.
+ */
+type RequestOptions = {
+  allowNotFound?: boolean;
+  root?: string;
+  noRoute?: StoreErrorKind;
+  rejectedCodes?: readonly string[];
+};
+
+/**
+ * WooCommerce answers every failed refund with this code and a 500: a gateway that declines or
+ * can't refund through the API, or an amount over what's left (recorded in `refund-declined.json`).
+ */
+const REFUND_REFUSED = ["woocommerce_rest_cannot_create_order_refund"] as const;
 type Params = Record<string, string | number | undefined>;
 type Reply = { body: unknown; headers: Headers };
 
@@ -142,6 +157,16 @@ export function createStoreAdapter(
       }
 
       const { status } = response;
+      if (status >= 500 && opts.rejectedCodes) {
+        const body: unknown = await response.json().catch(() => undefined);
+        const code = errorCode(body);
+        if (typeof code === "string" && opts.rejectedCodes.includes(code)) {
+          entry(status, "rejected");
+          throw new StoreError("rejected", `${method} ${path}: ${status} ${code}`, status);
+        }
+        entry(status, "unreachable");
+        throw new StoreError("unreachable", `${method} ${path}: ${status}`, status);
+      }
       if (status === 429 || status >= 500) {
         const kind = status === 429 ? "rateLimited" : "unreachable";
         entry(status, kind);
@@ -305,6 +330,40 @@ export function createStoreAdapter(
       return { trackingId: parseShipmentTracking(body).trackingId };
     },
 
+    async listRefunds(orderId) {
+      const refunds = [];
+      for (let page = 1, pages = 1; page <= pages; page++) {
+        const { body, headers } = await get(`/orders/${orderId}/refunds`, {
+          per_page: PER_PAGE,
+          page,
+        });
+        refunds.push(...list(body, "refunds").map(parseRefund));
+        pages = totalPages(headers);
+      }
+      return refunds;
+    },
+
+    async createRefund(orderId, input) {
+      const { body } = await write(
+        "POST",
+        `/orders/${orderId}/refunds`,
+        {
+          amount: decimal(input.amountCents),
+          reason: input.reason,
+          api_refund: input.apiRefund,
+          restock_items: input.restockItems,
+          line_items: input.lineItems.map((line) => ({
+            id: line.id,
+            quantity: line.quantity,
+            refund_total: decimal(line.refundCents),
+            refund_tax: line.taxes.map((tax) => ({ id: tax.id, refund_total: decimal(tax.cents) })),
+          })),
+        },
+        { rejectedCodes: REFUND_REFUSED },
+      );
+      return parseRefund(body);
+    },
+
     async completeOrder(orderId) {
       await write("PUT", `/orders/${orderId}`, { status: "completed" });
     },
@@ -334,6 +393,12 @@ function retryAfterMs(header: string | null): number | null {
 
 function errorCode(body: unknown): unknown {
   return typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
+}
+
+/** Cents as the decimal string WooCommerce takes: 2900 -> "29.00". */
+function decimal(cents: number): string {
+  const abs = Math.abs(cents);
+  return `${cents < 0 ? "-" : ""}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
 
 /** Woo reads `modified_after` as GMT when `dates_are_gmt=true`, without a zone or millis. */

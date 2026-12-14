@@ -236,7 +236,9 @@ model ReturnRefund {
   restockItems  Boolean            @map("restock_items")
   amountCents   Int                @map("amount_cents")
   shippingCents Int                @map("shipping_cents")
-  /// `[{ wooLineItemId, quantity, refundCents, taxes }]`
+  /// The admin's reason; WooCommerce gets it with the call's marker, on every try.
+  reason        String
+  /// `[{ wooLineItemId, quantity, refundCents, taxes }]`; shipping is a line with quantity 0.
   lines         Json
   status        ReturnRefundStatus @default(PENDING)
   wooRefundId   Int?               @unique @map("woo_refund_id")

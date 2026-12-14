@@ -242,6 +242,26 @@ const shipmentTrackingSchema = z
 
 export type WooShipmentTracking = z.output<typeof shipmentTrackingSchema>;
 
+/**
+ * An order refund (`/orders/{id}/refunds`). `reason` carries Woolrus's marker for its own refunds
+ * (SPEC-returns "Refund and restock"); `refundedPayment` is whether the gateway sent the money back.
+ */
+const refundSchema = z
+  .object({
+    id: z.number().int(),
+    amount: z.string(),
+    reason: z.string().nullish(),
+    refunded_payment: z.boolean(),
+  })
+  .transform((r) => ({
+    id: r.id,
+    amount: r.amount,
+    reason: r.reason ?? "",
+    refundedPayment: r.refunded_payment,
+  }));
+
+export type WooRefund = z.output<typeof refundSchema>;
+
 export type WooOrder = z.output<typeof orderSchema> & { raw: unknown };
 export type WooProduct = z.output<typeof productSchema> & { raw: unknown };
 export type WooVariation = z.output<typeof variationSchema> & { raw: unknown };
@@ -262,4 +282,5 @@ export const parseOrder = parseWith(orderSchema, "order");
 export const parseProduct = parseWith(productSchema, "product");
 export const parseVariation = parseWith(variationSchema, "variation");
 export const parseOrderNote = parseWith(orderNoteSchema, "order note");
+export const parseRefund = parseWith(refundSchema, "refund");
 export const parseShipmentTracking = parseWith(shipmentTrackingSchema, "shipment tracking");

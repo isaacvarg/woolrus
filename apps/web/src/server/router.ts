@@ -172,6 +172,8 @@ import {
   recheckLabAddress,
   redeemStationSetupCode,
   refreshRates,
+  refundProposal,
+  refundReturn,
   registerStation,
   rejectReturn,
   removeAvatar,
@@ -981,6 +983,12 @@ export const router = implementer.router({
     ),
     receive: api.returns.receive.handler(({ input, context }) =>
       receiveReturn(db, context.actor, input),
+    ),
+    refundProposal: api.returns.refundProposal.handler(({ input, context }) =>
+      refundProposal(db, context.actor, input),
+    ),
+    refund: api.returns.refund.handler(({ input, context }) =>
+      refundReturn(db, context.actor, input),
     ),
     forOrder: api.returns.forOrder.handler(({ input, context }) =>
       orderReturns(db, context.actor, input),

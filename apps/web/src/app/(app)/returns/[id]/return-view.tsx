@@ -8,6 +8,7 @@ import { useState } from "react";
 import { NoteComposer } from "@/components/notes/note-composer";
 import { NoteList } from "@/components/notes/note-list";
 import { ReasonDialog } from "@/components/returns/reason-dialog";
+import { RefundSection } from "@/components/returns/refund-section";
 import { ReturnLabelSection } from "@/components/returns/return-label-section";
 import { ReturnStatusBadge } from "@/components/returns/return-status";
 import { Button } from "@/components/ui/fields";
@@ -20,7 +21,7 @@ const CANCELLABLE = new Set(["APPROVED", "LABEL_SENT"]);
 
 /**
  * A return (SPEC-returns "Return page"): its status, lines, who pays return shipping and, when we
- * do, its return label; what came back and the notes on it. Refunds join it as their tickets land.
+ * do, its return label; what came back, its refunds and the notes on it.
  */
 export function ReturnView({
   id,
@@ -163,6 +164,8 @@ export function ReturnView({
           </tbody>
         </table>
       </section>
+
+      <RefundSection view={view} canManage={canManage} />
 
       {canManage && view.prepaidLabel && <ReturnLabelSection view={view} />}
 

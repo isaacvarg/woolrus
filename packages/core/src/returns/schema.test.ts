@@ -37,7 +37,14 @@ describe("returns schema", () => {
 
   it("numbers a return's refunds 1 and 2, with amounts of 0 or more", async () => {
     const { returnId } = await aReturn();
-    const refund = { returnId, restockItems: true, amountCents: 0, shippingCents: 0, lines: [] };
+    const refund = {
+      returnId,
+      restockItems: true,
+      amountCents: 0,
+      shippingCents: 0,
+      reason: "Restock only",
+      lines: [],
+    };
     await db.returnRefund.create({ data: { ...refund, seq: 1 } });
     await expect(db.returnRefund.create({ data: { ...refund, seq: 3 } })).rejects.toThrow(
       /return_refunds_seq_range/,

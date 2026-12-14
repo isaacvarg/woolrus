@@ -3,6 +3,7 @@ import type {
   WooOrder,
   WooOrderNote,
   WooProduct,
+  WooRefund,
   WooShipmentTracking,
   WooVariation,
 } from "./schemas";
@@ -16,9 +17,34 @@ export type {
   WooOrder,
   WooOrderNote,
   WooProduct,
+  WooRefund,
   WooShipmentTracking,
   WooVariation,
 } from "./schemas";
+
+/**
+ * One order line (or shipping line, with quantity 0) of a refund, in cents: `refundCents` is the
+ * amount without tax, `taxes` the tax per WooCommerce tax rate id.
+ */
+export type RefundLineInput = {
+  id: number;
+  quantity: number;
+  refundCents: number;
+  taxes: { id: number; cents: number }[];
+};
+
+/**
+ * `POST /orders/{id}/refunds`. `apiRefund` asks the payment gateway to send the money back;
+ * `restockItems` raises stock by each line's quantity (WooCommerce's own increase, which can't race a
+ * sale). A 0 amount with `restockItems` is accepted (checked on the dev store, 2026-12-14).
+ */
+export type CreateRefundInput = {
+  amountCents: number;
+  reason: string;
+  apiRefund: boolean;
+  restockItems: boolean;
+  lineItems: RefundLineInput[];
+};
 
 /**
  * One AST tracking item. A carrier AST knows goes by its name (`tracking_provider`); any other is a
@@ -70,6 +96,13 @@ export interface StoreAdapter {
     orderId: number,
     item: ShipmentTrackingInput,
   ): Promise<{ trackingId: string }>;
+  /** Every refund of the order, all pages, newest first. Throws `notFound` for an unknown order. */
+  listRefunds(orderId: number): Promise<WooRefund[]>;
+  /**
+   * One refund. Never retried here: a lost response is found by its reason marker. A gateway that
+   * declines, or an amount over what's left, is `rejected` (WooCommerce answers those with a 500).
+   */
+  createRefund(orderId: number, input: CreateRefundInput): Promise<WooRefund>;
   /** Sets the order Completed; WooCommerce treats a repeat as a no-op. */
   completeOrder(orderId: number): Promise<void>;
 }
