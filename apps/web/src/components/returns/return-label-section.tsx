@@ -11,18 +11,25 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Form } from "react-aria-components";
 import { Button, NumberField, Radio, RadioGroup, SelectField } from "@/components/ui/fields";
+import { toast } from "@/components/ui/toast";
 import { useErrorMessage, useFieldErrors, useMessage } from "@/lib/errors";
 import { money } from "@/lib/money";
-import { orpc } from "@/lib/orpc";
+import { client, orpc } from "@/lib/orpc";
+import { ReasonDialog } from "./reason-dialog";
 
 /** Labels that exist, or may exist, at the provider: the return takes no other. */
 const LIVE = new Set(["PURCHASING", "ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]);
 const LABELLABLE = new Set(["APPROVED", "LABEL_SENT"]);
+/** Labels an admin may ask the provider to void (again, after a refusal or no answer). */
+const VOIDABLE = new Set(["ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]);
+/** Labels the provider wouldn't void, or never answered for: an admin may write them off. */
+const STUCK = new Set(["VOID_REQUESTED", "VOID_REJECTED"]);
 
 /**
  * The return page's label section (SPEC-returns "Return labels"): when we pay return shipping, an
  * admin picks the box and weight (the order's first package by default), gets rates from the
  * customer to the warehouse, buys one (the cheapest by default) and downloads the PDF to email.
+ * An unused label is voided (kept as Voided); one the provider won't void can be written off.
  */
 export function ReturnLabelSection({ view }: { view: ReturnView }) {
   const t = useTranslations();
@@ -35,57 +42,130 @@ export function ReturnLabelSection({ view }: { view: ReturnView }) {
       <h2 id="return-label" className="text-lg font-semibold">
         {t("returns.label.title")}
       </h2>
-      {view.labels.length > 0 && <LabelList labels={view.labels} rma={view.rmaNumber} />}
+      {view.labels.length > 0 && <LabelList view={view} />}
       {canBuy && <BuyLabel view={view} />}
     </section>
   );
 }
 
-function LabelList({ labels, rma }: { labels: ReturnLabelView[]; rma: string }) {
+function LabelList({ view }: { view: ReturnView }) {
   const t = useTranslations();
   const format = useFormatter();
   const message = useMessage();
+  const queryClient = useQueryClient();
+  const rma = view.rmaNumber;
+  const [voiding, setVoiding] = useState<ReturnLabelView | null>(null);
+  const [writingOff, setWritingOff] = useState<ReturnLabelView | null>(null);
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.returns.key() });
+  const voidLabel = useMutation({
+    mutationFn: ({ labelId, reason }: { labelId: string; reason: string }) =>
+      client.returns.voidLabel({ returnId: view.id, labelId, reason }),
+    onSuccess: (result, { labelId }) => {
+      setVoiding(null);
+      const status = result.labels.find((label) => label.id === labelId)?.status;
+      if (status === "VOIDED") toast.success(t("returns.label.voided"));
+      else toast.error(t("returns.label.stillRefused"));
+    },
+    onSettled: refresh,
+  });
+  const writeOff = useMutation({
+    mutationFn: ({ labelId, reason }: { labelId: string; reason: string }) =>
+      client.shipping.writeOffLabel({ labelId, reason }),
+    onSuccess: () => {
+      setWritingOff(null);
+      toast.success(t("returns.label.writtenOff"));
+    },
+    onSettled: refresh,
+  });
+
   return (
-    <ul className="space-y-2">
-      {labels.map((label) => (
-        <li
-          key={label.id}
-          className="rounded-box border border-base-300 p-3"
-          data-testid="return-label-row"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="badge">{t(`returns.label.labelStatus.${label.status}`)}</span>
-            <span className="font-semibold">
-              {label.carrierCode} · {label.serviceCode}
-            </span>
-            {label.trackingNumber && (
-              <span>
-                {t("returns.label.tracking")}:{" "}
-                <span className="font-mono">{label.trackingNumber}</span>
+    <>
+      <ul className="space-y-2">
+        {view.labels.map((label) => (
+          <li
+            key={label.id}
+            className="rounded-box border border-base-300 p-3"
+            data-testid="return-label-row"
+          >
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="badge">{t(`returns.label.labelStatus.${label.status}`)}</span>
+              <span className="font-semibold">
+                {label.carrierCode} · {label.serviceCode}
               </span>
-            )}
-            {label.costCents !== null && (
-              <span>
-                {t("returns.label.cost")}: {money(format, label.costCents, label.currency)}
-              </span>
-            )}
+              {label.trackingNumber && (
+                <span>
+                  {t("returns.label.tracking")}:{" "}
+                  <span className="font-mono">{label.trackingNumber}</span>
+                </span>
+              )}
+              {label.costCents !== null && (
+                <span>
+                  {t("returns.label.cost")}: {money(format, label.costCents, label.currency)}
+                </span>
+              )}
+              {label.downloadable && (
+                <a
+                  className="btn btn-sm btn-outline"
+                  href={`/api/return-labels/${label.id}`}
+                  download
+                >
+                  {t("returns.label.download")}
+                </a>
+              )}
+              {VOIDABLE.has(label.status) && (
+                <Button
+                  className="btn-sm btn-outline btn-error"
+                  onPress={() => {
+                    voidLabel.reset();
+                    setVoiding(label);
+                  }}
+                >
+                  {t("returns.label.void")}
+                </Button>
+              )}
+              {STUCK.has(label.status) && (
+                <Button
+                  className="btn-sm btn-outline"
+                  onPress={() => {
+                    writeOff.reset();
+                    setWritingOff(label);
+                  }}
+                >
+                  {t("returns.label.writeOff")}
+                </Button>
+              )}
+            </div>
+            {label.error && <p className="text-error mt-1 text-sm">{message(label.error)}</p>}
             {label.downloadable && (
-              <a
-                className="btn btn-sm btn-outline"
-                href={`/api/return-labels/${label.id}`}
-                download
-              >
-                {t("returns.label.download")}
-              </a>
+              <p className="mt-1 text-sm opacity-70">{t("returns.label.emailHint", { rma })}</p>
             )}
-          </div>
-          {label.error && <p className="text-error mt-1 text-sm">{message(label.error)}</p>}
-          {label.downloadable && (
-            <p className="mt-1 text-sm opacity-70">{t("returns.label.emailHint", { rma })}</p>
-          )}
-        </li>
-      ))}
-    </ul>
+          </li>
+        ))}
+      </ul>
+      <ReasonDialog
+        title={t("returns.label.voidTitle")}
+        body={t("returns.label.voidBody")}
+        confirm={t("returns.label.voidConfirm")}
+        keep={t("returns.label.keep")}
+        isOpen={voiding !== null}
+        onOpenChange={(open) => !open && setVoiding(null)}
+        onConfirm={(reason) => voiding && voidLabel.mutate({ labelId: voiding.id, reason })}
+        isPending={voidLabel.isPending}
+        error={voidLabel.error}
+      />
+      <ReasonDialog
+        title={t("returns.label.writeOffTitle")}
+        body={t("returns.label.writeOffBody")}
+        confirm={t("returns.label.writeOffConfirm")}
+        keep={t("returns.label.keep")}
+        isOpen={writingOff !== null}
+        onOpenChange={(open) => !open && setWritingOff(null)}
+        onConfirm={(reason) => writingOff && writeOff.mutate({ labelId: writingOff.id, reason })}
+        isPending={writeOff.isPending}
+        error={writeOff.error}
+      />
+    </>
   );
 }
 

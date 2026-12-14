@@ -171,6 +171,7 @@ import {
   redeemStationSetupCode,
   refreshRates,
   registerStation,
+  rejectReturn,
   removeAvatar,
   removeFromBatch,
   removeLot,
@@ -280,6 +281,7 @@ import {
   voidCounts,
   voidItem,
   voidLabel,
+  voidReturnLabel,
   writeOffLabel,
 } from "@woolrus/core";
 import { db } from "@woolrus/db";
@@ -965,6 +967,12 @@ export const router = implementer.router({
         providers: await createShippingProviders(db),
         storage: storage(),
       }),
+    ),
+    voidLabel: api.returns.voidLabel.handler(async ({ input, context }) =>
+      voidReturnLabel(db, context.actor, input, { providers: await createShippingProviders(db) }),
+    ),
+    reject: api.returns.reject.handler(async ({ input, context }) =>
+      rejectReturn(db, context.actor, input, { providers: await createShippingProviders(db) }),
     ),
     forOrder: api.returns.forOrder.handler(({ input, context }) =>
       orderReturns(db, context.actor, input),

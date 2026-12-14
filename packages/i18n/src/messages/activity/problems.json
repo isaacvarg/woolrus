@@ -12,7 +12,8 @@
     "issue_linkRepack": "Linked an issue to a repack",
     "return_start": "Started return {rma}",
     "return_update": "Edited return {rma}",
-    "return_label": "Bought return label {tracking} for {rma}"
+    "return_label": "Bought return label {tracking} for {rma}",
+    "return_reject": "{kind, select, cancel {Cancelled return {rma}} other {Rejected return {rma}}}"
   },
   "es": {
     "void_create": "Anuló {quantity, plural, one {# unidad} other {# unidades}}",
@@ -27,6 +28,7 @@
     "issue_linkRepack": "Vinculó un problema a un reempaque",
     "return_start": "Inició la devolución {rma}",
     "return_update": "Editó la devolución {rma}",
-    "return_label": "Compró la etiqueta de devolución {tracking} para {rma}"
+    "return_label": "Compró la etiqueta de devolución {tracking} para {rma}",
+    "return_reject": "{kind, select, cancel {Canceló la devolución {rma}} other {Rechazó la devolución {rma}}}"
   }
 }

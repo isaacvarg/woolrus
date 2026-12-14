@@ -141,6 +141,8 @@ export const ReturnView = z.object({
   createdAt: z.date(),
   receivedAt: z.date().nullable(),
   closedAt: z.date().nullable(),
+  /** Why it was cancelled, rejected or closed without refund. */
+  closedReason: z.string().nullable(),
   lines: z.array(ReturnLineView),
   /** Oldest first. */
   labels: z.array(ReturnLabelView),
@@ -225,6 +227,24 @@ export const BuyReturnLabelInput = z.object({
   idempotencyKey: IdempotencyKey,
 });
 export type BuyReturnLabelInput = z.infer<typeof BuyReturnLabelInput>;
+
+/** Voids one of the return's labels at its provider; the row is kept. */
+export const VoidReturnLabelInput = z.object({
+  returnId: Id,
+  labelId: Id,
+  reason: z.string().trim().min(1).max(RETURN_REASON_MAX),
+});
+export type VoidReturnLabelInput = z.infer<typeof VoidReturnLabelInput>;
+
+/**
+ * Cancels a return whose parcel never came (`APPROVED`, `LABEL_SENT`; its live label is voided
+ * first), or refuses an inspected one.
+ */
+export const RejectReturnInput = z.object({
+  returnId: Id,
+  reason: z.string().trim().min(1).max(RETURN_REASON_MAX),
+});
+export type RejectReturnInput = z.infer<typeof RejectReturnInput>;
 /** The Returns page's tabs (SPEC-returns "Reads"). Receivers see `expected` and `inspect` only. */
 export const ReturnListTab = z.enum(["expected", "inspect", "refund", "closed"]);
 export type ReturnListTab = z.infer<typeof ReturnListTab>;
@@ -318,6 +338,24 @@ export const returns = {
       summary: "Buy a prepaid return label from one of the return's quotes",
     })
     .input(BuyReturnLabelInput)
+    .output(ReturnView),
+  voidLabel: base
+    .route({
+      method: "POST",
+      path: "/returns/{returnId}/label/{labelId}/void",
+      tags,
+      summary: "Void a return label at its provider (kept as VOIDED, or VOID_REJECTED if refused)",
+    })
+    .input(VoidReturnLabelInput)
+    .output(ReturnView),
+  reject: base
+    .route({
+      method: "POST",
+      path: "/returns/{returnId}/reject",
+      tags,
+      summary: "Cancel a return whose parcel never came, voiding its label first",
+    })
+    .input(RejectReturnInput)
     .output(ReturnView),
   forOrder: base
     .route({

@@ -5,6 +5,7 @@ import {
   type ReturnRatesInput,
   type ReturnView,
   ShipFromAddress,
+  type VoidReturnLabelInput,
 } from "@woolrus/contracts";
 import type { Db, DbTx, LabelStatus, Prisma } from "@woolrus/db";
 import type { ErrorCode } from "@woolrus/i18n";
@@ -29,6 +30,7 @@ import { AppError, notFound } from "../errors";
 import { raceWinner, withIdempotency } from "../idempotency";
 import { uuidv7 } from "../ids";
 import { type Actor, assertCan } from "../permissions";
+import { VOID_TIMEOUT_MS, voidLabelStep } from "../qa/labels";
 import { allowedPdfUrl, assertPdf, PURCHASE_TIMEOUT_MS } from "../qa/purchase";
 import { logRateFetch } from "../rate-history/log";
 import { loadSettings } from "../settings/service";
@@ -49,7 +51,12 @@ export type ReturnLabelOptions = { now?: Date; timeoutMs?: number };
 /** A return takes a label only before its parcel comes. */
 const LABELLABLE = new Set(["APPROVED", "LABEL_SENT"]);
 /** Labels that exist, or may exist, at the provider. */
-const LIVE: LabelStatus[] = ["PURCHASING", "ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"];
+export const LIVE_LABEL_STATUSES: LabelStatus[] = [
+  "PURCHASING",
+  "ACTIVE",
+  "VOID_REQUESTED",
+  "VOID_REJECTED",
+];
 const unknownKey = "errors.qa.purchaseUnknown" satisfies ErrorCode;
 const PROCEDURE = "returns.buyLabel";
 
@@ -270,7 +277,7 @@ async function recordIntent(
   await labelContext(tx, returnId);
 
   const live = await tx.shippingLabel.findFirst({
-    where: { returnId, status: { in: LIVE } },
+    where: { returnId, status: { in: LIVE_LABEL_STATUSES } },
     select: { id: true, status: true, storageKey: true },
   });
   if (live?.status === "PURCHASING" || (live?.status === "ACTIVE" && live.storageKey === null)) {
@@ -567,4 +574,65 @@ export async function returnLabelPdf(
   if (!label?.returnId || !label.storageKey) throw notFound();
   const object = await storage.get(label.storageKey);
   return new Uint8Array(await new Response(object.body).arrayBuffer());
+}
+
+/**
+ * Voids one of the return's labels through the order-label void step (SPEC-returns "Return
+ * labels" 5). Approved → `VOIDED`, kept; refused → `VOID_REJECTED`, which can be voided again or
+ * written off (`writeOffLabel`). The return's status doesn't change.
+ */
+export async function voidReturnLabel(
+  db: Db,
+  actor: Actor,
+  { returnId, labelId, reason }: VoidReturnLabelInput,
+  deps: ReturnLabelDeps,
+  { now = new Date(), timeoutMs = VOID_TIMEOUT_MS }: ReturnLabelOptions = {},
+): Promise<ReturnView> {
+  assertCan(actor, "return.manage");
+  const label = await db.shippingLabel.findUnique({
+    where: { id: labelId },
+    select: { returnId: true },
+  });
+  if (!label || label.returnId !== returnId) throw notFound();
+  await voidLabelStep(
+    db,
+    actor,
+    { labelId, reason },
+    { now, providers: deps.providers, timeoutMs },
+  );
+  return loadReturn(db, returnId);
+}
+
+/**
+ * Voids the return's live label, if it has one, before the return closes without its parcel
+ * (cancel, refund without return). Throws when it can't be voided: still being bought, or refused
+ * (`VOID_REJECTED` until voided again or written off). A transient failure throws the provider's
+ * error and leaves `VOID_REQUESTED`, which the next try repeats.
+ */
+export async function voidLiveReturnLabel(
+  db: Db,
+  actor: Actor,
+  returnId: string,
+  reason: string,
+  deps: ReturnLabelDeps,
+  options: ReturnLabelOptions = {},
+): Promise<void> {
+  const live = await db.shippingLabel.findFirst({
+    where: { returnId, status: { in: LIVE_LABEL_STATUSES } },
+    select: { id: true, status: true },
+  });
+  if (!live) return;
+  if (live.status === "PURCHASING")
+    throw new AppError("CONFLICT", "errors.returns.labelInProgress");
+  const { status } = await voidLabelStep(
+    db,
+    actor,
+    { labelId: live.id, reason },
+    {
+      now: options.now,
+      providers: deps.providers,
+      timeoutMs: options.timeoutMs ?? VOID_TIMEOUT_MS,
+    },
+  );
+  if (status !== "VOIDED") throw new AppError("CONFLICT", "errors.returns.voidRefused");
 }

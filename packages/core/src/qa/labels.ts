@@ -46,6 +46,8 @@ export type VoidStep = { orderId: string; status: "VOIDED" | "VOID_REJECTED" };
  * `VOIDED`; declined → `VOID_REJECTED`, still live; a transient failure leaves `VOID_REQUESTED` and the
  * same call can be repeated. The row is never deleted. In QA it needs `label.void`; in Ready it needs
  * `order.repack` (SPEC-shipping decision 4), and a `VOID_REJECTED` label may be tried again there.
+ * A return label needs `return.manage` whatever its order's status, and may be tried again too
+ * (SPEC-returns "Return labels").
  */
 export async function voidLabelStep(
   db: Db,
@@ -55,25 +57,29 @@ export async function voidLabelStep(
 ): Promise<VoidStep> {
   const why = reason.trim();
   if (!why) throw new AppError("BAD_REQUEST", "errors.validation");
-  if (!can(actor, "label.void") && !can(actor, "order.repack")) assertCan(actor, "label.void");
+  if (!can(actor, "label.void") && !can(actor, "order.repack") && !can(actor, "return.manage")) {
+    assertCan(actor, "label.void");
+  }
   const available = providers ?? (await createShippingProviders(db, adapters));
 
   const { orderId, providerLabelId, callVoid } = await db.$transaction(async (tx) => {
-    // An order's label (not a return's), by its own order column (SPEC-shipment-plans).
+    // An order's label by its own order column (SPEC-shipment-plans); a return's by its return.
     const found = await tx.shippingLabel.findUnique({
       where: { id: labelId },
-      select: { orderId: true },
+      select: { orderId: true, return: { select: { orderId: true } } },
     });
-    const orderId = found?.orderId;
+    const forReturn = found?.return != null;
+    const orderId = found?.orderId ?? found?.return?.orderId;
     if (!orderId) throw notFound();
     const order = await lockOrder(tx, orderId);
-    if (order.status === "QA") assertCan(actor, "label.void");
+    if (forReturn) assertCan(actor, "return.manage");
+    else if (order.status === "QA") assertCan(actor, "label.void");
     else if (order.status === "READY") assertCan(actor, "order.repack");
     else throw new AppError("CONFLICT", "errors.qa.notQa");
 
     // Read after the lock, so a concurrent void can't be missed. VOID_REQUESTED is a repeat.
     const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
-    const retryable = order.status === "READY" && label.status === "VOID_REJECTED";
+    const retryable = (forReturn || order.status === "READY") && label.status === "VOID_REJECTED";
     if (label.status !== "ACTIVE" && label.status !== "VOID_REQUESTED" && !retryable) {
       throw new AppError("CONFLICT", "errors.qa.labelNotVoidable");
     }
