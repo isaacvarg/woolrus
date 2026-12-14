@@ -18,6 +18,7 @@ then scrub every name, address, phone, account number and URL token before commi
 | `label.json` | `POST /v2/labels/rates/{rate_id}` (buys a label: ask first) |
 | `rates-multi.json` | `POST /v2/rates` with two entries in `shipment.packages` (USPS refuses multi-package shipments: an invalid rate) |
 | `label-multi.json` | `POST /v2/labels/rates/{rate_id}` for a `rates-multi.json` rate: one label, `packages[]` with a tracking number and `sequence` each (ask first) |
+| `label-return.json` | `POST /v2/labels` with `is_return_label: true` and an inline shipment (buys a label: ask first, sandbox only) |
 | `labels-empty.json` | `curl -H "$H" 'https://api.shipstation.com/v2/labels?external_shipment_id=none'` |
 | `void-{approved,declined}.json` | `PUT /v2/labels/{label_id}/void` |
 | `manifest-created.json`, `manifest-in-progress.json` | `POST /v2/manifests` with `{carrier_id, ship_date, label_ids}` (ask first: it files a real SCAN form) |
@@ -43,3 +44,13 @@ documented v1 fields `carrier_id`, `ship_date` and `label_ids` (explicit manifes
 `carrier_id`, `ship_date_start` and `ship_date_end`. An `in_progress` answer has no document yet, so the adapter
 fails it as `unavailable`: the caller looks the manifest up before trying again. Confirm the request body against
 the live API before the first real manifest.
+
+Return labels (SPEC-returns, read 2026-12-14 from <https://docs.shipstation.com/return-labels> and the
+`create_label` / `create_label_from_rate` references): `is_return_label` is only valid on `POST /v2/labels`, so a
+return label is bought from an inline shipment (`carrier_id`, `service_code`, addresses, packages), not from a rate
+id. The API doesn't swap the addresses on that endpoint: `ship_from` is the customer and `ship_to` the warehouse
+(only `POST /v2/labels/{label_id}/return`, which we don't use, reverses an outbound label). `charge_event` is
+required for return labels; `carrier_default` charges as the carrier does. `rma_number` is stored on the label but
+not documented as printed, so the RMA also goes in `packages[].label_messages.reference1`. Returns are domestic
+only. `label-return.json` is **not recorded live** either (still no sandbox key): it is the `label-return` response
+shape from those pages, with invented values. Record it from the sandbox once a key exists.

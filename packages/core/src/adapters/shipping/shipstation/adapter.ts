@@ -117,6 +117,28 @@ function toCustoms(customs: CustomsDeclaration) {
   };
 }
 
+const toItems = (request: RateRequest) =>
+  request.items.map((item) => ({
+    name: item.name,
+    quantity: item.quantity,
+    ...(item.sku && { sku: item.sku }),
+  }));
+
+/** A parcel in ShipStation's shape, with `reference` printed on its label when given. */
+const toPackage = (parcel: RateRequest["packages"][number], reference?: string) => ({
+  package_code: "package",
+  weight: { value: parcel.weightOz, unit: "ounce" },
+  dimensions: {
+    unit: "inch",
+    length: parcel.lengthIn,
+    width: parcel.widthIn,
+    height: parcel.heightIn,
+  },
+  ...(reference && {
+    label_messages: { reference1: reference, reference2: null, reference3: null },
+  }),
+});
+
 const deliveryLines = (a: ShipAddress) =>
   [a.address1, a.address2 ?? "", a.city, a.state, a.postalCode, a.country].map((part) =>
     part.trim().toUpperCase(),
@@ -196,8 +218,7 @@ export class ShipStationAdapter implements ShippingProvider {
     void: true,
     manifests: true,
     purchase: true,
-    // Return labels come with the next returns ticket (`is_return_label`), checked against v2's docs.
-    returnLabels: false,
+    returnLabels: true,
   };
 
   private readonly doFetch: typeof fetch;
@@ -312,23 +333,10 @@ export class ShipStationAdapter implements ShippingProvider {
         shipment_number: request.orderNumber,
         ship_from: toShipStation(request.shipFrom, "no"),
         ship_to: toShipStation(request.shipTo, request.residential ? "yes" : "no"),
-        items: request.items.map((item) => ({
-          name: item.name,
-          quantity: item.quantity,
-          ...(item.sku && { sku: item.sku }),
-        })),
+        items: toItems(request),
         ...(request.customs && { customs: toCustoms(request.customs) }),
         // Several packages make one multi-package shipment, rated and bought as one label.
-        packages: request.packages.map((parcel) => ({
-          package_code: "package",
-          weight: { value: parcel.weightOz, unit: "ounce" },
-          dimensions: {
-            unit: "inch",
-            length: parcel.lengthIn,
-            width: parcel.widthIn,
-            height: parcel.heightIn,
-          },
-        })),
+        packages: request.packages.map((parcel) => toPackage(parcel)),
       },
     };
     const response = await this.call("getRates", "POST", "/v2/rates", ratesResponse, body);
@@ -360,13 +368,17 @@ export class ShipStationAdapter implements ShippingProvider {
       }));
   }
 
-  /** Buys from the rate id; our idempotency key becomes the shipment's `external_shipment_id`. */
+  /**
+   * Buys from the rate id; our idempotency key becomes the shipment's `external_shipment_id`. A
+   * return label is bought from the shipment instead (`returnLabel`).
+   */
   async purchaseLabel(input: PurchaseInput): Promise<PurchasedLabel> {
-    const rateId = input.rate.providerRateId;
-    if (!rateId) throw new ShippingError("rejected", "purchaseLabel no rate id");
     if (input.idempotencyKey.length > MAX_EXTERNAL_ID) {
       throw new ShippingError("rejected", "purchaseLabel key too long");
     }
+    if (input.isReturn) return this.returnLabel(input);
+    const rateId = input.rate.providerRateId;
+    if (!rateId) throw new ShippingError("rejected", "purchaseLabel no rate id");
     const label = await this.call(
       "purchaseLabel",
       "POST",
@@ -380,6 +392,37 @@ export class ShipStationAdapter implements ShippingProvider {
         external_shipment_id: input.idempotencyKey,
       },
     );
+    return toLabel(label, "purchaseLabel");
+  }
+
+  /**
+   * A return label (docs.shipstation.com/return-labels, read 2026-12-14): v2 takes `is_return_label`
+   * only on `POST /v2/labels`, which buys from an inline shipment, and doesn't swap the addresses,
+   * so ship-from is the customer and ship-to the warehouse, as `PurchaseInput` already has them.
+   * The RMA number goes in `rma_number` and, since that isn't printed, in the package's first label
+   * message. `carrier_default` charges as the carrier does (USPS on creation, UPS on first scan).
+   */
+  private async returnLabel(input: PurchaseInput): Promise<PurchasedLabel> {
+    const { shipment } = input;
+    const label = await this.call("purchaseLabel", "POST", "/v2/labels", labelSchema, {
+      is_return_label: true,
+      rma_number: input.reference,
+      charge_event: "carrier_default",
+      label_format: input.format,
+      label_layout: input.size,
+      label_download_type: "url",
+      validate_address: "no_validation",
+      shipment: {
+        carrier_id: input.rate.carrierExternalId,
+        service_code: input.rate.serviceCode,
+        external_shipment_id: input.idempotencyKey,
+        // We don't know whether the customer's address is a home; the ship-to is the warehouse.
+        ship_from: toShipStation(shipment.shipFrom, "unknown"),
+        ship_to: toShipStation(shipment.shipTo, shipment.residential ? "yes" : "no"),
+        items: toItems(shipment),
+        packages: shipment.packages.map((parcel) => toPackage(parcel, input.reference)),
+      },
+    });
     return toLabel(label, "purchaseLabel");
   }
 
