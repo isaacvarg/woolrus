@@ -106,11 +106,7 @@ async function open(
   if (issueId) await assertReturnableIssue(tx, orderId, issueId);
   await assertReturnableLines(tx, orderId, fields.lines);
 
-  const [{ number }, count] = await Promise.all([
-    tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { number: true } }),
-    tx.returnRequest.count({ where: { orderId } }),
-  ]);
-  const rmaNumber = `R${number}-${count + 1}`;
+  const rmaNumber = await nextRmaNumber(tx, orderId);
   const row = await tx.returnRequest.create({
     data: {
       orderId,
@@ -140,6 +136,18 @@ async function open(
     at: now,
   });
   return { returnId: row.id };
+}
+
+/**
+ * `R<order number>-<n>`, n counting the order's returns from 1 (SPEC-returns "RMA number"). Call
+ * under the order lock, so two returns can't take the same number.
+ */
+export async function nextRmaNumber(tx: DbTx, orderId: string): Promise<string> {
+  const [{ number }, count] = await Promise.all([
+    tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { number: true } }),
+    tx.returnRequest.count({ where: { orderId } }),
+  ]);
+  return `R${number}-${count + 1}`;
 }
 
 /** A return starts only from a customer-reported issue of the same order. */

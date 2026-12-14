@@ -16,6 +16,18 @@ import { lineReturns } from "./lines";
 
 // Reads (SPEC-returns "Reads"). Anyone who can read orders sees an order's returns.
 
+/** What a line's lot fields are read from: its product's lot rule and the lots its boxes hold. */
+const lineLotSelect = {
+  kitId: true,
+  product: { select: lotRuleProductSelect },
+  packageItems: {
+    where: { package: { discardedAt: null } },
+    select: { lots: { where: { lotNumber: { not: null } }, select: { lotNumber: true } } },
+  },
+} as const satisfies Prisma.OrderItemSelect;
+
+type LineLots = Prisma.OrderItemGetPayload<{ select: typeof lineLotSelect }>;
+
 const returnInclude = {
   order: {
     select: {
@@ -52,17 +64,8 @@ const returnInclude = {
     orderBy: { id: "asc" },
     include: {
       orderItem: {
-        select: {
-          name: true,
-          sku: true,
-          kitId: true,
-          product: { select: lotRuleProductSelect },
-          // The lots its live boxes hold (SPEC-lumexia): one is the receive screen's prefill.
-          packageItems: {
-            where: { package: { discardedAt: null } },
-            select: { lots: { where: { lotNumber: { not: null } }, select: { lotNumber: true } } },
-          },
-        },
+        // The lots its live boxes hold (SPEC-lumexia): one is the receive screen's prefill.
+        select: { name: true, sku: true, ...lineLotSelect },
       },
     },
   },
@@ -71,16 +74,12 @@ const returnInclude = {
 type ReturnRow = Prisma.ReturnRequestGetPayload<{ include: typeof returnInclude }>;
 
 /** A store line whose product needs a lot; a kit's sold-as line never does (its components might). */
-const lotTracked = (
-  line: Pick<ReturnRow["items"][number]["orderItem"], "kitId" | "product">,
-  settings: LotRuleSettings,
-) => !isSoldAsLine(line) && line.product !== null && needsLot(line.product, settings);
+const lotTracked = (line: Pick<LineLots, "kitId" | "product">, settings: LotRuleSettings) =>
+  !isSoldAsLine(line) && line.product !== null && needsLot(line.product, settings);
 
 /** The one lot number the order's boxes hold for a line, or null for none or several. */
-function packedLotCode(item: ReturnRow["items"][number]): string | null {
-  const lots = new Set(
-    item.orderItem.packageItems.flatMap((box) => box.lots.map((lot) => lot.lotNumber)),
-  );
+function packedLotCode(line: Pick<LineLots, "packageItems">): string | null {
+  const lots = new Set(line.packageItems.flatMap((box) => box.lots.map((lot) => lot.lotNumber)));
   const [only] = lots;
   return lots.size === 1 && only ? only : null;
 }
@@ -114,7 +113,7 @@ function toReturnView(row: ReturnRow, settings: LotRuleSettings): ReturnView {
       restock: item.restock,
       lotCode: item.lotCode,
       lotTracked: lotTracked(item.orderItem, settings),
-      packedLotCode: packedLotCode(item),
+      packedLotCode: packedLotCode(item.orderItem),
     })),
     labels: row.labels.map(({ storageKey, ...label }) => ({
       ...label,
@@ -146,9 +145,12 @@ export async function orderReturns(
   { orderId }: OrderReturnsInput,
 ): Promise<OrderReturns> {
   assertCan(actor, "order.read");
-  const order = await db.order.findUnique({ where: { id: orderId }, select: { status: true } });
+  const order = await db.order.findUnique({
+    where: { id: orderId },
+    select: { status: true, number: true, customerName: true },
+  });
   if (!order) throw notFound();
-  const [rows, lines] = await Promise.all([
+  const [rows, lines, lots, settings] = await Promise.all([
     db.returnRequest.findMany({
       where: { orderId },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -162,13 +164,28 @@ export async function orderReturns(
       },
     }),
     lineReturns(db, orderId),
+    db.orderItem.findMany({
+      where: { orderId, wooLineItemId: { not: null } },
+      select: { id: true, ...lineLotSelect },
+    }),
+    loadSettings(db),
   ]);
+  const lotsById = new Map(lots.map((line) => [line.id, line]));
   return {
+    orderNumber: order.number,
+    customerName: order.customerName,
     returns: rows.map(({ items, ...row }) => ({
       ...row,
       units: items.reduce((n, item) => n + item.quantity, 0),
     })),
-    lines,
+    lines: lines.map((line) => {
+      const lot = lotsById.get(line.orderItemId);
+      return {
+        ...line,
+        lotTracked: lot ? lotTracked(lot, settings) : false,
+        packedLotCode: lot ? packedLotCode(lot) : null,
+      };
+    }),
     canStart: order.status === "COMPLETED",
   };
 }

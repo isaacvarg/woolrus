@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { base, Id, IdempotencyKey } from "./base";
 import { RateError, ShippingProviderId } from "./carriers";
+import { NoteContent } from "./notes";
 import { LabelState } from "./qa";
 
 // Returns (SPEC-returns): one RMA on one Completed order, from the admin agreeing to it until the
@@ -179,10 +180,16 @@ export const ReturnableLine = z.object({
   returnedQuantity: z.number().int(),
   /** Quantity minus voided units and units on returns that weren't cancelled; 0 or more. */
   returnableQuantity: z.number().int(),
+  /** The product needs a lot (SPEC-lumexia), so receiving it unannounced asks for one. */
+  lotTracked: z.boolean(),
+  /** The lot the order's packages hold for this line, when they hold exactly one: the prefill. */
+  packedLotCode: z.string().nullable(),
 });
 export type ReturnableLine = z.infer<typeof ReturnableLine>;
 
 export const OrderReturns = z.object({
+  orderNumber: z.string(),
+  customerName: z.string(),
   /** Newest first. */
   returns: z.array(ReturnSummary),
   /** Store lines only: kit components and inserted lines can't be returned on their own. */
@@ -295,7 +302,10 @@ export const ReturnListPage = z.object({
 });
 export type ReturnListPage = z.infer<typeof ReturnListPage>;
 
-/** An RMA number, with or without its `R`, in any case (SPEC-returns "RMA number"). */
+/**
+ * An RMA number, with or without its `R`, in any case (SPEC-returns "RMA number"); otherwise an
+ * order number, customer name, email or a label's tracking number.
+ */
 export const FindReturnInput = z.object({ q: z.string().trim().min(1).max(100) });
 export type FindReturnInput = z.infer<typeof FindReturnInput>;
 
@@ -308,9 +318,27 @@ export const FoundReturn = z.object({
 });
 export type FoundReturn = z.infer<typeof FoundReturn>;
 
+/** A Completed order a parcel without an RMA number may have come from. */
+export const FoundOrder = z.object({
+  id: Id,
+  number: z.string(),
+  customerName: z.string(),
+  customerEmail: z.string().nullable(),
+  completedAt: z.date().nullable(),
+});
+export type FoundOrder = z.infer<typeof FoundOrder>;
+
+/** At most this many orders match a lookup. */
+export const RETURN_ORDER_MATCHES = 10;
+
 export const ReturnFindResult = z.object({
   /** The return the query names by its RMA number; null when there is none. */
   return: FoundReturn.nullable(),
+  /**
+   * With no return found: Completed orders whose number, customer name, email or a label's
+   * tracking number match, newest first, at most `RETURN_ORDER_MATCHES`.
+   */
+  orders: z.array(FoundOrder),
 });
 export type ReturnFindResult = z.infer<typeof ReturnFindResult>;
 
@@ -351,6 +379,23 @@ export const ReceiveReturnInput = z.object({
   idempotencyKey: IdempotencyKey,
 });
 export type ReceiveReturnInput = z.input<typeof ReceiveReturnInput>;
+
+/** One row of a parcel that came without an RMA number: units of an order line, looked at. */
+export const UnannouncedLineInput = ReceiveLineInput.extend({ condition: ReturnItemCondition });
+export type UnannouncedLineInput = z.input<typeof UnannouncedLineInput>;
+
+/**
+ * Creates an `UNANNOUNCED` return on a Completed order from what the parcel held. A line may be
+ * sent as several rows when its units differ.
+ */
+export const ReceiveUnannouncedInput = z.object({
+  orderId: Id,
+  lines: z.array(UnannouncedLineInput).min(1).max(RETURN_LINES_MAX),
+  /** An internal note on the new return. */
+  note: NoteContent.optional(),
+  idempotencyKey: IdempotencyKey,
+});
+export type ReceiveUnannouncedInput = z.input<typeof ReceiveUnannouncedInput>;
 
 export const returns = {
   start: base
@@ -425,7 +470,8 @@ export const returns = {
       method: "GET",
       path: "/returns/find",
       tags,
-      summary: "Find a return by its RMA number, with or without the R, in any case",
+      summary:
+        "Find a return by its RMA number, or Completed orders by number, customer, email or tracking",
     })
     .input(FindReturnInput)
     .output(ReturnFindResult),
@@ -437,6 +483,15 @@ export const returns = {
       summary: "Log a returned parcel and record each unit's condition, restock and lot",
     })
     .input(ReceiveReturnInput)
+    .output(ReturnView),
+  receiveUnannounced: base
+    .route({
+      method: "POST",
+      path: "/returns/unannounced",
+      tags,
+      summary: "Receive a parcel that came without an RMA number: a new, inspected return",
+    })
+    .input(ReceiveUnannouncedInput)
     .output(ReturnView),
   forOrder: base
     .route({

@@ -107,7 +107,7 @@ test("a packer receives a parcel by RMA number and inspects it", async ({ page }
 test("an unknown RMA number finds nothing", async ({ page }) => {
   await signInAs(page, ["PACKER"]);
   await findParcel(page, "R0-999");
-  await expect(page.getByText("No return has the RMA number R0-999.")).toBeVisible();
+  await expect(page.getByText("No return or completed order matches R0-999.")).toBeVisible();
 });
 
 test("QA can't receive a parcel", async ({ page }) => {

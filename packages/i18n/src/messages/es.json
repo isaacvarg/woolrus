@@ -3853,10 +3853,10 @@
     "receive": {
       "open": "Recibir",
       "findTitle": "Recibir un paquete",
-      "query": "Número RMA",
-      "queryHint": "Escanea o escribe el número anotado en el paquete, con o sin la R.",
+      "query": "Número de RMA, pedido, nombre, correo o seguimiento",
+      "queryHint": "Escanea o escribe el número escrito en el paquete, con o sin la R. ¿Sin número? Busca el pedido.",
       "find": "Buscar",
-      "notFound": "Ninguna devolución tiene el número RMA {query}.",
+      "notFound": "Ninguna devolución ni pedido completado coincide con {query}.",
       "notWaiting": "Esta devolución ya no espera su paquete.",
       "toReturn": "Abrir la devolución",
       "expected": "Lo que se espera",
@@ -3874,6 +3874,17 @@
       "saved": "Guardado. El paquete quedó registrado.",
       "inspected": "Inspección terminada.",
       "notes": "Notas y fotos"
+    },
+    "unannounced": {
+      "matches": "Pedidos completados",
+      "matchesHint": "Ninguna devolución tiene ese número de RMA. Elige el pedido del que vino el paquete.",
+      "title": "Recibir un paquete sin RMA",
+      "lines": "Lo que volvió",
+      "inspect": "Estado de cada unidad",
+      "note": "Nota",
+      "noteHint": "Opcional. Se guarda en la devolución para el administrador. Añade fotos en la página de la devolución.",
+      "created": "Recibido como {rma}. Espera a un administrador en Listas para reembolsar.",
+      "back": "Volver a Devoluciones"
     }
   }
 }

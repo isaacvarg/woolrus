@@ -15,7 +15,8 @@
     "return_label": "Bought return label {tracking} for {rma}",
     "return_reject": "{kind, select, cancel {Cancelled return {rma}} other {Rejected return {rma}}}",
     "return_receive": "Received the parcel for {rma}",
-    "return_inspect": "Inspected return {rma}"
+    "return_inspect": "Inspected return {rma}",
+    "return_unannounced": "Received {rma}, a parcel without an RMA number"
   },
   "es": {
     "void_create": "Anuló {quantity, plural, one {# unidad} other {# unidades}}",
@@ -33,6 +34,7 @@
     "return_label": "Compró la etiqueta de devolución {tracking} para {rma}",
     "return_reject": "{kind, select, cancel {Canceló la devolución {rma}} other {Rechazó la devolución {rma}}}",
     "return_receive": "Recibió el paquete de {rma}",
-    "return_inspect": "Inspeccionó la devolución {rma}"
+    "return_inspect": "Inspeccionó la devolución {rma}",
+    "return_unannounced": "Recibió {rma}, un paquete sin número de RMA"
   }
 }

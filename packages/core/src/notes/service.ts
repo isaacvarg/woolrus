@@ -342,7 +342,13 @@ export async function createNote(
 export async function createTextNote(
   tx: DbTx,
   actor: Actor,
-  input: { orderId: string; orderItemId?: string; packageId?: string; content: string },
+  input: {
+    orderId: string;
+    orderItemId?: string;
+    packageId?: string;
+    returnId?: string;
+    content: string;
+  },
 ): Promise<{ id: string }> {
   assertCan(actor, "note.write");
   const content = cleanContent(input.content);
@@ -353,7 +359,9 @@ export async function createTextNote(
       ? { kind: "item", id: input.orderItemId }
       : input.packageId
         ? { kind: "package", id: input.packageId }
-        : { kind: "order" },
+        : input.returnId
+          ? { kind: "return", id: input.returnId }
+          : { kind: "order" },
   );
   const note = await tx.note.create({
     data: {
