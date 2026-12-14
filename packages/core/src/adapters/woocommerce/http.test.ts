@@ -6,6 +6,9 @@ import orderNoteCreated from "./__fixtures__/order-note-created.json" with { typ
 import orderNotes from "./__fixtures__/order-notes.json" with { type: "json" };
 import orders from "./__fixtures__/orders.json" with { type: "json" };
 import products from "./__fixtures__/products.json" with { type: "json" };
+import refundCreated from "./__fixtures__/refund-created.json" with { type: "json" };
+import refundDeclined from "./__fixtures__/refund-declined.json" with { type: "json" };
+import refunds from "./__fixtures__/refunds.json" with { type: "json" };
 import dimensionUnit from "./__fixtures__/setting-dimension-unit.json" with { type: "json" };
 import weightUnit from "./__fixtures__/setting-weight-unit.json" with { type: "json" };
 import shipmentCreated from "./__fixtures__/shipment-tracking-created.json" with { type: "json" };
@@ -384,6 +387,68 @@ describe("order notes and completing (recorded fixtures)", () => {
     expect(await kindOf(setup(json({ code: "bad" }, 400)).adapter.completeOrder(1))).toBe(
       "rejected",
     );
+  });
+});
+
+describe("refunds (recorded fixtures)", () => {
+  it("lists every refund of the order, parsed, across pages", async () => {
+    const { adapter, calls } = setup(
+      json(refunds, 200, { "X-WP-TotalPages": "2" }),
+      json([], 200, { "X-WP-TotalPages": "2" }),
+    );
+    const list = await adapter.listRefunds(35);
+    expect(calls.map((c) => c.url.pathname)).toEqual([
+      "/wp-json/wc/v3/orders/35/refunds",
+      "/wp-json/wc/v3/orders/35/refunds",
+    ]);
+    expect(calls[1]?.url.searchParams.get("page")).toBe("2");
+    expect(list).toEqual([
+      expect.objectContaining({
+        id: 38,
+        amount: "29.00",
+        reason: "Wrong scent [Woolrus R35-1/2]",
+        refundedPayment: false,
+      }),
+      expect.objectContaining({ id: 37, amount: "0.00", reason: "Restock only [Woolrus R35-1/1]" }),
+    ]);
+  });
+
+  it("posts the amount, reason, flags and lines (shipping as quantity 0) as decimals", async () => {
+    const { adapter, calls } = setup(json(refundCreated, 201));
+    const refund = await adapter.createRefund(35, {
+      amountCents: 2900,
+      reason: "Wrong scent [Woolrus R35-1/2]",
+      apiRefund: true,
+      restockItems: false,
+      lineItems: [
+        { id: 32, quantity: 1, refundCents: 2205, taxes: [{ id: 1, cents: 195 }] },
+        { id: 33, quantity: 0, refundCents: 500, taxes: [] },
+      ],
+    });
+    expect(refund).toMatchObject({ id: 38, amount: "29.00" });
+    expect(calls[0]?.init.method).toBe("POST");
+    expect(calls[0]?.url.pathname).toBe("/wp-json/wc/v3/orders/35/refunds");
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      amount: "29.00",
+      reason: "Wrong scent [Woolrus R35-1/2]",
+      api_refund: true,
+      restock_items: false,
+      line_items: [
+        { id: 32, quantity: 1, refund_total: "22.05", refund_tax: [{ id: 1, refund_total: "1.95" }] },
+        { id: 33, quantity: 0, refund_total: "5.00", refund_tax: [] },
+      ],
+    });
+  });
+
+  it("reads WooCommerce's refusal (a 500 with its code) as rejected, other 5xx as unreachable", async () => {
+    const input = { amountCents: 800, reason: "x", apiRefund: true, restockItems: false, lineItems: [] };
+    const declined = setup(json(refundDeclined, 500));
+    expect(await kindOf(declined.adapter.createRefund(35, input))).toBe("rejected");
+    expect(declined.calls).toHaveLength(1);
+    const down = setup(json({ code: "internal_server_error" }, 500));
+    expect(await kindOf(down.adapter.createRefund(35, input))).toBe("unreachable");
+    expect(down.calls).toHaveLength(1);
+    expect(await kindOf(setup(html(502)).adapter.createRefund(35, input))).toBe("unreachable");
   });
 });
 
