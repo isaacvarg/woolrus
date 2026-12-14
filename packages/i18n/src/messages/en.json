@@ -51,7 +51,8 @@
     "freightBoard": "Freight board",
     "palletPaperwork": "Pallet paperwork",
     "kits": "Kits",
-    "inserts": "Inserts"
+    "inserts": "Inserts",
+    "returns": "Returns"
   },
   "navFooter": {
     "preferences": "Preferences",
@@ -3728,6 +3729,45 @@
       "opened": "Opened",
       "openedBy": "{at} by {name}",
       "lines": "Items"
+    },
+    "list": {
+      "title": "Returns",
+      "tabs": {
+        "expected": "Expected",
+        "inspect": "To inspect",
+        "refund": "Ready to refund",
+        "closed": "Closed"
+      },
+      "empty": {
+        "expected": "No returns are expected.",
+        "inspect": "No parcels are waiting to be inspected.",
+        "refund": "No returns are ready to refund.",
+        "closed": "No returns closed in the last 90 days."
+      },
+      "search": "Search by RMA number, order or customer",
+      "rma": "RMA",
+      "order": "Order",
+      "items": "Items",
+      "shipping": "Return shipping",
+      "age": "Opened",
+      "closed": "Closed",
+      "label": "Label",
+      "status": "Status",
+      "line": "{quantity} × {name}",
+      "wePay": "We pay",
+      "customerPays": "Customer pays",
+      "noLabel": "No label",
+      "labelState": {
+        "PURCHASING": "Buying",
+        "ACTIVE": "Active",
+        "PURCHASE_FAILED": "Purchase failed",
+        "VOID_REQUESTED": "Void requested",
+        "VOIDED": "Voided",
+        "VOID_REJECTED": "Void rejected",
+        "WRITTEN_OFF": "Written off"
+      },
+      "refundFailed": "Refund failed",
+      "loadMore": "Load more"
     }
   }
 }
