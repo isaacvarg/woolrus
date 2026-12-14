@@ -9,7 +9,9 @@
     "issue_resolve": "{outcome, select, DISMISSED {Dismissed an issue} other {Resolved an issue}}",
     "issue_reopen": "Reopened an issue",
     "issue_delete": "Deleted an issue",
-    "issue_linkRepack": "Linked an issue to a repack"
+    "issue_linkRepack": "Linked an issue to a repack",
+    "return_start": "Started return {rma}",
+    "return_update": "Edited return {rma}"
   },
   "es": {
     "void_create": "Anuló {quantity, plural, one {# unidad} other {# unidades}}",
@@ -21,6 +23,8 @@
     "issue_resolve": "{outcome, select, DISMISSED {Descartó un problema} other {Resolvió un problema}}",
     "issue_reopen": "Reabrió un problema",
     "issue_delete": "Eliminó un problema",
-    "issue_linkRepack": "Vinculó un problema a un reempaque"
+    "issue_linkRepack": "Vinculó un problema a un reempaque",
+    "return_start": "Inició la devolución {rma}",
+    "return_update": "Editó la devolución {rma}"
   }
 }

@@ -933,7 +933,8 @@
       "unclaimed": "Sin tomar",
       "more": "Más",
       "moreLabel": "Más acciones"
-    }
+    },
+    "qtyReturned": "{count} devueltos"
   },
   "pushErrors": {
     "title": "Errores de envío a Woo",
@@ -2298,6 +2299,14 @@
       "stale": "Otra persona cambió esta regla de inserto. Cierra el editor y ábrelo de nuevo.",
       "lineStarted": "Ya se empezó a trabajar en esta línea agregada, o el pedido ya no está pendiente y libre. Anúlala en su lugar.",
       "notPending": "Solo se pueden agregar inserciones a un pedido pendiente."
+    },
+    "returns": {
+      "illegalTransition": "Esta devolución no puede hacer eso ahora. Recarga para ver su estado.",
+      "orderNotCompleted": "Solo un pedido completado puede tener una devolución.",
+      "notReturnable": "Ese artículo no se puede devolver por separado. Elige un artículo que compró el cliente.",
+      "duplicateLine": "Cada artículo se puede elegir una sola vez.",
+      "quantity": "Elige entre 1 y {max} de {line}.",
+      "notEditable": "Esta devolución no se puede cambiar después de que llegó su paquete."
     }
   },
   "emails": {
@@ -3672,6 +3681,53 @@
       "activity": "Quién puede ver la actividad de quién.",
       "customs": "Descripciones aduaneras y códigos HS de productos.",
       "lumexia": "Vincula productos con sus artículos de Lumexia."
+    }
+  },
+  "returns": {
+    "status": {
+      "UNANNOUNCED": "Sin aviso",
+      "APPROVED": "Esperada",
+      "LABEL_SENT": "Etiqueta enviada",
+      "RECEIVED": "Recibida",
+      "INSPECTED": "Inspeccionada",
+      "CLOSED": "Cerrada",
+      "REJECTED": "Rechazada"
+    },
+    "shipping": {
+      "customer": "El cliente paga el envío de devolución",
+      "we": "Pagamos el envío de devolución"
+    },
+    "panel": {
+      "title": "Devoluciones",
+      "empty": "Este pedido no tiene devoluciones.",
+      "units": "{count, plural, one {# unidad} other {# unidades}}"
+    },
+    "start": {
+      "open": "Iniciar devolución",
+      "title": "Iniciar una devolución",
+      "lines": "Qué se devuelve",
+      "returnable": "Se pueden devolver hasta {count}",
+      "chooseOne": "Elige al menos un artículo.",
+      "nothingReturnable": "Todos los artículos de este pedido ya están devueltos o anulados.",
+      "reason": "Motivo",
+      "prepaid": "Pagamos el envío de devolución",
+      "prepaidReason": "Por qué pagamos",
+      "prepaidHint": "Por ejemplo: error nuestro, o dañado en el transporte.",
+      "confirm": "Iniciar devolución",
+      "done": "La devolución está abierta. Dale al cliente este número RMA:",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "instructions": "Pídele que escriba {rma} en el paquete.",
+      "close": "Listo"
+    },
+    "page": {
+      "forOrder": "Del <order>pedido #{number}</order>, {customer}",
+      "reason": "Motivo",
+      "shipping": "Envío de devolución",
+      "wePay": "Pagamos nosotros: {reason}",
+      "opened": "Abierta",
+      "openedBy": "{at} por {name}",
+      "lines": "Artículos"
     }
   }
 }

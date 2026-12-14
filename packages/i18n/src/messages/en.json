@@ -933,7 +933,8 @@
       "unclaimed": "Unclaimed",
       "more": "More",
       "moreLabel": "More actions"
-    }
+    },
+    "qtyReturned": "{count} returned"
   },
   "pushErrors": {
     "title": "Push errors",
@@ -2298,6 +2299,14 @@
       "stale": "Someone else changed this insert rule. Close the editor and open it again.",
       "lineStarted": "Work on this inserted line has started, or the order is no longer pending and unclaimed. Void it instead.",
       "notPending": "Inserts can only be added to a pending order."
+    },
+    "returns": {
+      "illegalTransition": "This return can't do that now. Reload to see where it stands.",
+      "orderNotCompleted": "Only a completed order can take a return.",
+      "notReturnable": "That item can't be returned on its own. Choose an item the customer bought.",
+      "duplicateLine": "Each item can be chosen once.",
+      "quantity": "Choose between 1 and {max} of {line}.",
+      "notEditable": "This return can't be changed once its parcel has arrived."
     }
   },
   "emails": {
@@ -3672,6 +3681,53 @@
       "activity": "Who can see whose activity.",
       "customs": "Customs descriptions and HS codes for products.",
       "lumexia": "Link products to their Lumexia items."
+    }
+  },
+  "returns": {
+    "status": {
+      "UNANNOUNCED": "Unannounced",
+      "APPROVED": "Expected",
+      "LABEL_SENT": "Label sent",
+      "RECEIVED": "Received",
+      "INSPECTED": "Inspected",
+      "CLOSED": "Closed",
+      "REJECTED": "Rejected"
+    },
+    "shipping": {
+      "customer": "Customer pays return shipping",
+      "we": "We pay return shipping"
+    },
+    "panel": {
+      "title": "Returns",
+      "empty": "No returns on this order.",
+      "units": "{count, plural, one {# unit} other {# units}}"
+    },
+    "start": {
+      "open": "Start return",
+      "title": "Start a return",
+      "lines": "What's coming back",
+      "returnable": "Up to {count} can be returned",
+      "chooseOne": "Choose at least one item.",
+      "nothingReturnable": "Every item on this order is already returned or voided.",
+      "reason": "Reason",
+      "prepaid": "We pay return shipping",
+      "prepaidReason": "Why we pay",
+      "prepaidHint": "For example: our error, or damaged in transit.",
+      "confirm": "Start return",
+      "done": "The return is open. Give the customer this RMA number:",
+      "copy": "Copy",
+      "copied": "Copied",
+      "instructions": "Ask them to write {rma} on the parcel.",
+      "close": "Done"
+    },
+    "page": {
+      "forOrder": "For <order>order #{number}</order>, {customer}",
+      "reason": "Reason",
+      "shipping": "Return shipping",
+      "wePay": "We pay: {reason}",
+      "opened": "Opened",
+      "openedBy": "{at} by {name}",
+      "lines": "Items"
     }
   }
 }

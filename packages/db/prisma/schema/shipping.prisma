@@ -544,6 +544,8 @@ model LabelPrint {
 enum RateFetchSource {
   ORDER
   LAB
+  /// A return label's rates (SPEC-returns "Return labels").
+  RETURN
 
   @@map("rate_fetch_source")
 }

@@ -138,8 +138,10 @@ model QualityIssue {
 
 // Returns are modelled now so they don't arrive as a bolt-on; the flows are built in a later milestone.
 
+/// SPEC-returns "Status"; `returnTransitions` in core holds the moves between them.
 enum ReturnStatus {
-  REQUESTED
+  /// Created by a receiver for a parcel that came without an RMA; inspected, waiting for an admin.
+  UNANNOUNCED
   APPROVED
   LABEL_SENT
   RECEIVED
@@ -162,40 +164,91 @@ enum ReturnItemCondition {
 model ReturnRequest {
   id             String       @id @default(uuid(7)) @db.Uuid
   orderId        String       @map("order_id") @db.Uuid
+  /// `R<order number>-<n>`, n counting the order's returns from 1 (SPEC-returns "RMA number").
   rmaNumber      String       @unique @map("rma_number")
-  status         ReturnStatus @default(REQUESTED)
+  status         ReturnStatus @default(APPROVED)
   reason         String
+  /// We pay return shipping: a prepaid return label may be bought (SPEC-returns decision 1).
+  prepaidLabel   Boolean      @default(false) @map("prepaid_label")
+  prepaidReason  String?      @map("prepaid_reason")
   qualityIssueId String?      @map("quality_issue_id") @db.Uuid
   createdById    String?      @map("created_by_id") @db.Uuid
   receivedAt     DateTime?    @map("received_at") @db.Timestamptz(3)
+  receivedById   String?      @map("received_by_id") @db.Uuid
   closedAt       DateTime?    @map("closed_at") @db.Timestamptz(3)
+  closedReason   String?      @map("closed_reason")
+  closedById     String?      @map("closed_by_id") @db.Uuid
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   order        Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   qualityIssue QualityIssue?   @relation(fields: [qualityIssueId], references: [id], onDelete: SetNull)
-  createdBy    User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy    User?           @relation("ReturnCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  receivedBy   User?           @relation("ReturnReceivedBy", fields: [receivedById], references: [id], onDelete: SetNull)
+  closedBy     User?           @relation("ReturnClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
   items        ReturnItem[]
   labels       ShippingLabel[]
   notes        Note[]
+  refunds      ReturnRefund[]
 
   @@index([orderId])
+  @@index([orderId, createdAt])
   @@index([status])
   @@map("return_requests")
 }
 
 model ReturnItem {
-  id          String               @id @default(uuid(7)) @db.Uuid
-  returnId    String               @map("return_id") @db.Uuid
-  orderItemId String               @map("order_item_id") @db.Uuid
-  quantity    Int
-  condition   ReturnItemCondition?
-  restock     Boolean              @default(false)
-  lotCode     String?              @map("lot_code")
+  id            String               @id @default(uuid(7)) @db.Uuid
+  returnId      String               @map("return_id") @db.Uuid
+  orderItemId   String               @map("order_item_id") @db.Uuid
+  quantity      Int
+  condition     ReturnItemCondition?
+  /// Never true for NOT_RECEIVED (check constraint in migration).
+  restock       Boolean              @default(false)
+  lotCode       String?              @map("lot_code")
+  restockedAt   DateTime?            @map("restocked_at") @db.Timestamptz(3)
+  inspectedAt   DateTime?            @map("inspected_at") @db.Timestamptz(3)
+  inspectedById String?              @map("inspected_by_id") @db.Uuid
 
-  return    ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
-  orderItem OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  return      ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItem   OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  inspectedBy User?         @relation("ReturnItemInspectedBy", fields: [inspectedById], references: [id], onDelete: SetNull)
 
   @@index([returnId])
   @@map("return_items")
+}
+
+enum ReturnRefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+
+  @@map("return_refund_status")
+}
+
+/// One WooCommerce refund call for a return; at most two per refund (SPEC-returns "Refund and restock").
+/// Committed before the `return.refund` job runs; never deleted.
+model ReturnRefund {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  returnId      String             @map("return_id") @db.Uuid
+  /// 1 or 2: names the call in its reason marker (`[Woolrus R10234-1/1]`).
+  seq           Int
+  restockItems  Boolean            @map("restock_items")
+  amountCents   Int                @map("amount_cents")
+  shippingCents Int                @map("shipping_cents")
+  /// `[{ wooLineItemId, quantity, refundCents, taxes }]`
+  lines         Json
+  status        ReturnRefundStatus @default(PENDING)
+  wooRefundId   Int?               @unique @map("woo_refund_id")
+  error         String?
+  attempts      Int                @default(0)
+  createdById   String?            @map("created_by_id") @db.Uuid
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  return    ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  createdBy User?         @relation("ReturnRefundCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([returnId, seq])
+  @@map("return_refunds")
 }

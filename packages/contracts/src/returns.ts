@@ -1,0 +1,161 @@
+import { z } from "zod";
+import { base, Id, IdempotencyKey } from "./base";
+
+// Returns (SPEC-returns): one RMA on one Completed order, from the admin agreeing to it until the
+// money is back with the customer.
+
+const tags = ["Returns"];
+
+export const RETURN_REASON_MAX = 500;
+export const PREPAID_REASON_MAX = 200;
+/** More lines than any order has; core checks each against the order. */
+export const RETURN_LINES_MAX = 200;
+
+export const ReturnStatus = z.enum([
+  "UNANNOUNCED",
+  "APPROVED",
+  "LABEL_SENT",
+  "RECEIVED",
+  "INSPECTED",
+  "CLOSED",
+  "REJECTED",
+]);
+export type ReturnStatus = z.infer<typeof ReturnStatus>;
+
+export const ReturnItemCondition = z.enum(["UNOPENED", "OPENED", "DAMAGED", "NOT_RECEIVED"]);
+export type ReturnItemCondition = z.infer<typeof ReturnItemCondition>;
+
+/** One order line and how many of its units come back. */
+export const ReturnLineInput = z.object({
+  orderItemId: Id,
+  /** 1 to the line's returnable quantity; core checks the upper bound under the order lock. */
+  quantity: z.number().int().min(1).max(10_000),
+});
+export type ReturnLineInput = z.infer<typeof ReturnLineInput>;
+
+const returnFields = {
+  lines: z.array(ReturnLineInput).min(1).max(RETURN_LINES_MAX),
+  reason: z.string().trim().min(1).max(RETURN_REASON_MAX),
+  /** We pay return shipping, so a prepaid return label may be bought (SPEC-returns decision 1). */
+  prepaidLabel: z.boolean().default(false),
+  /** Required when `prepaidLabel` is true; core checks it. */
+  prepaidReason: z.string().trim().max(PREPAID_REASON_MAX).optional(),
+};
+
+export const StartReturnInput = z.object({
+  orderId: Id,
+  ...returnFields,
+  idempotencyKey: IdempotencyKey,
+});
+export type StartReturnInput = z.input<typeof StartReturnInput>;
+
+/** Replaces the lines, reason and prepaid choice of an `APPROVED` or `LABEL_SENT` return. */
+export const UpdateReturnInput = z.object({ returnId: Id, ...returnFields });
+export type UpdateReturnInput = z.input<typeof UpdateReturnInput>;
+
+export const GetReturnInput = z.object({ returnId: Id });
+export type GetReturnInput = z.infer<typeof GetReturnInput>;
+
+export const OrderReturnsInput = z.object({ orderId: Id });
+export type OrderReturnsInput = z.infer<typeof OrderReturnsInput>;
+
+const Person = z.object({ name: z.string() }).nullable();
+
+export const ReturnLineView = z.object({
+  id: Id,
+  orderItemId: Id,
+  name: z.string(),
+  sku: z.string().nullable(),
+  quantity: z.number().int(),
+  condition: ReturnItemCondition.nullable(),
+  restock: z.boolean(),
+  lotCode: z.string().nullable(),
+});
+export type ReturnLineView = z.infer<typeof ReturnLineView>;
+
+export const ReturnView = z.object({
+  id: Id,
+  orderId: Id,
+  orderNumber: z.string(),
+  customerName: z.string(),
+  rmaNumber: z.string(),
+  status: ReturnStatus,
+  reason: z.string(),
+  prepaidLabel: z.boolean(),
+  prepaidReason: z.string().nullable(),
+  createdBy: Person,
+  createdAt: z.date(),
+  receivedAt: z.date().nullable(),
+  closedAt: z.date().nullable(),
+  lines: z.array(ReturnLineView),
+});
+export type ReturnView = z.infer<typeof ReturnView>;
+
+/** A return as the order's Returns panel lists it. */
+export const ReturnSummary = z.object({
+  id: Id,
+  rmaNumber: z.string(),
+  status: ReturnStatus,
+  prepaidLabel: z.boolean(),
+  /** Units on the return, all lines together. */
+  units: z.number().int(),
+  createdAt: z.date(),
+});
+export type ReturnSummary = z.infer<typeof ReturnSummary>;
+
+/** A store line of the order and how much of it is or can be returned. */
+export const ReturnableLine = z.object({
+  orderItemId: Id,
+  name: z.string(),
+  sku: z.string().nullable(),
+  quantity: z.number().int(),
+  /** Units on this order's returns that weren't cancelled. */
+  returnedQuantity: z.number().int(),
+  /** Quantity minus voided units and units on returns that weren't cancelled; 0 or more. */
+  returnableQuantity: z.number().int(),
+});
+export type ReturnableLine = z.infer<typeof ReturnableLine>;
+
+export const OrderReturns = z.object({
+  /** Newest first. */
+  returns: z.array(ReturnSummary),
+  /** Store lines only: kit components and inserted lines can't be returned on their own. */
+  lines: z.array(ReturnableLine),
+  /** Only a Completed order takes a new return. */
+  canStart: z.boolean(),
+});
+export type OrderReturns = z.infer<typeof OrderReturns>;
+
+export const returns = {
+  start: base
+    .route({
+      method: "POST",
+      path: "/returns",
+      tags,
+      summary: "Open a return on a Completed order and give it an RMA number",
+    })
+    .input(StartReturnInput)
+    .output(ReturnView),
+  update: base
+    .route({
+      method: "PATCH",
+      path: "/returns/{returnId}",
+      tags,
+      summary: "Change a return's lines, reason and who pays shipping, before the parcel comes",
+    })
+    .input(UpdateReturnInput)
+    .output(ReturnView),
+  get: base
+    .route({ method: "GET", path: "/returns/{returnId}", tags, summary: "One return" })
+    .input(GetReturnInput)
+    .output(ReturnView),
+  forOrder: base
+    .route({
+      method: "GET",
+      path: "/orders/{orderId}/returns",
+      tags,
+      summary: "An order's returns, and how much of each line is returned or returnable",
+    })
+    .input(OrderReturnsInput)
+    .output(OrderReturns),
+};

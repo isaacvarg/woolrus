@@ -84,6 +84,7 @@ import {
   getPlacards,
   getPublicSettings,
   getQaScreen,
+  getReturn,
   getSettings,
   getSyncStatus,
   issueAssignees,
@@ -147,6 +148,7 @@ import {
   orderFreightBooking,
   orderMutations,
   orderPrintableLabels,
+  orderReturns,
   packCheckStats,
   packRemaining,
   packUnits,
@@ -232,6 +234,7 @@ import {
   splitGroup,
   splitOrder,
   startLabRun,
+  startReturn,
   stationStatus,
   stuckLabels,
   substitute,
@@ -266,6 +269,7 @@ import {
   updatePriorityRule,
   updateProductCustoms,
   updateProviderConfig,
+  updateReturn,
   updateSettings,
   updateUserRoles,
   updateZone,
@@ -942,6 +946,16 @@ export const router = implementer.router({
     ),
     list: api.voids.list.handler(({ input, context }) => listVoids(db, context.actor, input)),
     counts: api.voids.counts.handler(({ context }) => voidCounts(db, context.actor)),
+  },
+  returns: {
+    start: api.returns.start.handler(({ input, context }) => startReturn(db, context.actor, input)),
+    update: api.returns.update.handler(({ input, context }) =>
+      updateReturn(db, context.actor, input),
+    ),
+    get: api.returns.get.handler(({ input, context }) => getReturn(db, context.actor, input)),
+    forOrder: api.returns.forOrder.handler(({ input, context }) =>
+      orderReturns(db, context.actor, input),
+    ),
   },
   issues: {
     report: api.issues.report.handler(({ input, context }) =>

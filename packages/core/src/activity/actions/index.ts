@@ -7,6 +7,7 @@ import { packingActions } from "./packing";
 import { pickingActions } from "./picking";
 import { problemActions } from "./problems";
 import { qaActions } from "./qa";
+import { returnActions } from "./returns";
 import { scanMissActions } from "./scan-misses";
 import { shippingActions } from "./shipping";
 import { statusActions } from "./status";
@@ -29,6 +30,7 @@ export const actionRegistry = {
   ...shippingActions,
   ...freightActions,
   ...problemActions,
+  ...returnActions,
   ...scanMissActions,
   ...noteActions,
   ...storeActions,
@@ -60,6 +62,7 @@ const categoryByEntity: Readonly<Record<string, ActivityCategory>> = {
   FreightPaperwork: "shipping",
   ItemVoid: "problems",
   QualityIssue: "problems",
+  ReturnRequest: "problems",
   Note: "notes",
 };
 

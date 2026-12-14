@@ -124,6 +124,10 @@ export const permissions = [
   "freight.paperwork",
   /** The invoice print page, for any order. */
   "invoice.print",
+  /** Returns: open, edit, buy return labels, refund, close and reject (SPEC-returns). */
+  "return.manage",
+  /** Returns: find, receive and inspect parcels that come back. */
+  "return.receive",
 ] as const;
 export type Permission = (typeof permissions)[number];
 
@@ -139,7 +143,7 @@ const everyone: Permission[] = [
 export const rolePermissions: Record<Role, readonly Permission[]> = {
   ADMIN: permissions,
   PICKER: [...everyone, "order.pick"],
-  PACKER: [...everyone, "order.pack"],
+  PACKER: [...everyone, "order.pack", "return.receive"],
   QA: [
     ...everyone,
     "order.qa",

@@ -4,15 +4,30 @@ import { useTranslations } from "next-intl";
 
 /**
  * An order line's quantity for the items table: the ordered quantity, or, once units are voided,
- * the ordered quantity struck through, what is left to ship, and how many are voided.
+ * the ordered quantity struck through, what is left to ship, and how many are voided. Units on the
+ * order's returns show under it (SPEC-returns "Reads").
  */
-export function LineQuantity({ ordered, active }: { ordered: number; active: number }) {
+export function LineQuantity({
+  ordered,
+  active,
+  returned = 0,
+}: {
+  ordered: number;
+  active: number;
+  returned?: number;
+}) {
   const t = useTranslations();
   const voided = ordered - active;
+  const returnedNote = returned > 0 && (
+    <span data-testid="line-quantity-returned" className="block text-sm text-info">
+      {t("order.qtyReturned", { count: returned })}
+    </span>
+  );
   if (voided <= 0) {
     return (
       <span data-testid="line-quantity" className="tabular-nums">
         {ordered}
+        {returnedNote}
       </span>
     );
   }
@@ -30,6 +45,7 @@ export function LineQuantity({ ordered, active }: { ordered: number; active: num
           {t("order.qtyVoided", { count: voided })}
         </span>
       </span>
+      {returnedNote}
     </span>
   );
 }
