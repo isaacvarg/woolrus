@@ -40,6 +40,11 @@ export type ProviderCapabilities = {
    * rates stored and shown but never selected.
    */
   purchase: boolean;
+  /**
+   * Can buy a prepaid return label: a label from the customer back to the warehouse
+   * (SPEC-returns "Return labels"). Return rates are asked only of providers with it.
+   */
+  returnLabels: boolean;
 };
 
 /**
@@ -179,7 +184,13 @@ export type PurchaseInput = {
    */
   packageNumbers: number[];
   idempotencyKey: string;
+  /** Printed on the label: the order number, or a return's RMA number. */
   reference: string;
+  /**
+   * A return label (SPEC-returns): `shipment.shipFrom` is the customer and `shipment.shipTo` the
+   * warehouse, and the provider marks the label as a return.
+   */
+  isReturn?: boolean;
   format: "pdf";
   size: "4x6";
 };

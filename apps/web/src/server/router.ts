@@ -15,6 +15,7 @@ import {
   avatarUrl,
   bookFreight,
   boxPickerColumns,
+  buyReturnLabel,
   cancelLabRun,
   cancelStationSetupCode,
   clearPin,
@@ -194,6 +195,7 @@ import {
   retryFailedJob,
   retryVoid,
   retryWooPush,
+  returnRates,
   revokeBadge,
   revokeInvitation,
   revokeStation,
@@ -953,6 +955,15 @@ export const router = implementer.router({
       updateReturn(db, context.actor, input),
     ),
     get: api.returns.get.handler(({ input, context }) => getReturn(db, context.actor, input)),
+    rates: api.returns.rates.handler(async ({ input, context }) =>
+      returnRates(db, context.actor, input, { providers: await createShippingProviders(db) }),
+    ),
+    buyLabel: api.returns.buyLabel.handler(async ({ input, context }) =>
+      buyReturnLabel(db, context.actor, input, {
+        providers: await createShippingProviders(db),
+        storage: storage(),
+      }),
+    ),
     forOrder: api.returns.forOrder.handler(({ input, context }) =>
       orderReturns(db, context.actor, input),
     ),

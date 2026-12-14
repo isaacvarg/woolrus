@@ -2306,7 +2306,14 @@
       "notReturnable": "That item can't be returned on its own. Choose an item the customer bought.",
       "duplicateLine": "Each item can be chosen once.",
       "quantity": "Choose between 1 and {max} of {line}.",
-      "notEditable": "This return can't be changed once its parcel has arrived."
+      "notEditable": "This return can't be changed once its parcel has arrived.",
+      "customerPays": "The customer pays return shipping on this return, so it takes no prepaid label.",
+      "addressIncomplete": "The order's shipping address is incomplete, so a return label can't be quoted.",
+      "international": "The customer is abroad. International returns ship at the customer's cost.",
+      "noReturnProviders": "No enabled provider can make return labels. Check Settings → Shipping.",
+      "labelExists": "This return already has a label. Void it before buying another.",
+      "labelInProgress": "This label is being bought right now. Reload in a moment.",
+      "labelPdf": "The label was bought, but its PDF couldn't be saved. Press Buy label again to retry; you won't be charged twice."
     }
   },
   "emails": {
@@ -3728,6 +3735,32 @@
       "opened": "Opened",
       "openedBy": "{at} by {name}",
       "lines": "Items"
+    },
+    "label": {
+      "title": "Return label",
+      "box": "Box",
+      "weight": "Weight (oz)",
+      "getRates": "Get rates",
+      "fetching": "Getting rates…",
+      "noRates": "No provider offered a rate for this parcel.",
+      "cheapest": "Cheapest",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "buy": "Buy label",
+      "buying": "Buying…",
+      "download": "Download PDF",
+      "emailHint": "Email the PDF to the customer. The label carries the RMA number {rma}.",
+      "tracking": "Tracking",
+      "cost": "Cost",
+      "labelStatus": {
+        "PURCHASING": "Buying",
+        "ACTIVE": "Active",
+        "PURCHASE_FAILED": "Failed",
+        "VOID_REQUESTED": "Voiding",
+        "VOIDED": "Voided",
+        "VOID_REJECTED": "Void refused",
+        "WRITTEN_OFF": "Written off"
+      },
+      "rates": "Rates"
     }
   }
 }

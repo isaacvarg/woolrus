@@ -3,15 +3,16 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
+import { ReturnLabelSection } from "@/components/returns/return-label-section";
 import { ReturnStatusBadge } from "@/components/returns/return-status";
 import { useErrorMessage } from "@/lib/errors";
 import { orpc } from "@/lib/orpc";
 
 /**
- * A return (SPEC-returns "Return page"): its status, lines, and who pays return shipping. Labels,
- * receiving, refunds and their actions join it as their tickets land.
+ * A return (SPEC-returns "Return page"): its status, lines, who pays return shipping and, when we
+ * do, its return label. Receiving, refunds and their actions join it as their tickets land.
  */
-export function ReturnView({ id }: { id: string }) {
+export function ReturnView({ id, canManage }: { id: string; canManage: boolean }) {
   const t = useTranslations();
   const format = useFormatter();
   const errorMessage = useErrorMessage();
@@ -90,6 +91,8 @@ export function ReturnView({ id }: { id: string }) {
           </tbody>
         </table>
       </section>
+
+      {canManage && view.prepaidLabel && <ReturnLabelSection view={view} />}
     </section>
   );
 }

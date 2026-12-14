@@ -7,13 +7,42 @@ import type {
 import type { Db, DbTx, Prisma } from "@woolrus/db";
 import { notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
+import { toNumber } from "../units";
 import { displayName, nameFields } from "../workflow/people";
 import { lineReturns } from "./lines";
 
 // Reads (SPEC-returns "Reads"). Anyone who can read orders sees an order's returns.
 
 const returnInclude = {
-  order: { select: { number: true, customerName: true } },
+  order: {
+    select: {
+      number: true,
+      customerName: true,
+      // The parcel a return label starts from (SPEC-returns "Return labels").
+      packages: {
+        where: { discardedAt: null },
+        orderBy: { number: "asc" },
+        take: 1,
+        select: { boxId: true, weightOz: true },
+      },
+    },
+  },
+  labels: {
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      status: true,
+      provider: true,
+      carrierCode: true,
+      serviceCode: true,
+      trackingNumber: true,
+      costCents: true,
+      currency: true,
+      purchasedAt: true,
+      storageKey: true,
+      error: true,
+    },
+  },
   createdBy: { select: nameFields },
   items: {
     orderBy: { id: "asc" },
@@ -24,6 +53,7 @@ const returnInclude = {
 type ReturnRow = Prisma.ReturnRequestGetPayload<{ include: typeof returnInclude }>;
 
 function toReturnView(row: ReturnRow): ReturnView {
+  const first = row.order.packages[0];
   return {
     id: row.id,
     orderId: row.orderId,
@@ -48,6 +78,11 @@ function toReturnView(row: ReturnRow): ReturnView {
       restock: item.restock,
       lotCode: item.lotCode,
     })),
+    labels: row.labels.map(({ storageKey, ...label }) => ({
+      ...label,
+      downloadable: label.status === "ACTIVE" && storageKey !== null,
+    })),
+    parcelDefault: first ? { boxId: first.boxId, weightOz: toNumber(first.weightOz) } : null,
   };
 }
 

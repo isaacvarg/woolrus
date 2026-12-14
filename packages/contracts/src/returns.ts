@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { base, Id, IdempotencyKey } from "./base";
+import { RateError, ShippingProviderId } from "./carriers";
 
 // Returns (SPEC-returns): one RMA on one Completed order, from the admin agreeing to it until the
 // money is back with the customer.
@@ -73,6 +74,43 @@ export const ReturnLineView = z.object({
 });
 export type ReturnLineView = z.infer<typeof ReturnLineView>;
 
+/** Prisma enum LabelStatus, as a return label's row shows it. */
+export const ReturnLabelStatus = z.enum([
+  "PURCHASING",
+  "ACTIVE",
+  "PURCHASE_FAILED",
+  "VOID_REQUESTED",
+  "VOIDED",
+  "VOID_REJECTED",
+  "WRITTEN_OFF",
+]);
+export type ReturnLabelStatus = z.infer<typeof ReturnLabelStatus>;
+
+/** A prepaid return label bought (or being bought) for the return. */
+export const ReturnLabelView = z.object({
+  id: Id,
+  status: ReturnLabelStatus,
+  provider: ShippingProviderId,
+  carrierCode: z.string(),
+  serviceCode: z.string(),
+  trackingNumber: z.string().nullable(),
+  costCents: z.number().int().nullable(),
+  currency: z.string(),
+  purchasedAt: z.date().nullable(),
+  /** Its PDF is stored: `GET /api/return-labels/{id}` serves it to `return.manage`. */
+  downloadable: z.boolean(),
+  /** A message key (`errors.*`) when the purchase failed or its outcome is unknown. */
+  error: z.string().nullable(),
+});
+export type ReturnLabelView = z.infer<typeof ReturnLabelView>;
+
+/** The parcel a return label starts from: the order's first package's box and weight. */
+export const ReturnParcelDefault = z.object({
+  boxId: Id.nullable(),
+  weightOz: z.number().nullable(),
+});
+export type ReturnParcelDefault = z.infer<typeof ReturnParcelDefault>;
+
 export const ReturnView = z.object({
   id: Id,
   orderId: Id,
@@ -88,6 +126,10 @@ export const ReturnView = z.object({
   receivedAt: z.date().nullable(),
   closedAt: z.date().nullable(),
   lines: z.array(ReturnLineView),
+  /** Oldest first. */
+  labels: z.array(ReturnLabelView),
+  /** Null when the order has no package. */
+  parcelDefault: ReturnParcelDefault.nullable(),
 });
 export type ReturnView = z.infer<typeof ReturnView>;
 
@@ -126,6 +168,48 @@ export const OrderReturns = z.object({
 });
 export type OrderReturns = z.infer<typeof OrderReturns>;
 
+/** Heavier than any parcel a customer sends back (150 lb). */
+export const RETURN_PARCEL_MAX_OZ = 2400;
+
+/** One parcel, from the customer to the warehouse. */
+export const ReturnRatesInput = z.object({
+  returnId: Id,
+  boxId: Id,
+  weightOz: z.number().positive().max(RETURN_PARCEL_MAX_OZ),
+});
+export type ReturnRatesInput = z.infer<typeof ReturnRatesInput>;
+
+/** A quote for a return label; its id is the logged quote's, which the purchase buys from. */
+export const ReturnRate = z.object({
+  id: Id,
+  provider: ShippingProviderId,
+  carrierCode: z.string(),
+  serviceCode: z.string(),
+  serviceName: z.string(),
+  amountCents: z.number().int(),
+  currency: z.string(),
+  deliveryDays: z.number().int().nullable(),
+  /** The cheapest quote: the default choice (SPEC-returns open question 3). */
+  cheapest: z.boolean(),
+});
+export type ReturnRate = z.infer<typeof ReturnRate>;
+
+export const ReturnRates = z.object({
+  /** Cheapest first. */
+  rates: z.array(ReturnRate),
+  /** Providers that failed to quote. */
+  errors: z.array(RateError),
+});
+export type ReturnRates = z.infer<typeof ReturnRates>;
+
+export const BuyReturnLabelInput = z.object({
+  returnId: Id,
+  /** A `ReturnRate.id` from this return's rates. */
+  rateId: Id,
+  idempotencyKey: IdempotencyKey,
+});
+export type BuyReturnLabelInput = z.infer<typeof BuyReturnLabelInput>;
+
 export const returns = {
   start: base
     .route({
@@ -148,6 +232,24 @@ export const returns = {
   get: base
     .route({ method: "GET", path: "/returns/{returnId}", tags, summary: "One return" })
     .input(GetReturnInput)
+    .output(ReturnView),
+  rates: base
+    .route({
+      method: "POST",
+      path: "/returns/{returnId}/rates",
+      tags,
+      summary: "Quote a prepaid return label from the customer to the warehouse",
+    })
+    .input(ReturnRatesInput)
+    .output(ReturnRates),
+  buyLabel: base
+    .route({
+      method: "POST",
+      path: "/returns/{returnId}/label",
+      tags,
+      summary: "Buy a prepaid return label from one of the return's quotes",
+    })
+    .input(BuyReturnLabelInput)
     .output(ReturnView),
   forOrder: base
     .route({
