@@ -3851,6 +3851,26 @@
       "keep": "Conservar devolución",
       "done": "Devolución cancelada."
     },
+    "close": {
+      "open": "Cerrar sin reembolso",
+      "title": "¿Cerrar esta devolución sin reembolso?",
+      "body": "No se reembolsa nada al cliente.",
+      "restocks": "Los artículos marcados para reponer vuelven al inventario en WooCommerce.",
+      "restocksNone": "Nada vuelve al inventario.",
+      "confirm": "Cerrar sin reembolso",
+      "keep": "Dejar abierta",
+      "done": "Devolución cerrada sin reembolso."
+    },
+    "reject": {
+      "open": "Rechazar",
+      "title": "¿Rechazar esta devolución?",
+      "body": "No se reembolsa nada al cliente.",
+      "restocks": "Los artículos marcados para reponer igual vuelven al inventario en WooCommerce.",
+      "restocksNone": "Nada vuelve al inventario.",
+      "confirm": "Rechazar devolución",
+      "keep": "Dejar abierta",
+      "done": "Devolución rechazada."
+    },
     "condition": {
       "UNOPENED": "Sin abrir",
       "OPENED": "Abierto",

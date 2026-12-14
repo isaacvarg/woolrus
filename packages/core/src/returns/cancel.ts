@@ -1,10 +1,11 @@
 import type { RejectReturnInput, ReturnView } from "@woolrus/contracts";
-import { RETURN_REASON_MAX } from "@woolrus/contracts";
+import { REFUNDABLE_RETURN_STATUSES } from "@woolrus/contracts";
 import type { Db } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
 import { type Actor, assertCan } from "../permissions";
 import { lockOrder } from "../workflow/lock";
+import { endInspectedReturn, returnEndReason } from "./close";
 import {
   LIVE_LABEL_STATUSES,
   type ReturnLabelDeps,
@@ -22,7 +23,10 @@ import { loadReturn } from "./queries";
 /** Statuses a return is cancelled from: the parcel hasn't come. */
 const CANCELLABLE = new Set(["APPROVED", "LABEL_SENT"]);
 
-/** Cancels an `APPROVED` or `LABEL_SENT` return: voids its live label, then `REJECTED`. */
+/**
+ * Cancels an `APPROVED` or `LABEL_SENT` return (voids its live label, then `REJECTED`), or refuses
+ * an `INSPECTED` or `UNANNOUNCED` one, whose restock lines still go back to stock (close.ts).
+ */
 export async function rejectReturn(
   db: Db,
   actor: Actor,
@@ -31,13 +35,7 @@ export async function rejectReturn(
   options: ReturnLabelOptions = {},
 ): Promise<ReturnView> {
   assertCan(actor, "return.manage");
-  const why = reason.trim();
-  if (!why) {
-    throw new AppError("BAD_REQUEST", "errors.validation", { reason: "errors.field.required" });
-  }
-  if (why.length > RETURN_REASON_MAX) {
-    throw new AppError("BAD_REQUEST", "errors.validation", { reason: "errors.field.tooBig" });
-  }
+  const why = returnEndReason(reason);
   const now = options.now ?? new Date();
 
   const found = await db.returnRequest.findUnique({
@@ -45,6 +43,9 @@ export async function rejectReturn(
     select: { status: true },
   });
   if (!found) throw notFound();
+  if (REFUNDABLE_RETURN_STATUSES.includes(found.status)) {
+    return endInspectedReturn(db, actor, returnId, "REJECTED", why, now);
+  }
   if (CANCELLABLE.has(found.status)) {
     await voidLiveReturnLabel(db, actor, returnId, why, deps, { ...options, now });
   }
@@ -59,7 +60,6 @@ export async function rejectReturn(
       where: { id: returnId },
       select: { status: true, rmaNumber: true },
     });
-    // Refusing an inspected return restocks its lines first: that path is the close/reject ticket's.
     if (!CANCELLABLE.has(current.status)) {
       throw new AppError("CONFLICT", "errors.returns.illegalTransition", undefined, {
         params: { from: current.status, to: "REJECTED" },

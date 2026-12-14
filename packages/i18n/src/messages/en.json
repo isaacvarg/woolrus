@@ -3851,6 +3851,26 @@
       "keep": "Keep return",
       "done": "Return cancelled."
     },
+    "close": {
+      "open": "Close without refund",
+      "title": "Close this return without a refund?",
+      "body": "Nothing is refunded to the customer.",
+      "restocks": "The items marked to restock go back to stock in WooCommerce.",
+      "restocksNone": "Nothing goes back to stock.",
+      "confirm": "Close without refund",
+      "keep": "Keep open",
+      "done": "Return closed without a refund."
+    },
+    "reject": {
+      "open": "Reject",
+      "title": "Reject this return?",
+      "body": "Nothing is refunded to the customer.",
+      "restocks": "The items marked to restock still go back to stock in WooCommerce.",
+      "restocksNone": "Nothing goes back to stock.",
+      "confirm": "Reject return",
+      "keep": "Keep open",
+      "done": "Return rejected."
+    },
     "condition": {
       "UNOPENED": "Unopened",
       "OPENED": "Opened",
