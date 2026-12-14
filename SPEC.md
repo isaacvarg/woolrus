@@ -84,11 +84,11 @@ States: `not started` → `spec draft` → `spec approved` → `planned` → `in
 | `carriers` | M4 | [SPEC-carriers](docs/specs/SPEC-carriers.md) | [#26](https://github.com/isaacvarg/woolrus/issues/26) | done |
 | `bridge-source` | M4 | [SPEC-bridge-source](docs/specs/SPEC-bridge-source.md) | [#83](https://github.com/isaacvarg/woolrus/issues/83) | in progress |
 | `qa` | M4 | [SPEC-qa](docs/specs/SPEC-qa.md) | [#27](https://github.com/isaacvarg/woolrus/issues/27) | done |
-| `shipping` | M4 | [SPEC-shipping](docs/specs/SPEC-shipping.md) | [#28](https://github.com/isaacvarg/woolrus/issues/28) | done |
+| `shipping` | M4 | [SPEC-shipping](docs/specs/SPEC-shipping.md) | [#28](https://github.com/isaacvarg/woolrus/issues/28); A1 [#356](https://github.com/isaacvarg/woolrus/issues/356) | done; A1 (void after ship) spec approved |
 | `operations` | M4 | [SPEC-operations](docs/specs/SPEC-operations.md) | [#29](https://github.com/isaacvarg/woolrus/issues/29) | done |
 | `lumexia` | M5 | [SPEC-lumexia](docs/specs/SPEC-lumexia.md) | [#30](https://github.com/isaacvarg/woolrus/issues/30) | done |
 | `order-activity` | M5 | [SPEC-order-activity](docs/specs/SPEC-order-activity.md) | [#196](https://github.com/isaacvarg/woolrus/issues/196) | done |
-| `returns` | M5 | — | [#31](https://github.com/isaacvarg/woolrus/issues/31) | not started |
+| `returns` | M5 | [SPEC-returns](docs/specs/SPEC-returns.md) | [#31](https://github.com/isaacvarg/woolrus/issues/31) | spec approved |
 | `reporting` | M5 | [SPEC-reporting](docs/specs/SPEC-reporting.md) | [#32](https://github.com/isaacvarg/woolrus/issues/32) | done |
 | `rate-history` | M5 | [SPEC-rate-history](docs/specs/SPEC-rate-history.md) | [#139](https://github.com/isaacvarg/woolrus/issues/139) | done |
 | `rate-lab` | M5 | [SPEC-rate-lab](docs/specs/SPEC-rate-lab.md) | [#140](https://github.com/isaacvarg/woolrus/issues/140) | done |
