@@ -280,6 +280,13 @@ export const RejectReturnInput = z.object({
   reason: z.string().trim().min(1).max(RETURN_REASON_MAX),
 });
 export type RejectReturnInput = z.infer<typeof RejectReturnInput>;
+
+/** Closes an inspected return without a refund; its restock lines still go back to stock. */
+export const CloseReturnInput = z.object({
+  returnId: Id,
+  reason: z.string().trim().min(1).max(RETURN_REASON_MAX),
+});
+export type CloseReturnInput = z.infer<typeof CloseReturnInput>;
 /** The Returns page's tabs (SPEC-returns "Reads"). Receivers see `expected` and `inspect` only. */
 export const ReturnListTab = z.enum(["expected", "inspect", "refund", "closed"]);
 export type ReturnListTab = z.infer<typeof ReturnListTab>;
@@ -533,9 +540,19 @@ export const returns = {
       method: "POST",
       path: "/returns/{returnId}/reject",
       tags,
-      summary: "Cancel a return whose parcel never came, voiding its label first",
+      summary:
+        "Cancel a return whose parcel never came (voiding its label first), or refuse an inspected one",
     })
     .input(RejectReturnInput)
+    .output(ReturnView),
+  close: base
+    .route({
+      method: "POST",
+      path: "/returns/{returnId}/close",
+      tags,
+      summary: "Close an inspected return without a refund; its restock lines go back to stock",
+    })
+    .input(CloseReturnInput)
     .output(ReturnView),
   find: base
     .route({

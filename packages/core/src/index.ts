@@ -143,6 +143,7 @@ export * from "./reporting/throughput";
 export * from "./reporting/today";
 export * from "./reporting/users";
 export * from "./returns/cancel";
+export * from "./returns/close";
 export * from "./returns/labels";
 export * from "./returns/lines";
 export * from "./returns/list";

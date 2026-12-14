@@ -608,18 +608,17 @@ export async function closeIfRefunded(tx: DbTx, returnId: string, now: Date): Pr
     },
   });
   if (ret.refunds.length === 0 || ret.refunds.some((r) => r.status !== "SUCCEEDED")) return false;
-  if (ret.status === "CLOSED") return true;
+  if (ret.status === "CLOSED" || ret.status === "REJECTED") {
+    // Closed or rejected by an admin with only a restock call to make (close.ts): mark the lines.
+    if (ret.refunds.some((r) => r.restockItems)) await markRestocked(tx, returnId, now);
+    return true;
+  }
   assertReturnTransition(ret.status, "CLOSED");
   await tx.returnRequest.update({
     where: { id: returnId },
     data: { status: "CLOSED", closedAt: now },
   });
-  if (ret.refunds.some((r) => r.restockItems)) {
-    await tx.returnItem.updateMany({
-      where: { returnId, restock: true, restockedAt: null },
-      data: { restockedAt: now },
-    });
-  }
+  if (ret.refunds.some((r) => r.restockItems)) await markRestocked(tx, returnId, now);
   await recordAudit(tx, returnsActor, {
     entityType: "ReturnRequest",
     entityId: returnId,
@@ -636,6 +635,12 @@ export async function closeIfRefunded(tx: DbTx, returnId: string, now: Date): Pr
   });
   return true;
 }
+
+const markRestocked = (tx: DbTx, returnId: string, now: Date) =>
+  tx.returnItem.updateMany({
+    where: { returnId, restock: true, restockedAt: null },
+    data: { restockedAt: now },
+  });
 
 /** The worker's entry point: the configured store, then `makeReturnRefund`. */
 export async function runReturnRefundJob(

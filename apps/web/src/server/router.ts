@@ -21,6 +21,7 @@ import {
   clearPin,
   clearProviderCredentials,
   clearSecret,
+  closeReturn,
   combineOrders,
   completeBatchMembers,
   completePack,
@@ -979,6 +980,7 @@ export const router = implementer.router({
     reject: api.returns.reject.handler(async ({ input, context }) =>
       rejectReturn(db, context.actor, input, { providers: await createShippingProviders(db) }),
     ),
+    close: api.returns.close.handler(({ input, context }) => closeReturn(db, context.actor, input)),
     find: api.returns.find.handler(({ input, context }) =>
       findReturnable(db, context.actor, input),
     ),
