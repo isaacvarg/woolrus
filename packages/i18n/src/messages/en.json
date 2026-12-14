@@ -3731,13 +3731,13 @@
       "close": "Done"
     },
     "page": {
-      "forOrder": "For <order>order #{number}</order>, {customer}",
       "reason": "Reason",
       "shipping": "Return shipping",
       "wePay": "We pay: {reason}",
       "opened": "Opened",
       "openedBy": "{at} by {name}",
-      "lines": "Items"
+      "lines": "Items",
+      "order": "Order #{number}"
     },
     "label": {
       "title": "Return label",

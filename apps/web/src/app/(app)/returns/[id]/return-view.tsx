@@ -36,15 +36,11 @@ export function ReturnView({ id, canManage }: { id: string; canManage: boolean }
           <ReturnStatusBadge status={view.status} />
         </div>
         <p>
-          {t.rich("returns.page.forOrder", {
-            customer: view.customerName,
-            order: (chunks) => (
-              <Link href={`/orders/${view.orderId}`} className="link">
-                {chunks}
-              </Link>
-            ),
-            number: view.orderNumber,
-          })}
+          <Link href={`/orders/${view.orderId}`} className="link">
+            {t("returns.page.order", { number: view.orderNumber })}
+          </Link>
+          {" · "}
+          {view.customerName}
         </p>
       </header>
 

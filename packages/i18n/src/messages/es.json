@@ -3731,13 +3731,13 @@
       "close": "Listo"
     },
     "page": {
-      "forOrder": "Del <order>pedido #{number}</order>, {customer}",
       "reason": "Motivo",
       "shipping": "Envío de devolución",
       "wePay": "Pagamos nosotros: {reason}",
       "opened": "Abierta",
       "openedBy": "{at} por {name}",
-      "lines": "Artículos"
+      "lines": "Artículos",
+      "order": "Pedido #{number}"
     },
     "label": {
       "title": "Etiqueta de devolución",
