@@ -2303,6 +2303,7 @@
     "returns": {
       "illegalTransition": "This return can't do that now. Reload to see where it stands.",
       "orderNotCompleted": "Only a completed order can take a return.",
+      "issueNotReturnable": "A return can only start from a customer-reported issue on this order.",
       "notReturnable": "That item can't be returned on its own. Choose an item the customer bought.",
       "duplicateLine": "Each item can be chosen once.",
       "quantity": "Choose between 1 and {max} of {line}.",
@@ -3720,6 +3721,7 @@
       "prepaid": "We pay return shipping",
       "prepaidReason": "Why we pay",
       "prepaidHint": "For example: our error, or damaged in transit.",
+      "ourFault": "Our error: {type}",
       "confirm": "Start return",
       "done": "The return is open. Give the customer this RMA number:",
       "copy": "Copy",

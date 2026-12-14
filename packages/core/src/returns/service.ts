@@ -74,7 +74,7 @@ export async function startReturn(
     return await db.$transaction(async (tx) => {
       // The id only: a stored view's dates would come back as strings on a replay.
       const { returnId } = await withIdempotency(tx, input.idempotencyKey, PROCEDURE, actor, () =>
-        open(tx, actor, input.orderId, fields, now),
+        open(tx, actor, input.orderId, input.issueId ?? null, fields, now),
       );
       return loadReturn(tx, returnId);
     });
@@ -94,6 +94,7 @@ async function open(
   tx: DbTx,
   actor: Actor,
   orderId: string,
+  issueId: string | null,
   fields: Fields,
   now: Date,
 ): Promise<{ returnId: string }> {
@@ -101,6 +102,7 @@ async function open(
   if (order.status !== "COMPLETED") {
     throw new AppError("CONFLICT", "errors.returns.orderNotCompleted");
   }
+  if (issueId) await assertReturnableIssue(tx, orderId, issueId);
   await assertReturnableLines(tx, orderId, fields.lines);
 
   const [{ number }, count] = await Promise.all([
@@ -116,6 +118,7 @@ async function open(
       reason: fields.reason,
       prepaidLabel: fields.prepaidLabel,
       prepaidReason: fields.prepaidReason,
+      qualityIssueId: issueId,
       createdById: actor.userId,
       createdAt: now,
       items: {
@@ -132,10 +135,21 @@ async function open(
     entityId: row.id,
     orderId,
     action: "return.start",
-    after: { rmaNumber, ...audited(fields) },
+    after: { rmaNumber, qualityIssueId: issueId, ...audited(fields) },
     at: now,
   });
   return { returnId: row.id };
+}
+
+/** A return starts only from a customer-reported issue of the same order. */
+async function assertReturnableIssue(tx: DbTx, orderId: string, issueId: string) {
+  const issue = await tx.qualityIssue.findUnique({
+    where: { id: issueId },
+    select: { orderId: true, customerReported: true },
+  });
+  if (!issue || issue.orderId !== orderId || !issue.customerReported) {
+    throw new AppError("BAD_REQUEST", "errors.returns.issueNotReturnable");
+  }
 }
 
 /** Before the parcel comes, an admin may change what's coming back and who pays for it. */

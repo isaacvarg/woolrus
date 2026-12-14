@@ -64,6 +64,7 @@ function toReturnView(row: ReturnRow): ReturnView {
     reason: row.reason,
     prepaidLabel: row.prepaidLabel,
     prepaidReason: row.prepaidReason,
+    qualityIssueId: row.qualityIssueId,
     createdBy: row.createdBy ? { name: displayName(row.createdBy) } : null,
     createdAt: row.createdAt,
     receivedAt: row.receivedAt,

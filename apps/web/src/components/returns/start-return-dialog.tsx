@@ -2,7 +2,9 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  OUR_FAULT_ISSUE_TYPES,
   PREPAID_REASON_MAX,
+  type QualityIssueView,
   RETURN_REASON_MAX,
   type ReturnableLine,
   type ReturnView,
@@ -19,16 +21,23 @@ import { orpc } from "@/lib/orpc";
  * Start return (SPEC-returns "UI"): the order's store lines with how many of each come back, the
  * reason, and **We pay return shipping** with its reason. On success it shows the RMA number to copy
  * into the reply to the customer. Mount it with `isOpen`; it starts fresh each time it opens.
+ * Started from a customer-reported `issue`, it fills the issue's line and reason, ticks **We pay
+ * return shipping** for our-fault types, and links the return to the issue; all can be changed.
  */
 export function StartReturnDialog({
   orderId,
   lines,
+  issue,
   ...overlay
-}: Omit<ModalOverlayProps, "children"> & { orderId: string; lines: ReturnableLine[] }) {
+}: Omit<ModalOverlayProps, "children"> & {
+  orderId: string;
+  lines: ReturnableLine[];
+  issue?: QualityIssueView;
+}) {
   const t = useTranslations();
   return (
     <Dialog title={t("returns.start.title")} {...overlay}>
-      {(close) => <StartReturnForm orderId={orderId} lines={lines} close={close} />}
+      {(close) => <StartReturnForm orderId={orderId} lines={lines} issue={issue} close={close} />}
     </Dialog>
   );
 }
@@ -36,10 +45,12 @@ export function StartReturnDialog({
 function StartReturnForm({
   orderId,
   lines,
+  issue,
   close,
 }: {
   orderId: string;
   lines: ReturnableLine[];
+  issue?: QualityIssueView;
   close: () => void;
 }) {
   const t = useTranslations();
@@ -49,15 +60,26 @@ function StartReturnForm({
   // One key per opening: a double submit or a retry after a lost response opens one return.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const returnable = lines.filter((line) => line.returnableQuantity > 0);
-  const [quantities, setQuantities] = useState<Record<string, number>>(() =>
-    // A single item is the usual case: chosen in full.
-    returnable.length === 1 && returnable[0]
-      ? { [returnable[0].orderItemId]: returnable[0].returnableQuantity }
-      : {},
+  const [quantities, setQuantities] = useState<Record<string, number>>(() => {
+    // The issue's line, or a single item (the usual case), is chosen in full.
+    const line =
+      returnable.find((l) => l.orderItemId === issue?.orderItemId) ??
+      (returnable.length === 1 ? returnable[0] : undefined);
+    return line ? { [line.orderItemId]: line.returnableQuantity } : {};
+  });
+  const ourFault = issue ? OUR_FAULT_ISSUE_TYPES.has(issue.type) : false;
+  const [reason, setReason] = useState(() =>
+    (issue?.description ?? "").trim().slice(0, RETURN_REASON_MAX),
   );
-  const [reason, setReason] = useState("");
-  const [prepaid, setPrepaid] = useState(false);
-  const [prepaidReason, setPrepaidReason] = useState("");
+  const [prepaid, setPrepaid] = useState(ourFault);
+  const [prepaidReason, setPrepaidReason] = useState(() =>
+    issue && ourFault
+      ? t("returns.start.ourFault", { type: t(`issues.types.${issue.type}`) }).slice(
+          0,
+          PREPAID_REASON_MAX,
+        )
+      : "",
+  );
   const [started, setStarted] = useState<ReturnView | null>(null);
 
   const chosen = returnable
@@ -88,6 +110,7 @@ function StartReturnForm({
         if (chosen.length === 0) return;
         start.mutate({
           orderId,
+          issueId: issue?.id,
           idempotencyKey,
           lines: chosen,
           reason: reason.trim(),

@@ -193,6 +193,71 @@ describe("startReturn", () => {
   });
 });
 
+describe("startReturn from a customer-reported issue", () => {
+  const issue = (
+    orderId: string,
+    data: { customerReported?: boolean; orderItemId?: string } = {},
+  ) =>
+    db.qualityIssue.create({
+      data: {
+        orderId,
+        type: "WRONG_ITEM",
+        severity: "MAJOR",
+        description: "Got lavender, ordered cedar",
+        discoveredStage: "CUSTOMER",
+        customerReported: true,
+        ...data,
+      },
+    });
+
+  const fromIssue = (actor: Actor, orderId: string, issueId: string, orderItemId: string) =>
+    startReturn(db, actor, {
+      orderId,
+      issueId,
+      lines: [{ orderItemId, quantity: 1 }],
+      reason,
+      idempotencyKey: key(),
+    });
+
+  it("links the issue and records it in the audit", async () => {
+    const { actor, order, candle } = await setup();
+    const reported = await issue(order.id, { orderItemId: candle });
+
+    const view = await fromIssue(actor, order.id, reported.id, candle);
+    expect(view.qualityIssueId).toBe(reported.id);
+    const row = await db.returnRequest.findUniqueOrThrow({ where: { id: view.id } });
+    expect(row.qualityIssueId).toBe(reported.id);
+    const audit = await db.auditEvent.findFirstOrThrow({
+      where: { entityId: view.id, action: "return.start" },
+    });
+    expect(audit.after).toMatchObject({ qualityIssueId: reported.id });
+  });
+
+  it("refuses an issue from another order", async () => {
+    const { actor, order, candle } = await setup();
+    const other = await createOrder(db, { status: "COMPLETED", lines: [{ quantity: 1 }] });
+    const elsewhere = await issue(other.order.id);
+    await expect(fromIssue(actor, order.id, elsewhere.id, candle)).rejects.toMatchObject({
+      messageKey: "errors.returns.issueNotReturnable",
+    });
+  });
+
+  it("refuses an issue the customer didn't report", async () => {
+    const { actor, order, candle } = await setup();
+    const internal = await issue(order.id, { customerReported: false });
+    await expect(fromIssue(actor, order.id, internal.id, candle)).rejects.toMatchObject({
+      messageKey: "errors.returns.issueNotReturnable",
+    });
+    expect(await db.returnRequest.count()).toBe(0);
+  });
+
+  it("leaves the issue empty when started from the order", async () => {
+    const { actor, order, candle } = await setup();
+    const view = await start(actor, order.id, [{ orderItemId: candle, quantity: 1 }]);
+    expect(view.qualityIssueId).toBeNull();
+  });
+});
+
 describe("updateReturn", () => {
   it("replaces the lines, reason and prepaid choice of an APPROVED return", async () => {
     const { actor, order, candle, diffuser } = await setup();
