@@ -196,6 +196,8 @@ export class ShipStationAdapter implements ShippingProvider {
     void: true,
     manifests: true,
     purchase: true,
+    // Return labels come with the next returns ticket (`is_return_label`), checked against v2's docs.
+    returnLabels: false,
   };
 
   private readonly doFetch: typeof fetch;

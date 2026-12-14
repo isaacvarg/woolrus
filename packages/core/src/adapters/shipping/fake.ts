@@ -43,6 +43,9 @@ export type FakeLabel = PurchasedLabel & {
   voided: boolean;
   /** The provider declines to void it (`VOID-REJECT-<n>` in the ship-to line 2). */
   voidRejected: boolean;
+  /** Bought as a return label, and the reference it carries. */
+  isReturn: boolean;
+  reference: string;
 };
 
 /** One request the fake made, as the real provider would see it. */
@@ -267,13 +270,27 @@ abstract class FakeProvider implements ShippingProvider {
       idempotencyKey: input.idempotencyKey,
       voided: false,
       voidRejected: this.voidRejects(input),
+      isReturn: input.isReturn === true,
+      reference: input.reference,
     };
     this.labels.set(input.idempotencyKey, label);
     return label;
   }
 
-  protected label({ idempotencyKey, voided, voidRejected, ...label }: FakeLabel): PurchasedLabel {
+  protected label({
+    idempotencyKey,
+    voided,
+    voidRejected,
+    isReturn,
+    reference,
+    ...label
+  }: FakeLabel): PurchasedLabel {
     return label;
+  }
+
+  /** The label bought with this key, as the fake keeps it (tests read `isReturn` and `reference`). */
+  bought(idempotencyKey: string): FakeLabel | undefined {
+    return this.labels.get(idempotencyKey);
   }
 }
 
@@ -286,6 +303,7 @@ export class FakeShipStationProvider extends FakeProvider {
     void: true,
     manifests: true,
     purchase: true,
+    returnLabels: true,
   };
 
   constructor(options: FakeProviderOptions = {}) {
@@ -499,6 +517,8 @@ export class FakeBridgeSourceProvider extends FakeProvider {
       void: true,
       manifests: false,
       purchase: options.quoteOnly !== true,
+      // Bridge Source can't make return labels (SPEC-returns "Adapter additions").
+      returnLabels: false,
     };
   }
 

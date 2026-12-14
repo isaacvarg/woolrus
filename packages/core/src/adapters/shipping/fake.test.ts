@@ -232,6 +232,7 @@ describe("FakeBridgeSourceProvider", () => {
       void: true,
       manifests: false,
       purchase: true,
+      returnLabels: false,
     });
   });
 

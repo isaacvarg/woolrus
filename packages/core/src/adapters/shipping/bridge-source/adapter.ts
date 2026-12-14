@@ -108,6 +108,7 @@ export class BridgeSourceAdapter implements ShippingProvider {
       void: false,
       manifests: false,
       purchase: config.bookingEnabled === true,
+      returnLabels: false,
     };
   }
 

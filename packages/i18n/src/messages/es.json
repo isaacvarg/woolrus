@@ -2306,7 +2306,14 @@
       "notReturnable": "Ese artículo no se puede devolver por separado. Elige un artículo que compró el cliente.",
       "duplicateLine": "Cada artículo se puede elegir una sola vez.",
       "quantity": "Elige entre 1 y {max} de {line}.",
-      "notEditable": "Esta devolución no se puede cambiar después de que llegó su paquete."
+      "notEditable": "Esta devolución no se puede cambiar después de que llegó su paquete.",
+      "customerPays": "En esta devolución el cliente paga el envío, así que no lleva etiqueta prepagada.",
+      "addressIncomplete": "La dirección de envío del pedido está incompleta, así que no se puede cotizar una etiqueta de devolución.",
+      "international": "El cliente está en el extranjero. Las devoluciones internacionales las envía el cliente por su cuenta.",
+      "noReturnProviders": "Ningún proveedor activo puede hacer etiquetas de devolución. Revisa Ajustes → Envíos.",
+      "labelExists": "Esta devolución ya tiene una etiqueta. Anúlala antes de comprar otra.",
+      "labelInProgress": "Esta etiqueta se está comprando ahora mismo. Recarga en un momento.",
+      "labelPdf": "La etiqueta se compró, pero no se pudo guardar su PDF. Pulsa Comprar etiqueta otra vez para reintentar; no se cobrará dos veces."
     }
   },
   "emails": {
@@ -3728,6 +3735,32 @@
       "opened": "Abierta",
       "openedBy": "{at} por {name}",
       "lines": "Artículos"
+    },
+    "label": {
+      "title": "Etiqueta de devolución",
+      "box": "Caja",
+      "weight": "Peso (oz)",
+      "getRates": "Obtener tarifas",
+      "fetching": "Obteniendo tarifas…",
+      "noRates": "Ningún proveedor ofreció una tarifa para este paquete.",
+      "cheapest": "La más barata",
+      "days": "{count, plural, one {# día} other {# días}}",
+      "buy": "Comprar etiqueta",
+      "buying": "Comprando…",
+      "download": "Descargar PDF",
+      "emailHint": "Envía el PDF al cliente por correo. La etiqueta lleva el número RMA {rma}.",
+      "tracking": "Rastreo",
+      "cost": "Costo",
+      "labelStatus": {
+        "PURCHASING": "Comprando",
+        "ACTIVE": "Activa",
+        "PURCHASE_FAILED": "Falló",
+        "VOID_REQUESTED": "Anulando",
+        "VOIDED": "Anulada",
+        "VOID_REJECTED": "Anulación rechazada",
+        "WRITTEN_OFF": "Dada de baja"
+      },
+      "rates": "Tarifas"
     }
   }
 }
