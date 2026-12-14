@@ -6,10 +6,23 @@ storage; `voidLabel`), `store-sync` (the WooCommerce adapter, which this module 
 (`ship`, `repack`, the **shippable** gate), `notes` (`notesToPush`, `markNotePushed`), `exceptions`
 (`linkIssueToRepack`), `packing` (packages) · **Used by:** `returns` (shipped orders, the label print path),
 `reporting` (shipped orders, label spend, manifests), `operations` (WooCommerce health gains the tracking check) ·
-**Issue:** [#28](https://github.com/isaacvarg/woolrus/issues/28) · **State:** planned
+**Issue:** [#28](https://github.com/isaacvarg/woolrus/issues/28); amendment 1:
+[#356](https://github.com/isaacvarg/woolrus/issues/356) · **State:** done; amendment 1 (void after ship,
+approved 2026-12-14)
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
 this spec only adds what is specific to `shipping`.
+
+> **Amendment 1 (approved 2026-12-14): void after ship.** Found in production: an admin needed to send a
+> **Completed** order back to QA to change its shipping method. Force status refused because the order had live
+> labels (the one gate force keeps: `transitionFor` never reopens a Completed order while a label is live).
+> Woolrus can void a label only while its order is in QA or Ready, so the admin voided it in ShipStation's own
+> screens. Nothing tells Woolrus about that, so the label stayed `ACTIVE` and the order stayed locked. This
+> amendment lets an **Admin** (1) void a Completed order's labels from Woolrus, (2) **check a label at its
+> provider** so a void done in ShipStation is picked up, (3) **write off** a Completed order's label when the
+> provider can't confirm it, and (4) **void and send back** a Completed order to QA or Packing in one action.
+> Re-shipping it pushes the new tracking to WooCommerce. Everything marked *(A1)* below belongs to this
+> amendment. Return labels and RMA stay in `returns`.
 
 ## Objective
 
@@ -57,6 +70,17 @@ This is the last step of the go-live journey (SPEC.md go-live checklist: "Woo sh
    Customs** (a list that shows which products are missing them). An order to Canada then gets rates and labels
    with a customs declaration built from its lines; one with a product missing an HS code says which product,
    before any rate is fetched.
+10. *(A1)* As an admin, a customer asks for faster shipping on an order we shipped this morning (it hasn't been
+    picked up yet). I open the order, choose **Void labels and send back**, pick **QA**, give the reason and
+    confirm. Woolrus voids both labels at ShipStation, keeps them as `VOIDED`, clears the order's rates and puts it
+    in QA with its boxes and verification as they were. QA picks the faster service and buys new labels. The
+    order ships again, and WooCommerce gets the new tracking numbers.
+11. *(A1)* Someone already voided the label in ShipStation's own screens. Force status says "Package 1 still has a
+    live label" and offers **Check at ShipStation**. I press it: ShipStation reports the label voided, Woolrus
+    marks it `VOIDED` ("voided at provider") and the order can be sent back.
+12. *(A1)* ShipStation refuses a void because the parcel is already in transit, or the provider can't look labels
+    up (Bridge Source). After checking with the carrier I **Write off** the label with a reason. It stops being
+    live, its cost stays in reporting and the order can be sent back.
 
 ## Scope
 
@@ -76,8 +100,16 @@ This is the last step of the go-live journey (SPEC.md go-live checklist: "Woo sh
 - **Customs** (FR-SHIP-13): per-product customs fields with an admin editor, a customs declaration built per
   package and sent with rates and purchases for international ship-tos, and a precondition when data is missing.
 - Schema, permission and dependency additions listed below (ask-first: approved with this spec).
+- *(A1)* **Void after ship:** an Admin voids, checks at the provider, or writes off the live labels of a
+  **Completed** order, and **voids and sends it back** to QA or Packing in one action. **Check at provider** works
+  on any live label for whoever may void it at its order's stage. Re-shipping replaces the tracking in
+  WooCommerce.
 
 **Out (owned elsewhere or later):**
+- *(A1)* Hearing about voids from the provider without asking it: ShipStation has no webhook for voids, and a
+  scheduled poll was not chosen (decision A1-2). Revisit if checking by hand turns out to be common.
+- *(A1)* Moving the WooCommerce order back to Processing on reopen: the store keeps Completed until the re-ship
+  (decision A1-5).
 - Shipping rules that pick a service automatically (SRS §7.2 #7), packing slips (§7.2 #12): later.
 - Return labels and RMA: `returns`.
 - Bridge Source booking, void and manifests: `bridge-source` stage 2. Until then its `manifests` capability is
@@ -228,6 +260,94 @@ still refused. Discarded packages are skipped by gates, rate fetches, QA, the pa
 bill it regardless). → `WRITTEN_OFF` (a new status that is **not live**), reason and who audited. The row and its
 cost stay for reporting. `retryVoid({ labelId })` (`order.repack`) repeats step 2 for one label.
 
+### Void after ship *(A1)* (`packages/core/src/shipping/{labels,reopen}.ts`, `qa/labels.ts`)
+
+**Who may act on a label** depends on its order's status, in one place (`labelActor(order.status)` in
+`qa/labels.ts`, used by void, retry, check and write-off): QA → `label.void`; Ready → `order.repack`; **Completed →
+`label.voidShipped`** (new, Admin only, decision A1-3). Any other status → `errors.shipping.labelNotVoidableHere`
+(replaces `errors.qa.notQa` here). A label of a return (`returnId` set) is never in scope.
+
+**Void a shipped label.** `voidLabelStep` accepts `COMPLETED` orders under `label.voidShipped`, with the same steps:
+`VOID_REQUESTED` committed first, then the provider call bounded by `VOID_TIMEOUT_MS`. Approved → `VOIDED`.
+`approved: false` → `VOID_REJECTED`. Transient → stays `VOID_REQUESTED` and can be repeated. As in Ready, a
+`VOID_REJECTED` label can be tried again (`retryVoid` takes the same per-status permission). The order's status
+doesn't change. A Completed order with no live labels left shows "Labels voided" on its detail page and in All
+Orders until it is reopened, so a voided order that was never sent back is noticed (it can still be force-moved
+or cancelled like any Completed order).
+
+**Check at provider.** `checkLabelAtProvider({ labelId })` (the per-status permission above). Needs a label that
+is live (`ACTIVE`, `VOID_REQUESTED` or `VOID_REJECTED`) and has a `providerLabelId`, and its provider must have the
+`labelLookup` capability and the new adapter method `getLabelStatus` (else `errors.shipping.labelLookupUnsupported`,
+and the UI hides the button). The provider call is made outside any transaction, bounded by `VOID_TIMEOUT_MS`.
+Then, under the order lock with the label re-read:
+- Provider says **voided** → `VOIDED`, `voidedAt = now`, `voidReason` kept if we asked for the void, else
+  `"Voided at provider"`, `voidedById` = the actor. Audit `label.voidedAtProvider` with the provider's status. In
+  QA, `rerateShared` runs as after an ordinary void.
+- Provider says **active** (or still processing) → no change to the row; a `VOID_REQUESTED` label stays as it is
+  (the void can be repeated). Audit `label.checked`. The result says "Still active at ShipStation".
+- Provider says **not found** → no change; result `errors.shipping.labelNotAtProvider`, so the admin writes it off
+  after checking.
+- Transient failure → `AppError` with the provider's message key, nothing written.
+
+Returns `{ labelId, status, providerStatus }`. Idempotent: a second check on a `VOIDED` label returns it unchanged
+without calling the provider.
+
+**Adapter addition** (`adapters/shipping/provider.ts`): `getLabelStatus?(providerLabelId): Promise<"active" |
+"voided" | "notFound">`, only on providers whose `labelLookup` is true.
+- **ShipStation:** `GET /v2/labels/{label_id}`. `status: "voided"` (or `voided: true`) → `voided`; `completed` or
+  `processing` → `active`; 404 → `notFound`. Field names and values are checked against ShipStation's v2 docs
+  and a fixture is recorded from the sandbox when the ticket is built, then scrubbed.
+- **Bridge Source:** no lookup (`labelLookup` false today); its labels use write-off.
+- **Fake:** tracks voids made through it, plus a test hook `voidOutside(providerLabelId)` that voids a label as if
+  done in the provider's screens.
+
+**Write off a shipped label.** `writeOffLabel` also accepts an **`ACTIVE`** label when its order is `COMPLETED`
+(still `label.writeOff`, Admin only, reason required). It covers a label the provider refuses to void (in transit),
+a provider without void or lookup, and a label the provider can't find. Everything else about write-off is
+unchanged: `WRITTEN_OFF` is not live, the row and its cost stay, and it's audited.
+
+**Void and send back.** `reopenShippedOrder({ orderId, expectedVersion, to, reason, idempotencyKey })`
+(`label.voidShipped` and `order.forceStatus`, so Admin only; `to` is `QA` or `PACKING`, and must be a legal
+`forceStatus` target in the order's zone flow):
+1. Order is `COMPLETED` (`errors.workflow.illegalTransition` otherwise).
+2. **Void every live label** of the order with the shipped-label void above, like repack step 2: `ACTIVE`,
+   `VOID_REQUESTED` and `VOID_REJECTED` labels are each tried. A provider without `void` refuses that label
+   (`errors.shipping.voidUnsupported`).
+3. **If no label is live now**, one transaction under the order lock: delete the order's rates and set each
+   package's `ratesStatus = NONE` (so QA fetches fresh rates for the new service). For `PACKING`, also clear QA
+   verification as repack does. Clear `Order.wooTrackingNoteId` so the re-ship posts the new tracking. Then
+   `workflow.forceStatus` to `to` with the reason (stage event, version bump). Packages and their weights are kept.
+   Audit `order.reopenShipped` with the voided label ids.
+4. Otherwise the order stays Completed, and the result lists each label still live with its state and key (as
+   repack does), with **Retry void**, **Check at provider** and **Write off** next to it.
+
+Idempotent on `idempotencyKey`. Combined orders: labels belong to the lead, so a member is reopened through its
+lead and the group moves together under the combined-order rules for force status (refused with that module's
+error otherwise). The order's WooCommerce status is not touched.
+
+**Force status says why.** When force status on a Completed order is refused by `noLiveLabels`, the error keeps
+its unmet conditions (`packageLiveLabel` per package). The force-status dialog lists those labels with their
+provider and offers **Void labels and send back** and, per label, **Check at provider**. That's the gap in the
+incident: the refusal gave a reason but nothing to do about it.
+
+**Re-ship and WooCommerce** (edits to "WooCommerce push"). Ship already sets `wooPushStatus = PENDING` again, so a
+reopened order is pushed again when it ships:
+- **Tracking on:** before adding items, delete the AST tracking item of each of the order's labels that is no
+  longer live (`VOIDED`, `WRITTEN_OFF`) and has a `wooTrackingId`, and set `wooTrackingRemovedAt` on the label
+  (`wooTrackingId` is kept for history). A 404 counts as already removed. Then the new `ACTIVE` labels are added
+  as today.
+- **Tracking off:** `wooTrackingNoteId` was cleared at reopen, so the push posts a fresh customer note with the
+  new numbers. Its first line says the earlier tracking numbers are no longer used.
+- A private note goes to the order once per reopen: "Labels voided and order sent back to QA by <admin>:
+  <reason>". It's posted through `notes` as an internal note so the existing push picks it up.
+- Store adapter addition: `deleteShipmentTracking(orderId, trackingId)` → `DELETE
+  /wp-json/wc-shipment-tracking/v3/orders/{id}/shipment-trackings/{tracking_id}`, verified against zorem's docs
+  when built. The fake store adapter implements it.
+
+**Manifested labels.** A label already on a manifest (`manifestId` set) can still be voided. Carriers often refuse
+once the SCAN form has been scanned. The confirm dialog says "This label is on the USPS manifest of Dec 12". The
+manifest row is not changed.
+
 ### Manifests (`packages/core/src/shipping/manifests.ts`, FR-SHIP-14)
 
 **Seam addition** (edit to SPEC-carriers, `provider.ts`):
@@ -303,6 +423,8 @@ without them), `countryOfOrigin` (ISO 3166-1 alpha-2) and `customsDescription` (
 | `shipping.repack` | `POST /orders/repack` |
 | `shipping.retryVoid` | `POST /labels/{labelId}/retry-void` |
 | `shipping.writeOffLabel` | `POST /labels/{labelId}/write-off` |
+| `shipping.checkLabelAtProvider` *(A1)* | `POST /labels/{labelId}/check` |
+| `shipping.reopenShippedOrder` *(A1)* | `POST /orders/{orderId}/reopen-shipped` |
 | `shipping.pushErrors` | `GET /woo-push-errors` |
 | `shipping.retryWooPush` | `POST /woo-push-errors/retry` |
 | `shipping.manifestCandidates` | `GET /manifests/candidates?shipDate=` |
@@ -329,6 +451,9 @@ One migration:
 - **Permissions:** `order.repack` (SHIPPER, QA, ADMIN; replaces `order.pack` on the workflow's `repack`, edit to
   SPEC-workflow) and `label.writeOff` (ADMIN only).
 - **Dependency:** `pdf-lib` in `@woolrus/core` to merge label PDFs (pure JS, no native build).
+- *(A1)* **Permission** `label.voidShipped` (ADMIN only). **Column** `ShippingLabel.wooTrackingRemovedAt
+  DateTime?` (the AST item of a voided label was deleted). No new label status; `qa.voidLabel` keeps its route and
+  accepts Completed orders' labels. One migration.
 - **Dev stack:** the dev WooCommerce container installs the free AST plugin from wordpress.org (pinned version),
   so the on path runs against the real plugin locally and in CI. A compose/Docker change, so ask-first.
 
@@ -346,6 +471,15 @@ One migration:
 - **Settings → Customs** editor as above; packing and QA screens get the international badge and missing-data
   notice.
 - Nav: **Manifests** for `order.ship`. All strings in `en` and `es`.
+- *(A1)* **Order detail, Completed order, Admin:** per live label **Void label** (confirm, reason, manifest
+  warning), **Check at ShipStation** (provider name from the label; hidden without lookup) and **Write off**; the
+  order actions menu gains **Void labels and send back** (target QA or Packing, reason, the labels that will be
+  voided, a note that WooCommerce keeps Completed until it ships again); a "Labels voided" badge once nothing is
+  live. Per-label results in place: "Voided", "Still active at ShipStation", "Refused: <provider message>".
+- *(A1)* **Force status dialog:** when refused for live labels, lists them with **Check at provider** each and a
+  **Void labels and send back** button instead of only the error text.
+- *(A1)* **QA screen and Ready order detail:** **Check at provider** next to **Void** / **Retry void** for whoever
+  may void there.
 
 ### Dev data
 
@@ -371,6 +505,13 @@ sync/**,settings/customs/**,pack/**,qa/**}`, `packages/db/prisma/schema/{shippin
 `packages/db/prisma/seed-orders.ts`, `packages/i18n/src/messages/{en,es}.json`, `apps/web/e2e/shipping.spec.ts`,
 `docker/` (AST in the dev WooCommerce), `apps/web/src/app/(app)/settings/` (the tracking switch), and the edits to `SPEC-carriers`, `SPEC-qa`, `SPEC-workflow`, `SPEC-packing` and
 `SPEC-operations` named above.
+
+*(A1)* `packages/core/src/shipping/{labels,reopen,woo-push}.ts` (+ tests), `packages/core/src/qa/labels.ts`,
+`packages/core/src/adapters/shipping/{provider,fake}.ts`, `adapters/shipping/shipstation/{adapter,schemas}.ts` +
+fixture, `packages/core/src/adapters/woocommerce/{adapter,fake}.ts`, `packages/core/src/permissions.ts`,
+`packages/contracts/src/shipping.ts`, `apps/web/src/server/router.ts`, `apps/web/src/app/(app)/orders/[id]/**`,
+`apps/web/src/app/(app)/z/[zone]/qa/[orderId]/**`, `packages/db/prisma/schema/shipping.prisma` + one migration,
+`packages/i18n/src/messages/{en,es}.json`, `apps/web/e2e/shipping-void-after-ship.spec.ts`.
 
 ## Success criteria
 
@@ -428,6 +569,37 @@ sync/**,settings/customs/**,pack/**,qa/**}`, `packages/db/prisma/schema/{shippin
     the opt-in live tests are not written without asking first (SPEC.md boundary). Green: `pnpm lint && pnpm
     typecheck && pnpm test && pnpm build` plus Playwright.
 
+### Amendment 1: void after ship
+
+A1-1. **Void a shipped label:** an Admin voids an `ACTIVE` label of a Completed order. Approved → `VOIDED`, the
+      order stays Completed and shows "Labels voided" once nothing is live. `approved: false` → `VOID_REJECTED`,
+      retryable. Transient → `VOID_REQUESTED`, repeatable. The row is never deleted.
+A1-2. **Check at provider:** with the fake's `voidOutside`, checking an `ACTIVE` label marks it `VOIDED` with
+      "Voided at provider" and audits `label.voidedAtProvider`; an active label is unchanged and audited
+      `label.checked`; `notFound` returns `labelNotAtProvider` and writes nothing; a provider without lookup returns
+      `labelLookupUnsupported` and makes no call; a second check on a `VOIDED` label makes no call.
+A1-3. **ShipStation adapter:** `getLabelStatus` maps the recorded fixture's `voided`, `completed` and 404 to
+      `voided`, `active` and `notFound`.
+A1-4. **Write off a shipped label:** an Admin writes off an `ACTIVE` label of a Completed order with a reason →
+      `WRITTEN_OFF`, cost kept; an `ACTIVE` label in QA or Ready still can't be written off.
+A1-5. **Void and send back:** a Completed 2-package order reopened to `QA` ends in QA with both labels `VOIDED`, no
+      rates, `ratesStatus = NONE`, verification kept, packages and weights kept, `wooTrackingNoteId` cleared, a
+      stage event and audit `order.reopenShipped`. To `PACKING`, verification is cleared too. With one void
+      rejected, the order stays Completed and the result lists that label; after a write-off, the same call (new
+      key) reopens it. A repeat with the same key changes nothing.
+A1-6. **The incident, end to end:** Completed order → force status to QA is refused with `packageLiveLabel` →
+      label voided outside (`voidOutside`) → check marks it `VOIDED` → force status to QA succeeds.
+A1-7. **Re-ship to Woo:** the reopened order is bought, shipped and pushed again. Tracking on: the voided label's
+      AST item is deleted (`wooTrackingRemovedAt` set; a 404 counts as removed), and the new label's item is added.
+      Tracking off: a new customer note with the new numbers is posted. Either way the reopen's internal note is
+      posted once, and a push retry repeats nothing.
+A1-8. **Permissions:** void, retry, check and write-off on a Completed order's label, and `reopenShippedOrder`,
+      are allowed for Admin and forbidden for QA, Shipper, Packer and Picker. Check in QA is allowed for QA, and
+      in Ready for Shipper. A return's label is refused.
+A1-9. **E2E (desktop), fake providers and store:** an admin opens a Completed order, sees force status refused
+      with the live label listed, uses **Void labels and send back** to QA, and finds the order in the QA queue
+      with no rates. A second order with a label voided outside is unlocked with **Check at ShipStation**.
+
 ## Assumptions
 
 1. IT installs and tests **AST** on the production store on its own schedule, possibly after go-live; until then
@@ -454,6 +626,21 @@ sync/**,settings/customs/**,pack/**,qa/**}`, `packages/db/prisma/schema/{shippin
 9. **Tracking is switched on in Settings,** off by default and refused while the store lacks AST, so building and
    shipping never wait for IT to install the plugin.
 
+### Amendment 1 (asked 2026-12-14)
+
+A1-1. **An amendment to `shipping`,** not part of `returns`: it's the outbound label after ship, tested on its own,
+      and it ships before returns.
+A1-2. **Woolrus learns about a void done in ShipStation by asking**, with a per-label **Check at provider** button,
+      not by a scheduled poll or an unconfirmed manual mark.
+A1-3. **Only Admins** void, check, write off or reopen a Completed order's labels. QA and Shipper keep their
+      current rights in QA and Ready, and can check labels there.
+A1-4. **One action voids and sends back,** to QA or Packing; voiding alone and force status still work on their
+      own.
+A1-5. **WooCommerce isn't touched at reopen.** The re-ship's push sends the new tracking, and the customer is told
+      the old numbers are no longer used.
+A1-6. **Write-off covers what the provider can't confirm**: an Admin may write off an `ACTIVE` label of a
+      Completed order.
+
 ## Proposed in this draft (confirm or change)
 
 5. **Repack keeps packages** and clears only rates and QA verification (FR-SHIP-08 says packages are cleared;
@@ -466,7 +653,29 @@ sync/**,settings/customs/**,pack/**,qa/**}`, `packages/db/prisma/schema/{shippin
 10. **While tracking is off, the numbers go to the customer as one customer note,** so they aren't left without
     tracking during the gap. (The alternative is to send nothing until the plugin is on.)
 
+*Amendment 1 (approved as drafted, 2026-12-14):*
+
+A1-7. **Reopen clears rates** (both targets), so QA starts from fresh rates for the new service; to `PACKING` it
+      also clears verification, like repack.
+A1-8. **The voided label's AST tracking item is deleted** at re-ship (tracking on), so the customer's order page
+      shows only live tracking. The alternative is to leave it and rely on the note.
+A1-9. **A new permission `label.voidShipped`** (Admin) instead of reusing `order.forceStatus`, so the right can be
+      granted alone later.
+A1-10. **A "Labels voided" badge** on Completed orders with nothing live, so a voided order nobody sent back is
+       seen.
+
 ## Open questions
+
+*Amendment 1:*
+
+1. **Combined orders:** reopening through the lead moves the group if the combined-order rules for force status
+   allow it. To be confirmed against `SPEC-combined-orders` when the ticket is built; if force status refuses
+   groups, reopen refuses them too and this question comes back.
+2. **ShipStation's void window:** carriers refuse voids after pickup or a set number of days. Woolrus doesn't
+   pre-check; the provider's refusal is shown and the admin writes the label off. Is that enough, or should the
+   dialog warn when the label is older than N days?
+
+*Original spec:*
 
 None. Both raised in the draft were answered on 2026-11-02:
 
