@@ -369,3 +369,101 @@ describe("other store changes", () => {
     expect(diff?.shippingAddress).toMatchObject({ to: { address1: "9 New Rd" } });
   });
 });
+
+// Refunds `returns` makes on a Completed order are Woolrus's own change, as the Completed push is
+// (SPEC-returns "Store-sync edit", test 11): known by the stored refund id or the reason's marker.
+describe("refunds on a completed order", () => {
+  /** A return on the order with one succeeded refund call whose WooCommerce id is `wooRefundId`. */
+  async function ownRefundRow(orderId: string, wooRefundId: number) {
+    await db.returnRequest.create({
+      data: {
+        orderId,
+        rmaNumber: "R90001-1",
+        reason: "Wrong size",
+        refunds: {
+          create: {
+            seq: 1,
+            restockItems: false,
+            amountCents: 800,
+            shippingCents: 0,
+            reason: "Wrong size",
+            lines: [],
+            status: "SUCCEEDED",
+            wooRefundId,
+          },
+        },
+      },
+    });
+  }
+
+  const lastRefundId = (wooId: number) => store.refundsOf(wooId).at(-1)?.id ?? 0;
+
+  it("isn't flagged when the refund's reason carries our marker", async () => {
+    const { woo, order } = await imported({ status: "COMPLETED" });
+    store.editOrder(woo.id, { status: "completed" });
+    store.refundOrder(woo.id, "8.00", "Wrong size [Woolrus R90001-1/1]");
+
+    await poll();
+
+    const after = await reload(order.id);
+    expect(after).toMatchObject({ externalChangeDetectedAt: null, version: order.version });
+    expect(after.rawPayload).toMatchObject({ refunds: [{ total: "-8.00" }] });
+  });
+
+  it("isn't flagged when the refund's id is one of our refund calls", async () => {
+    const { woo, order } = await imported({ status: "COMPLETED" });
+    store.editOrder(woo.id, { status: "completed" });
+    store.refundOrder(woo.id, "8.00", "edited by hand");
+    await ownRefundRow(order.id, lastRefundId(woo.id));
+
+    await poll();
+
+    expect(await reload(order.id)).toMatchObject({ externalChangeDetectedAt: null });
+  });
+
+  it("isn't flagged when our refunds refund the whole order and the store says refunded", async () => {
+    const { woo, order } = await imported({ status: "COMPLETED" });
+    store.editOrder(woo.id, { status: "completed" });
+    await poll();
+    const changed = store.refundOrder(woo.id, undefined, "Damaged [Woolrus R90001-1/1]");
+    expect(changed.status).toBe("refunded");
+
+    await poll();
+
+    expect(await reload(order.id)).toMatchObject({
+      status: "COMPLETED",
+      wooStatus: "refunded",
+      externalChangeDetectedAt: null,
+    });
+  });
+
+  it("flags a refund made by hand, counting only the hand refund", async () => {
+    const { woo, order } = await imported({ status: "COMPLETED" });
+    store.editOrder(woo.id, { status: "completed" });
+    store.refundOrder(woo.id, "8.00", "Wrong size [Woolrus R90001-1/1]");
+    await poll();
+    store.refundOrder(woo.id, "2.50", "Goodwill");
+
+    await poll();
+
+    const after = await reload(order.id);
+    expect(after.externalChangeDetectedAt).not.toBeNull();
+    expect(summaryOf(after)?.diff).toMatchObject({ refunds: { from: 0, to: 250 } });
+    expect(summaryOf(after)?.diff.status).toBeUndefined();
+  });
+
+  it("flags a hand refund that leaves nothing, with the status it brings", async () => {
+    const { woo, order } = await imported({ status: "COMPLETED" });
+    store.editOrder(woo.id, { status: "completed" });
+    await poll();
+    store.refundOrder(woo.id, undefined, "Refunded in the store");
+
+    await poll();
+
+    const diff = summaryOf(await reload(order.id))?.diff;
+    expect(diff).toMatchObject({
+      status: { from: "completed", to: "refunded" },
+      refunds: { from: 0 },
+    });
+  });
+});
