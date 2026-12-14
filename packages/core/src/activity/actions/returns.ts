@@ -62,6 +62,12 @@ export const returnActions = defineActions({
     system: "returns",
     describe: (row) => ({ params: { rma: field(row.after, "rmaNumber") }, target: null }),
   },
+  /** An admin sent a failed refund call again. */
+  "return.refund.retry": {
+    category: "problems",
+    groups: false,
+    describe: (row) => ({ params: { rma: field(row.after, "rmaNumber") }, target: null }),
+  },
   /** Cancelled before the parcel came (`after.cancelled`), or refused after inspection. */
   "return.reject": {
     category: "problems",
