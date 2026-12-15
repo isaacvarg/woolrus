@@ -18,6 +18,8 @@ import {
   buyReturnLabel,
   cancelLabRun,
   cancelStationSetupCode,
+  checkableLabels,
+  checkLabelAtProvider,
   clearPin,
   clearProviderCredentials,
   clearSecret,
@@ -409,6 +411,12 @@ export const router = implementer.router({
     ),
     shippedLabels: api.shipping.shippedLabels.handler(({ input, context }) =>
       shippedLabels(db, context.actor, input),
+    ),
+    checkLabelAtProvider: api.shipping.checkLabelAtProvider.handler(({ input, context }) =>
+      checkLabelAtProvider(db, context.actor, input),
+    ),
+    checkableLabels: api.shipping.checkableLabels.handler(({ input, context }) =>
+      checkableLabels(db, context.actor, input),
     ),
     pushErrors: api.shipping.pushErrors.handler(({ context }) => pushErrors(db, context.actor)),
     retryWooPush: api.shipping.retryWooPush.handler(({ input, context }) =>

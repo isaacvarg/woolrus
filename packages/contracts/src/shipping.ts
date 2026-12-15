@@ -290,6 +290,36 @@ export type ShippedLabel = z.infer<typeof ShippedLabel>;
 
 export const ShippedLabelsInput = z.object({ orderId: Id });
 
+export const CheckLabelAtProviderInput = z.object({ labelId: Id });
+export type CheckLabelAtProviderInput = z.infer<typeof CheckLabelAtProviderInput>;
+
+/** What the provider said about a label, and the label's status after it. */
+export const LabelProviderCheck = z.object({
+  labelId: Id,
+  // `LabelState`, spelled out: qa.ts and carriers.ts import orders.ts, which imports this file.
+  status: z.enum([
+    "PURCHASING",
+    "ACTIVE",
+    "PURCHASE_FAILED",
+    "VOID_REQUESTED",
+    "VOIDED",
+    "VOID_REJECTED",
+    "WRITTEN_OFF",
+  ]),
+  providerStatus: z.enum(["active", "voided"]),
+});
+export type LabelProviderCheck = z.infer<typeof LabelProviderCheck>;
+
+/** A label the caller may check at its provider now. */
+export const CheckableLabel = z.object({
+  labelId: Id,
+  // `ShippingProviderId`, spelled out for the same reason.
+  provider: z.enum(["SHIPSTATION", "BRIDGE_SOURCE"]),
+});
+export type CheckableLabel = z.infer<typeof CheckableLabel>;
+
+export const CheckableLabelsInput = z.object({ orderId: Id });
+
 /** An order whose WooCommerce update failed, or has been pending for too long. */
 export const PushErrorRow = z.object({
   orderId: Id,
@@ -411,6 +441,26 @@ export const shipping = {
     })
     .input(ShippedLabelsInput)
     .output(z.array(ShippedLabel)),
+
+  checkLabelAtProvider: base
+    .route({
+      method: "POST",
+      path: "/labels/{labelId}/check",
+      tags,
+      summary: "Ask the provider whether a live label was voided there, and mark it voided if so",
+    })
+    .input(CheckLabelAtProviderInput)
+    .output(LabelProviderCheck),
+
+  checkableLabels: base
+    .route({
+      method: "GET",
+      path: "/orders/{orderId}/checkable-labels",
+      tags,
+      summary: "An order's live labels the caller may check at their provider",
+    })
+    .input(CheckableLabelsInput)
+    .output(z.array(CheckableLabel)),
 
   pushErrors: base
     .route({

@@ -6,6 +6,7 @@ import type {
   ProviderCapabilities,
   ProviderCarrier,
   ProviderId,
+  ProviderLabelStatus,
   ProviderManifest,
   ProviderRate,
   PurchasedLabel,
@@ -297,6 +298,8 @@ abstract class FakeProvider implements ShippingProvider {
 /** Shaped like ShipStation API v2. */
 export class FakeShipStationProvider extends FakeProvider {
   readonly id = "SHIPSTATION" as const;
+  /** Voided labels that this instance didn't buy. */
+  readonly #voidedElsewhere = new Set<string>();
   readonly capabilities = {
     addressValidation: true,
     labelLookup: true,
@@ -434,8 +437,31 @@ export class FakeShipStationProvider extends FakeProvider {
     const label = [...this.labels.values()].find((l) => l.providerLabelId === providerLabelId);
     if (label?.voided) return { approved: false, message: "Label already voided." };
     if (label?.voidRejected) return { approved: false, message: "The carrier won't void it." };
-    if (label) label.voided = true;
+    this.voidOutside(providerLabelId);
     return { approved: true };
+  }
+
+  /** Test hook: voids the label as if someone did it in the provider's own screens. */
+  voidOutside(providerLabelId: string): void {
+    const label = [...this.labels.values()].find((l) => l.providerLabelId === providerLabelId);
+    if (label) label.voided = true;
+    else this.#voidedElsewhere.add(providerLabelId);
+  }
+
+  /**
+   * A label this process didn't buy (the worker did, or a fixture) is active unless voided here. Dev
+   * and e2e triggers, as `voidOutside` can't reach another process: an id starting `se-voided-` was
+   * voided outside, and one starting `se-missing-` isn't known to the provider.
+   */
+  async getLabelStatus(providerLabelId: string): Promise<ProviderLabelStatus> {
+    await this.request({ operation: "getLabelStatus" });
+    if (providerLabelId.startsWith("se-missing-")) return "notFound";
+    const label = [...this.labels.values()].find((l) => l.providerLabelId === providerLabelId);
+    const voided =
+      label?.voided ||
+      this.#voidedElsewhere.has(providerLabelId) ||
+      providerLabelId.startsWith("se-voided-");
+    return voided ? "voided" : "active";
   }
 
   async createManifest(input: {

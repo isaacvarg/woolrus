@@ -2088,6 +2088,8 @@
       "unavailable": "No se pudo conectar con el proveedor de envíos. Inténtalo de nuevo en un minuto.",
       "labelNotVoidableHere": "Esta etiqueta no se puede anular ni dar de baja aquí: su pedido no está en control de calidad, Listo ni Completado, o es una etiqueta de devolución.",
       "labelNotStuck": "La anulación de la etiqueta no fue rechazada ni está pendiente, así que no hay nada que reintentar ni dar de baja.",
+      "labelLookupUnsupported": "Este proveedor no permite consultar etiquetas desde aquí. Revísala en las pantallas del proveedor.",
+      "labelNotAtProvider": "El proveedor no conoce esta etiqueta. Consulta al transportista y un administrador podrá darla de baja.",
       "timeout": "El proveedor de envíos tardó demasiado en responder. Inténtalo de nuevo en un minuto.",
       "hsCodeInvalid": "Usa de 6 a 10 dígitos; los puntos están bien, p. ej. 3401.11.",
       "countryInvalid": "Usa el código de país de 2 letras, p. ej. US.",
@@ -2723,6 +2725,11 @@
     "store": "WooCommerce mantiene el pedido como completado hasta que se envíe de nuevo.",
     "to": "Devolver a",
     "confirm": "Anular y devolver"
+  },
+  "checkLabel": {
+    "check": "Consultar en {provider}",
+    "active": "Sigue activa en {provider}",
+    "voided": "{provider} ya había anulado la etiqueta. Ahora figura como anulada."
   },
   "stuckLabels": {
     "title": "Etiquetas que no se pudieron anular",

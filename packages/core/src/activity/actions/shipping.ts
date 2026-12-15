@@ -55,6 +55,8 @@ export const shippingActions = defineActions({
   "label.purchase": { category: "shipping", groups: false },
   "label.void": { category: "shipping", groups: false, describe: typedReason },
   "label.voided": { category: "shipping", groups: false },
+  "label.voidedAtProvider": { category: "shipping", groups: false },
+  "label.checked": { category: "shipping", groups: false },
   "label.voidRejected": { category: "shipping", groups: false },
   "label.markNotBought": { category: "shipping", groups: false, describe: typedReason },
   "label.writeOff": { category: "shipping", groups: false, describe: typedReason },
