@@ -4,7 +4,7 @@
 `exceptions` (quality issues an RMA can start from), `carriers` (the `ShippingProvider` seam, rates), `qa` (the
 label purchase job's pattern), `store-sync` (the WooCommerce adapter, which this module adds refund methods to),
 `notes` (`Note.returnId`), `lumexia` (lots packed on the order), `order-activity` (history entries) · **Used by:**
-`reporting` (returns metrics, later) · **State:** planned (spec approved 2026-12-14; tickets #364–#377) · **Issue:**
+`reporting` (returns metrics, later) · **State:** done (spec approved 2026-12-14; tickets #364–#377) · **Issue:**
 [#31](https://github.com/isaacvarg/woolrus/issues/31)
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
