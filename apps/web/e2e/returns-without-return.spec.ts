@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { FakeStoreAdapter, makeReturnRefund } from "@woolrus/core";
+import { FakeStoreAdapter, makeReturnRefund, StoreError } from "@woolrus/core";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { deleteCreatedOrders } from "./support/orders";
@@ -117,4 +117,35 @@ test("an admin refunds a return without the items coming back", async ({ page, b
   await page.reload();
   await expect(page.getByText("Closed", { exact: true })).toBeVisible();
   await expect(rows.first()).toContainText("Refunded");
+});
+
+test("a refund without return the store declines leaves Retry or Cancel", async ({ page }) => {
+  const { returnId, store, candle } = await approvedReturn();
+  await signInAs(page, ["ADMIN"]);
+  await page.goto(`/returns/${returnId}`);
+  await page.getByRole("button", { name: "Refund without return" }).click();
+  const dialog = page.getByRole("dialog", { name: /without return/ });
+  await dialog.getByRole("textbox", { name: "Reason" }).fill("Not worth return shipping");
+  await dialog.getByRole("button", { name: "Refund $25.98" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The worker's part: the store declines it for good (say, already refunded there).
+  const [refund] = await db.returnRefund.findMany({ where: { returnId } });
+  store.failNext("createRefund", new StoreError("rejected", "declined", 500));
+  expect(await makeReturnRefund(db, store, { refundId: refund?.id as string })).toMatchObject({
+    outcome: "failed",
+  });
+
+  await page.reload();
+  await expect(page.getByTestId("return-refund").first()).toContainText("Failed");
+  await expect(
+    page.getByText("Retry once the cause is fixed, or cancel the return."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel return" }).click();
+  const cancel = page.getByRole("dialog", { name: "Cancel this return?" });
+  await cancel.getByRole("textbox", { name: "Reason" }).fill("Refunded in the store by hand");
+  await cancel.getByRole("button", { name: "Cancel return" }).click();
+  await expect(cancel).toBeHidden();
+  await expect(page.getByText("Rejected", { exact: true })).toBeVisible();
+  expect(store.stockOf(candle.id)).toBe(10);
 });

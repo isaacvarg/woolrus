@@ -78,7 +78,14 @@ export function RefundSection({ view, canManage }: { view: ReturnView; canManage
         </table>
       )}
       {canRetry && view.refunds.some((refund) => refund.status === "FAILED") && (
-        <p className="text-sm text-base-content/70">{t("failedHint")}</p>
+        <p className="text-sm text-base-content/70">
+          {/* Without the parcel the way out is Cancel; after inspection, Close without refund. */}
+          {t(
+            view.status === "APPROVED" || view.status === "LABEL_SENT"
+              ? "failedHintCancel"
+              : "failedHint",
+          )}
+        </p>
       )}
       {canRefund && <RefundDialog view={view} isOpen={open} onOpenChange={setOpen} />}
     </section>

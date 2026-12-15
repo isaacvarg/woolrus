@@ -3937,6 +3937,7 @@
       "retryLabel": "Retry WooCommerce refund {seq}",
       "retried": "Refund sent to WooCommerce again.",
       "failedHint": "Retry once the cause is fixed, or close the return without a refund.",
+      "failedHintCancel": "Retry once the cause is fixed, or cancel the return.",
       "status": {
         "PENDING": "Sending",
         "SUCCEEDED": "Refunded",

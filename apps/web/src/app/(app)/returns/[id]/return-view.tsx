@@ -58,9 +58,12 @@ export function ReturnView({
           <h1 className="font-mono text-2xl font-bold">{view.rmaNumber}</h1>
           <ReturnStatusBadge status={view.status} />
           {canManage && <RefundWithoutReturn view={view} />}
-          {canManage && CANCELLABLE.has(view.status) && view.refunds.length === 0 && (
-            <CancelReturn view={view} />
-          )}
+          {/* A refund without return that failed leaves cancelling as one way out (with Retry). */}
+          {canManage &&
+            CANCELLABLE.has(view.status) &&
+            view.refunds.every((refund) => refund.status === "FAILED") && (
+              <CancelReturn view={view} />
+            )}
           {canManage && <EndReturn view={view} />}
           {canReceive &&
             RECEIVABLE_RETURN_STATUSES.includes(view.status) &&

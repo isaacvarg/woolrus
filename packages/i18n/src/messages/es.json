@@ -3937,6 +3937,7 @@
       "retryLabel": "Reintentar el reembolso {seq} de WooCommerce",
       "retried": "Reembolso enviado de nuevo a WooCommerce.",
       "failedHint": "Reintenta cuando se resuelva la causa, o cierra la devolución sin reembolso.",
+      "failedHintCancel": "Reintenta cuando se resuelva la causa, o cancela la devolución.",
       "status": {
         "PENDING": "Enviando",
         "SUCCEEDED": "Reembolsado",
