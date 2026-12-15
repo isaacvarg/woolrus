@@ -10,6 +10,7 @@ import {
   type CustomsDeclaration,
   PROVIDER_TIMEOUT_MS,
   type ProviderCarrier,
+  type ProviderLabelStatus,
   type ProviderManifest,
   type ProviderRate,
   type PurchasedLabel,
@@ -24,6 +25,7 @@ import {
   createManifestResponse,
   errorResponse,
   labelSchema,
+  labelStatusResponse,
   labelsResponse,
   manifestsResponse,
   ratesResponse,
@@ -435,6 +437,28 @@ export class ShipStationAdapter implements ShippingProvider {
         l.external_shipment_id === idempotencyKey && l.status !== "voided" && l.status !== "error",
     );
     return label ? toLabel(label, "findLabel") : null;
+  }
+
+  /**
+   * Whether a bought label is still live, by its id. A status that says neither (`error`, or one
+   * ShipStation adds later) is `unavailable` rather than a guess, so nothing is written from it.
+   */
+  async getLabelStatus(providerLabelId: string): Promise<ProviderLabelStatus> {
+    let label: z.output<typeof labelStatusResponse>;
+    try {
+      label = await this.call(
+        "getLabelStatus",
+        "GET",
+        `/v2/labels/${encodeURIComponent(providerLabelId)}`,
+        labelStatusResponse,
+      );
+    } catch (error) {
+      if (error instanceof ShippingError && error.status === 404) return "notFound";
+      throw error;
+    }
+    if (label.voided || label.status === "voided") return "voided";
+    if (label.status === "completed" || label.status === "processing") return "active";
+    throw new ShippingError("unavailable", "getLabelStatus unexpected status");
   }
 
   async voidLabel(providerLabelId: string): Promise<{ approved: boolean; message?: string }> {
