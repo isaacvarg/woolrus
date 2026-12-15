@@ -26,6 +26,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         canRefreshRates={actor ? can(actor, "order.qa") : false}
         canPrint={actor ? can(actor, "label.print") : false}
         canRetryPush={actor ? can(actor, "settings.manage") : false}
+        canVoidShipped={actor ? can(actor, "label.voidShipped") : false}
         canPrintInvoice={actor ? can(actor, "invoice.print") : false}
         canManageKits={actor ? can(actor, "kit.manage") : false}
         canManageReturns={actor ? can(actor, "return.manage") : false}

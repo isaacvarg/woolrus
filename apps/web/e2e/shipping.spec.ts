@@ -6,7 +6,13 @@ import { openNav } from "./support/nav";
 import { deleteCreatedOrders } from "./support/orders";
 import { qaJourneyOrder } from "./support/qa";
 import { withSettingsLock } from "./support/settings-lock";
-import { fakeStoreFor, type ShippingOrder, shippingOrder } from "./support/shipping";
+import {
+  enableShipStation,
+  fakeStoreFor,
+  type ShippingOrder,
+  shippingOrder,
+  withShipStation,
+} from "./support/shipping";
 
 // SPEC-shipping criterion 16: the shipping journeys on desktop and tablet, against the fake
 // providers and the fake store (nothing here reaches a real store or carrier). CI starts no worker,
@@ -21,38 +27,6 @@ test.afterEach(async () => {
     await db.order.deleteMany({ where: { id: o.order.id } });
   }
 });
-
-/** The ShipStation account switched on with a made-up key (the fake accepts any); the old state is put back. */
-async function enableShipStation() {
-  const key = encryptionKey();
-  if (!key) throw new Error("SETTINGS_ENCRYPTION_KEY is not set");
-  const before = await db.shippingProviderAccount.findUnique({
-    where: { provider: "SHIPSTATION" },
-  });
-  const credentialsEnc = encryptSecret(JSON.stringify({ apiKey: "e2e-fake" }), key);
-  await db.shippingProviderAccount.upsert({
-    where: { provider: "SHIPSTATION" },
-    create: { provider: "SHIPSTATION", enabled: true, credentialsEnc },
-    update: { enabled: true, credentialsEnc },
-  });
-  return () =>
-    db.shippingProviderAccount.update({
-      where: { provider: "SHIPSTATION" },
-      data: { enabled: before?.enabled ?? false, credentialsEnc: before?.credentialsEnc ?? null },
-    });
-}
-
-/** Voiding goes to the provider, so its account has to be on (the fake answers). */
-async function withShipStation<T>(run: () => Promise<T>): Promise<T> {
-  return withSettingsLock(async () => {
-    const restore = await enableShipStation();
-    try {
-      return await run();
-    } finally {
-      await restore();
-    }
-  });
-}
 
 async function make(...args: Parameters<typeof shippingOrder>) {
   const o = await shippingOrder(...args);

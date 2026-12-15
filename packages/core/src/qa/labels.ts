@@ -1,5 +1,5 @@
 import type { MarkLabelNotBoughtInput, QaResult, VoidLabelInput } from "@woolrus/contracts";
-import type { Db, DbTx } from "@woolrus/db";
+import type { Db, DbTx, ShippingLabel, WorkflowStatus } from "@woolrus/db";
 import { shippingErrorFromCause } from "../adapters/shipping/errors";
 import { type ShippingProvider, withTimeout } from "../adapters/shipping/provider";
 import { type AdapterFactories, createShippingProviders } from "../adapters/shipping/registry";
@@ -8,7 +8,7 @@ import { refetch } from "../carriers/rates";
 import { enqueue } from "../enqueue";
 import { AppError, notFound } from "../errors";
 import { JOBS_SCHEMA, queues } from "../jobs";
-import { type Actor, assertCan, can } from "../permissions";
+import { type Actor, assertCan, can, type Permission } from "../permissions";
 import { lockOrder } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { type QaOptions, qaResult } from "./queries";
@@ -25,8 +25,56 @@ export type VoidLabelOptions = QaOptions & {
   timeoutMs?: number;
 };
 
+/** The permissions `labelActor` can ask for. */
+const labelPermissions = ["label.void", "order.repack", "label.voidShipped"] as const;
+
 /**
- * Voids an `ACTIVE` label of an order in QA, or of a Ready order for someone who may repack it.
+ * Who may act on (void, retry, check, write off) a label, by its order's status (SPEC-shipping
+ * "Void after ship"). Any other status refuses everyone.
+ */
+export function labelActor(status: WorkflowStatus): Permission {
+  if (status === "QA") return "label.void";
+  if (status === "READY") return "order.repack";
+  if (status === "COMPLETED") return "label.voidShipped";
+  throw new AppError("CONFLICT", "errors.shipping.labelNotVoidableHere");
+}
+
+/** Turns away someone who may act on no order's labels, before anything is looked up. */
+export function assertActsOnLabels(actor: Actor): void {
+  if (!labelPermissions.some((permission) => can(actor, permission))) {
+    throw new AppError("FORBIDDEN", "errors.forbidden");
+  }
+}
+
+/**
+ * Locks a label's order, checks that the actor may act on the label there (`labelActor`), and reads
+ * the label after the lock, so a concurrent change can't be missed. A return's label is refused
+ * unless the caller is `returns` (`forReturn`), which needs `return.manage` whatever the status.
+ */
+export async function lockLabel(
+  tx: DbTx,
+  actor: Actor,
+  labelId: string,
+  { forReturn = false }: { forReturn?: boolean } = {},
+): Promise<{ order: { id: string; status: WorkflowStatus }; label: ShippingLabel }> {
+  // An order's label by its own order column (SPEC-shipment-plans); a return's by its return.
+  const found = await tx.shippingLabel.findUnique({
+    where: { id: labelId },
+    select: { orderId: true, return: { select: { orderId: true } } },
+  });
+  const orderId = found?.orderId ?? found?.return?.orderId;
+  if (!orderId) throw notFound();
+  if ((found?.return != null) !== forReturn) {
+    throw new AppError("CONFLICT", "errors.shipping.labelNotVoidableHere");
+  }
+  const order = await lockOrder(tx, orderId);
+  assertCan(actor, forReturn ? "return.manage" : labelActor(order.status));
+  const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
+  return { order, label };
+}
+
+/**
+ * Voids a label of an order in QA, Ready or Completed, for whoever may act on it there.
  * See `voidLabelStep`; this adds the QA screen's result.
  */
 export async function voidLabel(
@@ -44,42 +92,33 @@ export type VoidStep = { orderId: string; status: "VOIDED" | "VOID_REJECTED" };
 /**
  * The void itself. The intent (`VOID_REQUESTED`) commits before the provider is called: approved →
  * `VOIDED`; declined → `VOID_REJECTED`, still live; a transient failure leaves `VOID_REQUESTED` and the
- * same call can be repeated. The row is never deleted. In QA it needs `label.void`; in Ready it needs
- * `order.repack` (SPEC-shipping decision 4), and a `VOID_REJECTED` label may be tried again there.
- * A return label needs `return.manage` whatever its order's status, and may be tried again too
- * (SPEC-returns "Return labels").
+ * same call can be repeated. The row is never deleted, and the order's status doesn't change.
+ * `labelActor` says who may; outside QA a `VOID_REJECTED` label may be tried again. `returns` passes
+ * `forReturn` for its own labels (`return.manage`); without it a return's label is refused.
  */
 export async function voidLabelStep(
   db: Db,
   actor: Actor,
   { labelId, reason }: VoidLabelInput,
-  { now = new Date(), providers, adapters, timeoutMs = VOID_TIMEOUT_MS }: VoidLabelOptions = {},
+  {
+    now = new Date(),
+    providers,
+    adapters,
+    timeoutMs = VOID_TIMEOUT_MS,
+    forReturn = false,
+  }: VoidLabelOptions & { forReturn?: boolean } = {},
 ): Promise<VoidStep> {
   const why = reason.trim();
   if (!why) throw new AppError("BAD_REQUEST", "errors.validation");
-  if (!can(actor, "label.void") && !can(actor, "order.repack") && !can(actor, "return.manage")) {
-    assertCan(actor, "label.void");
-  }
+  if (forReturn) assertCan(actor, "return.manage");
+  else assertActsOnLabels(actor);
   const available = providers ?? (await createShippingProviders(db, adapters));
 
   const { orderId, providerLabelId, callVoid } = await db.$transaction(async (tx) => {
-    // An order's label by its own order column (SPEC-shipment-plans); a return's by its return.
-    const found = await tx.shippingLabel.findUnique({
-      where: { id: labelId },
-      select: { orderId: true, return: { select: { orderId: true } } },
-    });
-    const forReturn = found?.return != null;
-    const orderId = found?.orderId ?? found?.return?.orderId;
-    if (!orderId) throw notFound();
-    const order = await lockOrder(tx, orderId);
-    if (forReturn) assertCan(actor, "return.manage");
-    else if (order.status === "QA") assertCan(actor, "label.void");
-    else if (order.status === "READY") assertCan(actor, "order.repack");
-    else throw new AppError("CONFLICT", "errors.qa.notQa");
-
-    // Read after the lock, so a concurrent void can't be missed. VOID_REQUESTED is a repeat.
-    const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
-    const retryable = (forReturn || order.status === "READY") && label.status === "VOID_REJECTED";
+    const { order, label } = await lockLabel(tx, actor, labelId, { forReturn });
+    const orderId = order.id;
+    // VOID_REQUESTED is a repeat. In QA a refused void isn't tried again (SPEC-qa).
+    const retryable = (forReturn || order.status !== "QA") && label.status === "VOID_REJECTED";
     if (label.status !== "ACTIVE" && label.status !== "VOID_REQUESTED" && !retryable) {
       throw new AppError("CONFLICT", "errors.qa.labelNotVoidable");
     }
@@ -96,6 +135,7 @@ export async function voidLabelStep(
         voidedById: actor.userId,
         voidReason: why,
         error: null,
+        errorReason: null,
       },
     });
     await recordAudit(tx, actor, {
@@ -115,7 +155,7 @@ export async function voidLabelStep(
     };
   });
 
-  let outcome: { approved: boolean };
+  let outcome: { approved: boolean; message?: string };
   try {
     outcome = await withTimeout(callVoid(providerLabelId), timeoutMs);
   } catch (cause) {
@@ -130,7 +170,11 @@ export async function voidLabelStep(
       where: { id: labelId },
       data: approved
         ? { status: "VOIDED", voidedAt: now }
-        : { status: "VOID_REJECTED", error: "errors.qa.voidRejected" },
+        : {
+            status: "VOID_REJECTED",
+            error: "errors.qa.voidRejected",
+            errorReason: outcome.message ?? null,
+          },
     });
     await recordAudit(tx, actor, {
       entityType: "ShippingLabel",

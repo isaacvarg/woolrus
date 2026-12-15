@@ -6,7 +6,8 @@ import { demoService, enableShipStation } from "../../test/qa-fixtures";
 import { FakeBridgeSourceProvider, FakeShipStationProvider } from "../adapters/shipping/fake";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import type { Actor } from "../permissions";
-import { writeOffLabel } from "../shipping/labels";
+import { voidLabel } from "../qa/labels";
+import { retryVoid, writeOffLabel } from "../shipping/labels";
 import { rejectReturn } from "./cancel";
 import { buyReturnLabel, returnRates, voidReturnLabel } from "./labels";
 import { orderReturns } from "./queries";
@@ -121,6 +122,18 @@ describe("voidReturnLabel", () => {
     expect(step).toEqual({ orderId: s.order.id, status: "WRITTEN_OFF" });
     const row = await db.shippingLabel.findUniqueOrThrow({ where: { id: labelOf(s) } });
     expect(row.status).toBe("WRITTEN_OFF");
+  });
+
+  it("is the only way to void it: the order-label actions refuse a return's label", async () => {
+    const s = await setup({ address2: "VOID-REJECT-1" });
+    const input = { labelId: labelOf(s), reason: "Wrong box" };
+    const refused = { messageKey: "errors.shipping.labelNotVoidableHere" };
+    const options = { providers: s.providers };
+    await expect(voidLabel(db, s.admin, input, options)).rejects.toMatchObject(refused);
+    // The order is Completed, but only its own labels can be written off while active.
+    await expect(writeOffLabel(db, s.admin, input)).rejects.toMatchObject({ kind: "CONFLICT" });
+    await voidIt(s);
+    await expect(retryVoid(db, s.admin, input, options)).rejects.toMatchObject(refused);
   });
 
   it("refuses a label of another return", async () => {

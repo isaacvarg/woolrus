@@ -1,5 +1,7 @@
 import {
   createS3Storage,
+  encryptionKey,
+  encryptSecret,
   ensureBucketOnFirstUse,
   FakeStoreAdapter,
   s3ConfigFromEnv,
@@ -7,6 +9,7 @@ import {
 import { createDb, type LabelStatus } from "@woolrus/db";
 import { createOrder } from "./orders";
 import { demoService } from "./qa";
+import { withSettingsLock } from "./settings-lock";
 
 // Ready and Completed orders for the shipping journeys: labels the way QA's purchase leaves them
 // (a row per package, the PDF in object storage), without buying anything anywhere.
@@ -160,4 +163,36 @@ export async function fakeStoreFor(orderId: string) {
   while (await db.order.findUnique({ where: { wooOrderId: woo.id } })) woo = store.addOrder();
   await db.order.update({ where: { id: orderId }, data: { wooOrderId: woo.id } });
   return { store, wooId: woo.id };
+}
+
+/** The ShipStation account switched on with a made-up key (the fake accepts any); the old state is put back. */
+export async function enableShipStation() {
+  const key = encryptionKey();
+  if (!key) throw new Error("SETTINGS_ENCRYPTION_KEY is not set");
+  const before = await db.shippingProviderAccount.findUnique({
+    where: { provider: "SHIPSTATION" },
+  });
+  const credentialsEnc = encryptSecret(JSON.stringify({ apiKey: "e2e-fake" }), key);
+  await db.shippingProviderAccount.upsert({
+    where: { provider: "SHIPSTATION" },
+    create: { provider: "SHIPSTATION", enabled: true, credentialsEnc },
+    update: { enabled: true, credentialsEnc },
+  });
+  return () =>
+    db.shippingProviderAccount.update({
+      where: { provider: "SHIPSTATION" },
+      data: { enabled: before?.enabled ?? false, credentialsEnc: before?.credentialsEnc ?? null },
+    });
+}
+
+/** Voiding goes to the provider, so its account has to be on (the fake answers). */
+export async function withShipStation<T>(run: () => Promise<T>): Promise<T> {
+  return withSettingsLock(async () => {
+    const restore = await enableShipStation();
+    try {
+      return await run();
+    } finally {
+      await restore();
+    }
+  });
 }

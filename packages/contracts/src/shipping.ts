@@ -252,6 +252,26 @@ export type StuckLabels = z.infer<typeof StuckLabels>;
 
 export const StuckLabelsInput = z.object({ orderId: Id });
 
+/** A live label of a Completed order, which an admin may void or write off (SPEC-shipping A1). */
+export const ShippedLabel = z.object({
+  id: Id,
+  /** Every package the label covers, in package order. */
+  packageNumbers: z.array(z.number().int()),
+  status: z.enum(["ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]),
+  carrierCode: z.string(),
+  serviceCode: z.string(),
+  trackingNumber: z.string().nullable(),
+  /** An error code (`errors.…`) the client translates. */
+  error: z.string().nullable(),
+  /** The provider's own words for a refused void, shown as given. */
+  errorReason: z.string().nullable(),
+  /** The carrier manifest the label is on, which the void dialog warns about. */
+  manifest: z.object({ carrier: z.string(), shipDate: z.iso.date() }).nullable(),
+});
+export type ShippedLabel = z.infer<typeof ShippedLabel>;
+
+export const ShippedLabelsInput = z.object({ orderId: Id });
+
 /** An order whose WooCommerce update failed, or has been pending for too long. */
 export const PushErrorRow = z.object({
   orderId: Id,
@@ -328,7 +348,7 @@ export const shipping = {
       method: "POST",
       path: "/labels/{labelId}/retry-void",
       tags,
-      summary: "Ask the provider again to void a label stuck in Ready",
+      summary: "Ask the provider again to void a label whose void was refused or not answered",
     })
     .input(RetryVoidInput)
     .output(LabelVoidStep),
@@ -338,7 +358,8 @@ export const shipping = {
       method: "POST",
       path: "/labels/{labelId}/write-off",
       tags,
-      summary: "Write off a label the provider won't void (admin, after checking the carrier)",
+      summary:
+        "Write off a label the provider won't void, or any live label of a Completed order (admin)",
     })
     .input(WriteOffLabelInput)
     .output(LabelVoidStep),
@@ -352,6 +373,16 @@ export const shipping = {
     })
     .input(StuckLabelsInput)
     .output(StuckLabels),
+
+  shippedLabels: base
+    .route({
+      method: "GET",
+      path: "/orders/{orderId}/shipped-labels",
+      tags,
+      summary: "A Completed order's live labels, with the manifest each is on (admin)",
+    })
+    .input(ShippedLabelsInput)
+    .output(z.array(ShippedLabel)),
 
   pushErrors: base
     .route({

@@ -4,7 +4,7 @@ import { createActor, resetDb, testDb } from "../../test/db";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import type { Actor } from "../permissions";
 import { customsProducts, orderCustoms, updateProductCustoms } from "./customs";
-import { retryVoid, stuckLabels, writeOffLabel } from "./labels";
+import { retryVoid, shippedLabels, stuckLabels, writeOffLabel } from "./labels";
 import { getManifestPdf, manifestCandidates } from "./manifests";
 import { createLabelPrint, labelPrintPdf, orderPrintableLabels } from "./print";
 import { repackOrders } from "./repack";
@@ -51,6 +51,7 @@ const calls: [string, Role[], (a: Actor) => Promise<unknown>][] = [
   ],
   ["retryVoid", REPACK, (a) => retryVoid(db, a, { labelId: id }, { providers })],
   ["stuckLabels", REPACK, (a) => stuckLabels(db, a, { orderId: id })],
+  ["shippedLabels", ADMIN, (a) => shippedLabels(db, a, { orderId: id })],
   ["writeOffLabel", ADMIN, (a) => writeOffLabel(db, a, { labelId: id, reason: "lost" })],
   ["pushErrors", ADMIN, (a) => pushErrors(db, a)],
   ["retryWooPush", ADMIN, (a) => retryWooPush(db, a, { orderIds: [id] })],

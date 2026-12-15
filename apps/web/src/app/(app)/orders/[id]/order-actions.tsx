@@ -249,6 +249,11 @@ export function OrderBar({
               >
                 {t(`status.${order.status}`)}
               </span>
+              {order.labelsVoided && (
+                <span className="badge badge-lg badge-warning ms-2" data-testid="labels-voided">
+                  {t("shippedLabels.badge")}
+                </span>
+              )}
             </dd>
             <dt className="sr-only">{t("order.priority")}</dt>
             <dd>

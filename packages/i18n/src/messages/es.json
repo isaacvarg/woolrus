@@ -2085,6 +2085,7 @@
       "notOffered": "La paquetería no ofrece los servicios activados para este envío, desde esta dirección de origen o hacia esta dirección. Revisa qué servicios están activados en Ajustes → Envíos.",
       "addressRejected": "La paquetería rechazó la dirección de destino o de origen. Revisa ambas direcciones.",
       "unavailable": "No se pudo conectar con el proveedor de envíos. Inténtalo de nuevo en un minuto.",
+      "labelNotVoidableHere": "Esta etiqueta no se puede anular ni dar de baja aquí: su pedido no está en control de calidad, Listo ni Completado, o es una etiqueta de devolución.",
       "labelNotStuck": "La anulación de la etiqueta no fue rechazada ni está pendiente, así que no hay nada que reintentar ni dar de baja.",
       "timeout": "El proveedor de envíos tardó demasiado en responder. Inténtalo de nuevo en un minuto.",
       "hsCodeInvalid": "Usa de 6 a 10 dígitos; los puntos están bien, p. ej. 3401.11.",
@@ -2699,6 +2700,18 @@
     "lots": "Lotes",
     "lotsInPackage": "Lotes en el paquete {number}",
     "lotWithStatus": "{count} del lote {lot}, {status}"
+  },
+  "shippedLabels": {
+    "badge": "Etiquetas anuladas",
+    "title": "Anular etiquetas enviadas",
+    "intro": "El pedido ya se envió. Anular o dar de baja una etiqueta lo deja en Completado.",
+    "void": "Anular etiqueta",
+    "voidTitle": "¿Anular esta etiqueta enviada?",
+    "voidBody": "Se le pide al transportista que reembolse la etiqueta, y el paquete ya no puede viajar con ella. WooCommerce no cambia.",
+    "onManifest": "Esta etiqueta está en el manifiesto de {carrier} del {date}.",
+    "refused": "Rechazada: {reason}",
+    "writeOffBody": "Hazlo solo después de consultar al transportista: Woolrus no le pedirá que anule la etiqueta. La etiqueta deja de contar como activa y su costo queda en los reportes.",
+    "keep": "Cancelar"
   },
   "stuckLabels": {
     "title": "Etiquetas que no se pudieron anular",

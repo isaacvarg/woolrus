@@ -620,7 +620,7 @@ export async function voidReturnLabel(
     db,
     actor,
     { labelId, reason },
-    { now, providers: deps.providers, timeoutMs },
+    { now, providers: deps.providers, timeoutMs, forReturn: true },
   );
   return loadReturn(db, returnId);
 }
@@ -675,6 +675,7 @@ export async function voidLiveReturnLabel(
       now: options.now,
       providers: deps.providers,
       timeoutMs: options.timeoutMs ?? VOID_TIMEOUT_MS,
+      forReturn: true,
     },
   );
   if (status !== "VOIDED") throw new AppError("CONFLICT", "errors.returns.voidRefused");
