@@ -179,8 +179,10 @@ export function planRefundCalls(
     refundCents: line.amount.netCents,
     taxes: line.amount.taxes,
   });
-  const restock = lines.filter((l) => l.restock).map(stored);
-  const others = lines.filter((l) => !l.restock && amountTotal(l.amount) > 0).map(stored);
+  const restock = mergeByLine(lines.filter((l) => l.restock).map(stored));
+  const others = mergeByLine(
+    lines.filter((l) => !l.restock && amountTotal(l.amount) > 0).map(stored),
+  );
   const shipLine =
     shipping && amountTotal(shipping) > 0
       ? {
@@ -212,6 +214,29 @@ export function planRefundCalls(
       lines: group.lines,
     };
   });
+}
+
+/**
+ * One entry per order line: rows split by lot or condition are summed (units, cents, each tax).
+ * WooCommerce keys a refund's lines by id, so a second entry with the same id would replace the first.
+ */
+function mergeByLine(lines: readonly StoredRefundLine[]): StoredRefundLine[] {
+  const merged = new Map<number, StoredRefundLine>();
+  for (const line of lines) {
+    const seen = merged.get(line.wooLineItemId);
+    if (!seen) {
+      merged.set(line.wooLineItemId, { ...line, taxes: line.taxes.map((t) => ({ ...t })) });
+      continue;
+    }
+    seen.quantity += line.quantity;
+    seen.refundCents += line.refundCents;
+    for (const tax of line.taxes) {
+      const same = seen.taxes.find((t) => t.id === tax.id);
+      if (same) same.cents += tax.cents;
+      else seen.taxes.push({ ...tax });
+    }
+  }
+  return [...merged.values()];
 }
 
 /** The marker that ends a refund's reason in WooCommerce: `[Woolrus R10234-1/1]`. */

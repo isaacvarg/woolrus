@@ -253,6 +253,29 @@ describe("amounts", () => {
       expect.objectContaining({ seq: 1, restockItems: false, amountCents: 500 }),
     ]);
   });
+
+  it("sends a line split by lot or condition once per call, its units and cents summed", () => {
+    // WooCommerce keys refund lines by id: a second entry with the same id replaces the first.
+    const taxed = (net: number, tax: number) => ({ netCents: net, taxes: [{ id: 1, cents: tax }] });
+    const lotA = { wooLineItemId: 1, quantity: 2, amount: taxed(1600, 132), restock: true };
+    const lotB = { wooLineItemId: 1, quantity: 1, amount: taxed(800, 66), restock: true };
+    const damagedA = { wooLineItemId: 2, quantity: 1, amount: taxed(500, 40), restock: false };
+    const damagedB = { wooLineItemId: 2, quantity: 1, amount: taxed(500, 41), restock: false };
+
+    const calls = planRefundCalls([lotA, damagedA, lotB, damagedB], null);
+    expect(calls.map((c) => [c.restockItems, c.amountCents, c.lines])).toEqual([
+      [
+        true,
+        2598,
+        [{ wooLineItemId: 1, quantity: 3, refundCents: 2400, taxes: [{ id: 1, cents: 198 }] }],
+      ],
+      [
+        false,
+        1081,
+        [{ wooLineItemId: 2, quantity: 2, refundCents: 1000, taxes: [{ id: 1, cents: 81 }] }],
+      ],
+    ]);
+  });
 });
 
 describe("refundProposal", () => {

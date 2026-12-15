@@ -437,13 +437,15 @@ export class FakeStoreAdapter implements StoreAdapter {
   #addRefund(orderId: number, input: CreateRefundInput): Json {
     const order = this.#order(orderId);
     const left = this.#refundable(order);
+    // WooCommerce keys a refund's lines by id: a repeated id replaces the earlier entry.
+    const lineItems = [...new Map(input.lineItems.map((line) => [line.id, line])).values()];
     const refund: Json = {
       id: this.#nextId++,
       amount: formatCents(input.amountCents),
       reason: input.reason,
       refunded_payment: input.apiRefund,
       restock_items: input.restockItems,
-      line_items: input.lineItems.map((line) => ({
+      line_items: lineItems.map((line) => ({
         id: line.id,
         quantity: line.quantity,
         refund_total: formatCents(line.refundCents),
@@ -452,7 +454,7 @@ export class FakeStoreAdapter implements StoreAdapter {
     };
     this.#refunds.set(orderId, [...(this.#refunds.get(orderId) ?? []), refund]);
     if (input.restockItems) {
-      for (const line of input.lineItems) {
+      for (const line of lineItems) {
         const item = (order.line_items as Json[]).find((l) => l.id === line.id);
         if (!item || line.quantity <= 0) continue;
         const variationId = item.variation_id as number;
