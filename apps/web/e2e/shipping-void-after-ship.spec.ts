@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
 import { chooseOrderAction, deleteCreatedOrders } from "./support/orders";
@@ -140,6 +140,80 @@ test("an admin checks shipped labels at ShipStation: one is still active, one wa
     await rows.nth(1).getByRole("button", { name: "Check at ShipStation" }).click();
     await expect(rows).toHaveCount(1);
     const row = await db.shippingLabel.findUniqueOrThrow({ where: { id: voided } });
+    expect(row).toMatchObject({ status: "VOIDED", voidReason: "Voided at provider" });
+  });
+});
+
+/** Forces the order to QA from its menu, leaving the dialog open when that is refused. */
+async function forceToQa(page: Page) {
+  await chooseOrderAction(page, "Force status");
+  const dialog = page.getByRole("dialog", { name: "Force status" });
+  await dialog.getByText("QA", { exact: true }).click();
+  await dialog.getByLabel("Reason").fill("Label voided in ShipStation");
+  await dialog.getByRole("button", { name: "Force status" }).click();
+  return dialog;
+}
+
+test("force status refused for a live label leads to voiding it and back to the QA queue (A1-9)", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await withShipStation(async () => {
+    const o = await shippingOrder({ status: "COMPLETED" });
+    made.push(o);
+    await signInAs(page, ["ADMIN"]);
+    await page.goto(`/orders/${o.order.id}`);
+
+    const refused = await forceToQa(page);
+    const live = refused.getByTestId("force-status-labels").getByRole("listitem");
+    await expect(live).toHaveCount(1);
+    await expect(live).toContainText("Box 1");
+    await expect(live).toContainText("ShipStation");
+    await refused.getByRole("button", { name: "Void labels and send back" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Void labels and send back" });
+    await dialog.getByText("QA", { exact: true }).click();
+    await dialog.getByLabel("Reason").fill("Customer wants it faster");
+    await dialog.getByRole("button", { name: "Void and send back" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByTestId("order-status")).toHaveText("QA");
+
+    await page.goto("/queue/qa");
+    await page.getByRole("searchbox", { name: "Search orders" }).fill(o.token);
+    await expect(page.getByRole("row", { name: new RegExp(o.order.number) })).toBeVisible();
+    const row = await db.shippingLabel.findUniqueOrThrow({ where: { id: o.labelIds[0] } });
+    expect(row.status).toBe("VOIDED");
+    expect(
+      await db.shippingRate.count({
+        where: { rateSet: { packages: { some: { package: { orderId: o.order.id } } } } },
+      }),
+    ).toBe(0);
+  });
+});
+
+test("force status goes through once a label voided outside is checked at ShipStation (A1-9)", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await withShipStation(async () => {
+    const o = await shippingOrder({ status: "COMPLETED" });
+    made.push(o);
+    const id = o.labelIds[0] as string;
+    await db.shippingLabel.update({
+      where: { id },
+      data: { providerLabelId: `se-voided-${id}` },
+    });
+    await signInAs(page, ["ADMIN"]);
+    await page.goto(`/orders/${o.order.id}`);
+
+    const dialog = await forceToQa(page);
+    await dialog.getByRole("button", { name: "Check at ShipStation" }).click();
+    await expect(dialog).toContainText("No label is live any more");
+    // The status and reason are still filled in.
+    await dialog.getByRole("button", { name: "Force status" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("order-status")).toHaveText("QA");
+    const row = await db.shippingLabel.findUniqueOrThrow({ where: { id } });
     expect(row).toMatchObject({ status: "VOIDED", voidReason: "Voided at provider" });
   });
 });

@@ -2726,6 +2726,10 @@
     "to": "Devolver a",
     "confirm": "Anular y devolver"
   },
+  "forceLabels": {
+    "refused": "Estas etiquetas siguen activas, así que el pedido aún no se puede mover. Si alguna ya se anuló con el proveedor, consúltala allí.",
+    "noneLive": "Ya no hay etiquetas activas. Vuelve a forzar el estado para mover el pedido."
+  },
   "checkLabel": {
     "check": "Consultar en {provider}",
     "active": "Sigue activa en {provider}",

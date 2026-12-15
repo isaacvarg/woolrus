@@ -17,6 +17,7 @@ import {
 } from "../adapters/shipping/provider";
 import { createShippingProviders } from "../adapters/shipping/registry";
 import { recordAudit } from "../audit";
+import { packageOwner } from "../combine/queries";
 import { AppError, notFound } from "../errors";
 import { type Actor, assertCan, can } from "../permissions";
 import {
@@ -189,6 +190,7 @@ export async function checkLabelAtProvider(
 /**
  * The order's labels the caller may check at their provider now: live, at a status where they may
  * act on labels, and bought from a provider with a lookup. Screens offer the check only on these.
+ * Any order of a combined order answers with the lead's labels.
  */
 export async function checkableLabels(
   db: Db,
@@ -198,7 +200,7 @@ export async function checkableLabels(
 ): Promise<CheckableLabel[]> {
   assertActsOnLabels(actor);
   const order = await db.order.findUnique({
-    where: { id: orderId },
+    where: { id: await packageOwner(db, orderId) },
     select: {
       status: true,
       shippingLabels: {
@@ -246,7 +248,8 @@ export async function stuckLabels(
 
 /**
  * A Completed order's labels that are still live, for an admin to void or write off, each with the
- * carrier manifest it's on. Empty for an order in any other status.
+ * carrier manifest it's on. Empty for an order in any other status. Any order of a combined order
+ * answers with the lead's labels, as force status is refused for them from any.
  */
 export async function shippedLabels(
   db: Db,
@@ -256,13 +259,14 @@ export async function shippedLabels(
   assertCan(actor, "label.voidShipped");
   const labels = await db.shippingLabel.findMany({
     where: {
-      orderId,
+      orderId: await packageOwner(db, orderId),
       order: { status: "COMPLETED" },
       status: { in: ["ACTIVE", ...stuckStatuses] },
     },
     select: {
       id: true,
       status: true,
+      provider: true,
       carrierCode: true,
       serviceCode: true,
       trackingNumber: true,
@@ -282,6 +286,7 @@ export async function shippedLabels(
     id: l.id,
     packageNumbers: boxesOf(l).map((b) => b.number),
     status: l.status as ShippedLabel["status"],
+    provider: l.provider,
     carrierCode: l.carrierCode,
     serviceCode: l.serviceCode,
     trackingNumber: l.trackingNumber,
