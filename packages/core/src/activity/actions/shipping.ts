@@ -58,6 +58,8 @@ export const shippingActions = defineActions({
   "label.voidRejected": { category: "shipping", groups: false },
   "label.markNotBought": { category: "shipping", groups: false, describe: typedReason },
   "label.writeOff": { category: "shipping", groups: false, describe: typedReason },
+  /** Void and send back (SPEC-shipping A1): the force-status move beside it says where to. */
+  "order.reopenShipped": { category: "shipping", groups: false, describe: typedReason },
   /** One row per order per print: the order's labels in it. One label is the target. */
   "label.print": {
     category: "shipping",

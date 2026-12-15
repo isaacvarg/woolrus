@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { createDb } from "@woolrus/db";
 import { signInAs } from "./support/auth";
-import { deleteCreatedOrders } from "./support/orders";
+import { chooseOrderAction, deleteCreatedOrders } from "./support/orders";
 import { type ShippingOrder, shippingOrder, withShipStation } from "./support/shipping";
 
 // SPEC-shipping amendment 1: an admin works on a Completed order's labels, against the fake providers.
@@ -71,5 +71,48 @@ test("an admin voids one shipped label and writes off the other; the order reads
       });
       await db.manifest.delete({ where: { id: manifest.id } });
     }
+  });
+});
+
+test("an admin voids the labels and sends the order back to QA, writing off the one refused", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await withShipStation(async () => {
+    const o = await shippingOrder({ status: "COMPLETED", labels: ["ACTIVE", "ACTIVE"] });
+    made.push(o);
+    // A provider that can't void from here refuses its label.
+    await db.shippingLabel.update({
+      where: { id: o.labelIds[1] as string },
+      data: { provider: "BRIDGE_SOURCE" },
+    });
+    await signInAs(page, ["ADMIN"]);
+    await page.goto(`/orders/${o.order.id}`);
+    await chooseOrderAction(page, "Void labels and send back");
+
+    const dialog = page.getByRole("dialog", { name: "Void labels and send back" });
+    await expect(dialog.getByTestId("send-back-labels").getByRole("listitem")).toHaveCount(2);
+    await expect(dialog).toContainText("WooCommerce keeps the order Completed");
+    await dialog.getByText("QA", { exact: true }).click();
+    await dialog.getByLabel("Reason").fill("Customer wants it faster");
+    await dialog.getByRole("button", { name: "Void and send back" }).click();
+
+    await expect(dialog).toContainText("still live");
+    await expect(page.getByTestId("order-status")).toHaveText("Completed");
+    await expect(dialog).toContainText("This provider can't void labels from here");
+    await dialog.getByRole("button", { name: "Write off" }).click();
+    const writingOff = page.getByRole("dialog", { name: "Write off this label?" });
+    await writingOff.getByLabel("Reason").fill("In transit");
+    await writingOff.getByRole("button", { name: "Write off label" }).click();
+
+    await expect(dialog).toContainText("No label is live");
+    await dialog.getByRole("button", { name: "Void and send back" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("order-status")).toHaveText("QA");
+    expect(
+      await db.shippingRate.count({
+        where: { rateSet: { packages: { some: { package: { orderId: o.order.id } } } } },
+      }),
+    ).toBe(0);
   });
 });

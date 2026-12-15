@@ -876,6 +876,7 @@
       "resume": "Reanudar",
       "cancel": "Cancelar pedido",
       "forceStatus": "Forzar estado",
+      "reopenShipped": "Anular etiquetas y devolver",
       "claim": "Reclamar",
       "release": "Liberar",
       "takeOver": "Tomar el pedido",
@@ -2712,6 +2713,16 @@
     "refused": "Rechazada: {reason}",
     "writeOffBody": "Hazlo solo después de consultar al transportista: Woolrus no le pedirá que anule la etiqueta. La etiqueta deja de contar como activa y su costo queda en los reportes.",
     "keep": "Cancelar"
+  },
+  "sendBack": {
+    "title": "Anular etiquetas y devolver",
+    "willVoid": "Se anularán estas etiquetas con el transportista:",
+    "noneLive": "No hay etiquetas activas, así que no queda nada por anular.",
+    "stillLive": "Estas etiquetas siguen activas, así que el pedido sigue en Completado. Reintenta la anulación o dalas de baja y vuelve a devolver el pedido.",
+    "combined": "Se devuelve todo el pedido combinado: {numbers}.",
+    "store": "WooCommerce mantiene el pedido como completado hasta que se envíe de nuevo.",
+    "to": "Devolver a",
+    "confirm": "Anular y devolver"
   },
   "stuckLabels": {
     "title": "Etiquetas que no se pudieron anular",
