@@ -32,10 +32,6 @@ test.afterAll(async () => {
   ];
   await db.order.updateMany({ where: { groupId: { in: groupIds } }, data: { groupId: null } });
   await db.orderGroup.deleteMany({ where: { id: { in: groupIds } } });
-  // Labels keep their order (Restrict): drop them before the orders.
-  await db.shippingLabel.deleteMany({
-    where: { order: { customerName: { startsWith: "E2E combine " } } },
-  });
   await deleteCreatedOrders();
 });
 

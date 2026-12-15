@@ -5,7 +5,7 @@ import { signInAs } from "./support/auth";
 import { openNav } from "./support/nav";
 import { deleteCreatedOrders } from "./support/orders";
 import { qaJourneyOrder } from "./support/qa";
-import { withSettingsLock } from "./support/settings-lock";
+import { withSettings, withSettingsLock } from "./support/settings-lock";
 import {
   enableShipStation,
   fakeStoreFor,
@@ -119,7 +119,10 @@ test("print three Ready orders, reprint a label, ship them confirming the unprin
 
   // The worker's woo.push (fake store): the order page says so and lists the tracking numbers.
   const { store, wooId } = await fakeStoreFor(b.order.id);
-  expect(await pushToWoo(db, store, { orderId: b.order.id })).toEqual({ outcome: "succeeded" });
+  // Tracking off, whatever another worker's test has it at, so the numbers go in a note.
+  await withSettings({ wooTrackingEnabled: false }, async () => {
+    expect(await pushToWoo(db, store, { orderId: b.order.id })).toEqual({ outcome: "succeeded" });
+  });
   expect((await store.getOrder(wooId))?.status).toBe("completed");
   await page.goto(`/orders/${b.order.id}?tab=shipping`);
   await expect(page.getByText("Sent to Woo")).toBeVisible();

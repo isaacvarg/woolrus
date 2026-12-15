@@ -11,12 +11,7 @@ import { fakeStoreFor } from "./support/shipping";
 // three boxes are alike, so their groupings are "1+2 · 3", "1+2+3" and one per box.
 
 const db = createDb();
-test.afterAll(async () => {
-  await db.shippingLabel.deleteMany({
-    where: { order: { customerName: { startsWith: "E2E " } } },
-  });
-  await deleteCreatedOrders();
-});
+test.afterAll(deleteCreatedOrders);
 
 /** A grouping quoted at `amountCents` on Demo Ground, as `rates.groups` writes it. */
 async function groupRate(

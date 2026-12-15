@@ -198,10 +198,13 @@ async function rushOrderProduct() {
 /**
  * Removes the orders this worker created (lines, events and packages cascade), so the dev stack's
  * queues keep showing the demo orders. Workers are separate processes, so another project's
- * orders are never touched while its tests still use them.
+ * orders are never touched while its tests still use them. Their labels go first: labels keep their
+ * order (Restrict).
  */
 export async function deleteCreatedOrders() {
-  await db.order.deleteMany({ where: { id: { in: created.splice(0) } } });
+  const ids = created.splice(0);
+  await db.shippingLabel.deleteMany({ where: { orderId: { in: ids } } });
+  await db.order.deleteMany({ where: { id: { in: ids } } });
   await db.product.deleteMany({ where: { id: { in: createdProducts.splice(0) } } });
 }
 

@@ -123,8 +123,13 @@ test("the range lives in the URL, survives a reload, and Spend opens Real orders
   const picker = page.getByRole("button", { name: /Date range/ });
   await expect(picker).toContainText("Last 7 days");
 
-  await picker.click();
-  await page.getByRole("option", { name: "Last 30 days" }).click();
+  // The redirect's page can show before it hydrates, and a click that early is lost.
+  const last30 = page.getByRole("option", { name: "Last 30 days" });
+  await expect(async () => {
+    await picker.click();
+    await expect(last30).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await last30.click();
   await expect(page).toHaveURL("/reports/throughput?range=30d");
   await page.reload();
   await expect(page.getByRole("button", { name: /Date range/ })).toContainText("Last 30 days");

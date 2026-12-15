@@ -9,12 +9,7 @@ import { withSettingsLock } from "./support/settings-lock";
 // reason is shown with the selected rate. CI has no worker, so `runPurchase` runs the purchase job.
 
 const db = createDb();
-test.afterAll(async () => {
-  await db.shippingLabel.deleteMany({
-    where: { order: { customerName: { startsWith: "E2E " } } },
-  });
-  await deleteCreatedOrders();
-});
+test.afterAll(deleteCreatedOrders);
 
 test("QA picks the pricier rate with a reason; the label and the drawer carry it", async ({
   page,
