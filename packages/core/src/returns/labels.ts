@@ -382,6 +382,11 @@ class LabelPurchase {
     const shipment: RateRequest = { ...returnShipment(ctx, parcel), services: [service] };
 
     let attempted = label.purchaseAttemptedAt !== null;
+    if (label.purchaseAttemptedAt && this.inFlight(label.purchaseAttemptedAt)) {
+      // Another request is inside the paid call (or its lookup): a lookup now would miss the label
+      // it's buying, and claiming it again would buy a second one.
+      throw new AppError("CONFLICT", "errors.returns.labelInProgress");
+    }
     try {
       if (attempted) {
         // An earlier attempt may have bought it: look before buying, or never buy again.
@@ -439,6 +444,14 @@ class LabelPurchase {
       if (error.permanent || !attempted) return this.fail(label, error.messageKey, error.reason);
       return this.resolveLost(label, ctx, provider, error.messageKey);
     }
+  }
+
+  /**
+   * Whether an attempt may still be running: the paid call and the lookup after a lost answer each
+   * take up to `timeoutMs`; a minute more covers the rest of the request. Older is a crashed one.
+   */
+  private inFlight(attemptedAt: Date): boolean {
+    return this.now.getTime() - attemptedAt.getTime() < 2 * this.timeoutMs + 60_000;
   }
 
   /** The paid call ended without an answer: look the label up, or wait for a person. */

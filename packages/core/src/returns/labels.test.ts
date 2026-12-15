@@ -241,6 +241,39 @@ describe("buyReturnLabel", () => {
     });
   });
 
+  it("refuses a second Buy while the first is still inside the paid call, and buys once", async () => {
+    const s = await setup();
+    const [rate] = (await rates(s)).rates;
+    const purchase = s.shipstation.purchaseLabel.bind(s.shipstation);
+    let inside!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      inside = resolve;
+    });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    s.shipstation.purchaseLabel = async (input) => {
+      calls += 1;
+      if (calls === 1) {
+        inside();
+        await held;
+      }
+      return purchase(input);
+    };
+
+    const first = buy(s, rate?.id as string, "same-key");
+    await entered;
+    // A retry of the same request (or a second click) while the provider hasn't answered.
+    await expect(buy(s, rate?.id as string, "same-key")).rejects.toMatchObject({
+      messageKey: "errors.returns.labelInProgress",
+    });
+    release();
+    expect(await first).toMatchObject({ status: "LABEL_SENT", labels: [{ status: "ACTIVE" }] });
+    expect(purchaseCalls(s.shipstation)).toBe(1);
+  });
+
   it("marks the label failed with the provider's refusal", async () => {
     const s = await setup();
     const [rate] = (await rates(s)).rates;
