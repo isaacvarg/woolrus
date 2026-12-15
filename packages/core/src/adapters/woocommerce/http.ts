@@ -19,7 +19,7 @@ export type StoreConfig = { url: string; consumerKey: string; consumerSecret: st
 
 /** One HTTP attempt, for server logs. Deliberately has no room for headers, query or bodies. */
 export type StoreRequestLog = {
-  method: "GET" | "POST" | "PUT";
+  method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
   status: number | null;
   durationMs: number;
@@ -104,7 +104,7 @@ export function createStoreAdapter(
   ): Promise<Reply> => request(method, route, {}, body, opts) as Promise<Reply>;
 
   async function request(
-    method: "GET" | "POST" | "PUT",
+    method: "GET" | "POST" | "PUT" | "DELETE",
     route: string,
     params: Params,
     payload: unknown,
@@ -328,6 +328,11 @@ export function createStoreAdapter(
         tracking,
       );
       return { trackingId: parseShipmentTracking(body).trackingId };
+    },
+
+    async deleteShipmentTracking(orderId, trackingId) {
+      const route = `/orders/${orderId}/shipment-trackings/${encodeURIComponent(trackingId)}`;
+      await request("DELETE", route, {}, undefined, { ...tracking, allowNotFound: true });
     },
 
     async listRefunds(orderId) {

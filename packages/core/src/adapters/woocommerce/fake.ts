@@ -391,6 +391,13 @@ export class FakeStoreAdapter implements StoreAdapter {
     return { trackingId: item.tracking_id as string };
   }
 
+  async deleteShipmentTracking(orderId: number, trackingId: string): Promise<void> {
+    this.#call("deleteShipmentTracking", orderId, trackingId);
+    this.#requireTracking(orderId);
+    const kept = (this.#trackings.get(orderId) ?? []).filter((t) => t.tracking_id !== trackingId);
+    this.#trackings.set(orderId, kept);
+  }
+
   async listRefunds(orderId: number): Promise<WooRefund[]> {
     this.#call("listRefunds", orderId);
     this.#order(orderId, "notFound");

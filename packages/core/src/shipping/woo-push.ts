@@ -22,6 +22,10 @@ import { trackingProvider } from "./tracking-provider";
 // note, matched by tracking number so a retry adds nothing twice; the switch is read when the job
 // reaches that step.
 
+// Re-ship (SPEC-shipping "Re-ship and WooCommerce"): an order sent back after shipping is pushed again.
+// Tracking on, its dead labels' items are deleted before the new ones are added; off, the new note
+// says the earlier numbers are no longer used.
+
 // Freight (SPEC-freight "Picked up"): a picked-up booking stands in for the labels. Its BOL is the
 // tracking number: one AST item when tracking is on and the carrier has an AST provider, otherwise
 // one tracking note with the carrier, the BOL and its tracking link.
@@ -115,6 +119,7 @@ function notePoster(store: StoreAdapter, wooId: number) {
   const stored = async () => (existing ??= await store.listOrderNotes(wooId));
   return {
     claim: (id: number) => claimed.add(id),
+    customerNotes: async () => (await stored()).filter((n) => n.customerNote).map((n) => n.note),
     post: async (text: string, customerNote: boolean): Promise<number> => {
       const match = (await stored()).find(
         (n) => n.note === text && n.customerNote === customerNote && !claimed.has(n.id),
@@ -156,10 +161,11 @@ async function pushLocked(db: Db, store: StoreAdapter, orderId: string): Promise
     select: { wooOrderId: true, wooTrackingNoteId: true },
   });
   const wooId = order.wooOrderId;
-  const { post, claim } = notePoster(store, wooId);
+  const { post, claim, customerNotes } = notePoster(store, wooId);
   if (order.wooTrackingNoteId !== null) claim(order.wooTrackingNoteId);
   const trackingOn = (await loadSettings(db)).wooTrackingEnabled;
   const freight = await pickedUpBooking(db, orderId);
+  if (trackingOn) await removeDeadTrackingItems(db, store, orderId, wooId);
   if (freight && trackingOn && freight.carrier.astProvider) {
     await pushFreightTrackingItem(store, wooId, freight);
   } else if (!freight && trackingOn) {
@@ -167,7 +173,8 @@ async function pushLocked(db: Db, store: StoreAdapter, orderId: string): Promise
   } else if (order.wooTrackingNoteId === null) {
     const text = freight ? freightNoteText(freight) : await trackingNoteText(db, orderId);
     if (text) {
-      const noteId = await post(text, true);
+      const replaces = await toldDeadNumbers(db, orderId, customerNotes);
+      const noteId = await post(replaces ? `${REPLACED_LINE}\n${text}` : text, true);
       await db.order.update({ where: { id: orderId }, data: { wooTrackingNoteId: noteId } });
     }
   }
@@ -255,6 +262,80 @@ async function numberedBoxes(db: Db, orderId: string) {
         a.package.number - b.package.number ||
         a.label.createdAt.getTime() - b.label.createdAt.getTime(),
     );
+}
+
+/**
+ * The boxes of voided and written-off labels whose numbers this order's WooCommerce order may still
+ * show. They are the owner's, and those of a combined order it was split out of since: boxes and
+ * their labels stay with that group's lead. Wider than what was pushed, so callers check the store.
+ */
+async function deadBoxes(db: Db, orderId: string) {
+  const left = await db.orderGroup.findMany({
+    where: { formerMemberIds: { has: orderId } },
+    select: { leadOrderId: true },
+  });
+  const owners = [await packageOwner(db, orderId), ...left.map((g) => g.leadOrderId)];
+  const links = await db.shippingLabelPackage.findMany({
+    where: {
+      trackingNumber: { not: null },
+      label: { status: { in: ["VOIDED", "WRITTEN_OFF"] }, orderId: { in: owners } },
+    },
+    select: {
+      labelId: true,
+      trackingNumber: true,
+      wooTrackingId: true,
+      label: { select: { orderId: true, wooTrackingRemovedAt: true } },
+    },
+  });
+  return links.map((l) => ({ ...l, trackingNumber: l.trackingNumber ?? "" }));
+}
+
+/**
+ * Deletes the dead labels' tracking items from this WooCommerce order. Found by number in the
+ * order's own list, since a link stores only its owner's item id; so a combined order's members
+ * lose theirs too, an item whose add lost its response is caught, and a retry finds nothing left.
+ */
+async function removeDeadTrackingItems(
+  db: Db,
+  store: StoreAdapter,
+  orderId: string,
+  wooId: number,
+): Promise<void> {
+  const dead = await deadBoxes(db, orderId);
+  if (dead.length === 0) return;
+  const live = new Set((await numberedBoxes(db, orderId)).map((b) => b.trackingNumber));
+  const numbers = new Set(dead.map((b) => b.trackingNumber).filter((n) => !live.has(n)));
+  for (const item of await store.listShipmentTrackings(wooId)) {
+    if (numbers.has(item.trackingNumber)) {
+      await store.deleteShipmentTracking(wooId, item.trackingId);
+    }
+  }
+  // The stored ids are the owner's items: gone now, or someone removed them in the store before.
+  const removed = dead.filter((b) => b.wooTrackingId !== null && b.label.orderId === orderId);
+  await db.shippingLabel.updateMany({
+    where: { id: { in: removed.map((b) => b.labelId) }, wooTrackingRemovedAt: null },
+    data: { wooTrackingRemovedAt: new Date() },
+  });
+}
+
+const REPLACED_LINE = "The earlier tracking numbers for this order are no longer used.";
+
+/**
+ * True when the customer was given a number that is dead now: in an earlier customer note, or as a
+ * tracking item while tracking was on. A label voided before its order shipped was never shown.
+ */
+async function toldDeadNumbers(
+  db: Db,
+  orderId: string,
+  customerNotes: () => Promise<string[]>,
+): Promise<boolean> {
+  const dead = await deadBoxes(db, orderId);
+  if (dead.length === 0) return false;
+  if (dead.some((b) => b.wooTrackingId !== null && b.label.wooTrackingRemovedAt === null)) {
+    return true;
+  }
+  const notes = await customerNotes();
+  return dead.some((b) => notes.some((note) => note.includes(b.trackingNumber)));
 }
 
 const providerOf = (box: Awaited<ReturnType<typeof numberedBoxes>>[number]) =>

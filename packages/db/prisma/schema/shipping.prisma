@@ -408,56 +408,59 @@ enum LabelStatus {
 /// It ships for an order or a return (exactly one; check constraint in migration). The packages a
 /// label covers are its `ShippingLabelPackage` rows (SPEC-shipment-plans).
 model ShippingLabel {
-  id                  String               @id @default(uuid(7)) @db.Uuid
+  id                   String               @id @default(uuid(7)) @db.Uuid
   /// The order a package label ships for; null for return labels. Exactly one of orderId and returnId
   /// (hand-written CHECK). The packages it covers are its `packages` links.
-  orderId             String?              @map("order_id") @db.Uuid
-  returnId            String?              @map("return_id") @db.Uuid
-  status              LabelStatus
-  provider            ShippingProviderId
+  orderId              String?              @map("order_id") @db.Uuid
+  returnId             String?              @map("return_id") @db.Uuid
+  status               LabelStatus
+  provider             ShippingProviderId
   /// Sent to the provider so a retried purchase can never buy twice.
-  idempotencyKey      String               @unique @map("idempotency_key")
-  providerLabelId     String?              @map("provider_label_id")
-  providerShipmentId  String?              @map("provider_shipment_id")
+  idempotencyKey       String               @unique @map("idempotency_key")
+  providerLabelId      String?              @map("provider_label_id")
+  providerShipmentId   String?              @map("provider_shipment_id")
   /// The shipment's master tracking number (the first package's); each link has its package's own.
-  trackingNumber      String?              @map("tracking_number")
-  carrierCode         String               @map("carrier_code")
-  serviceCode         String               @map("service_code")
-  costCents           Int?                 @map("cost_cents")
-  currency            String               @db.Char(3)
-  format              String               @default("pdf")
-  pdfUrl              String?              @map("pdf_url")
-  pngUrl              String?              @map("png_url")
+  trackingNumber       String?              @map("tracking_number")
+  carrierCode          String               @map("carrier_code")
+  serviceCode          String               @map("service_code")
+  costCents            Int?                 @map("cost_cents")
+  currency             String               @db.Char(3)
+  format               String               @default("pdf")
+  pdfUrl               String?              @map("pdf_url")
+  pngUrl               String?              @map("png_url")
   /// Our copy of the label PDF, so printing never depends on the provider's URL.
-  storageKey          String?              @map("storage_key")
-  shipDate            DateTime?            @map("ship_date") @db.Date
+  storageKey           String?              @map("storage_key")
+  shipDate             DateTime?            @map("ship_date") @db.Date
   /// A message key (errors.*), never literal text.
-  error               String?
+  error                String?
   /// The provider's own words for a refused purchase (e.g. "Invalid phone number"), shown beside `error`.
-  errorReason         String?              @map("error_reason")
+  errorReason          String?              @map("error_reason")
   /// Set just before the provider call: the intent marker that lets a lost response be reconciled.
-  purchaseAttemptedAt DateTime?            @map("purchase_attempted_at") @db.Timestamptz(3)
+  purchaseAttemptedAt  DateTime?            @map("purchase_attempted_at") @db.Timestamptz(3)
   /// The exact account and service bought, so reporting and voids know where the label came from.
-  carrierId           String?              @map("carrier_id") @db.Uuid
-  serviceId           String?              @map("service_id") @db.Uuid
-  quotedAmountCents   Int?                 @map("quoted_amount_cents")
-  purchasedById       String?              @map("purchased_by_id") @db.Uuid
-  purchasedAt         DateTime?            @map("purchased_at") @db.Timestamptz(3)
+  carrierId            String?              @map("carrier_id") @db.Uuid
+  serviceId            String?              @map("service_id") @db.Uuid
+  quotedAmountCents    Int?                 @map("quoted_amount_cents")
+  purchasedById        String?              @map("purchased_by_id") @db.Uuid
+  purchasedAt          DateTime?            @map("purchased_at") @db.Timestamptz(3)
   // Printing is separate from shipping (FR-SHIP-11).
-  printCount          Int                  @default(0) @map("print_count")
-  lastPrintedAt       DateTime?            @map("last_printed_at") @db.Timestamptz(3)
-  voidedById          String?              @map("voided_by_id") @db.Uuid
-  voidRequestedAt     DateTime?            @map("void_requested_at") @db.Timestamptz(3)
-  voidedAt            DateTime?            @map("voided_at") @db.Timestamptz(3)
-  voidReason          String?              @map("void_reason")
-  manifestId          String?              @map("manifest_id") @db.Uuid
+  printCount           Int                  @default(0) @map("print_count")
+  lastPrintedAt        DateTime?            @map("last_printed_at") @db.Timestamptz(3)
+  voidedById           String?              @map("voided_by_id") @db.Uuid
+  voidRequestedAt      DateTime?            @map("void_requested_at") @db.Timestamptz(3)
+  voidedAt             DateTime?            @map("voided_at") @db.Timestamptz(3)
+  voidReason           String?              @map("void_reason")
+  /// When the push took the dead label's tracking items out of WooCommerce; its links keep their
+  /// `wooTrackingId` for history.
+  wooTrackingRemovedAt DateTime?            @map("woo_tracking_removed_at") @db.Timestamptz(3)
+  manifestId           String?              @map("manifest_id") @db.Uuid
   /// The logged quote the label was bought from; null for return labels and labels older than the log.
-  rateQuoteId         String?              @map("rate_quote_id") @db.Uuid
+  rateQuoteId          String?              @map("rate_quote_id") @db.Uuid
   /// Copied from the selected rate at purchase. Note only with reason OTHER (hand-written CHECK).
-  selectionReason     RateSelectionReason? @map("selection_reason")
-  selectionNote       String?              @map("selection_note")
-  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  selectionReason      RateSelectionReason? @map("selection_reason")
+  selectionNote        String?              @map("selection_note")
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   order         Order?                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
   return        ReturnRequest?         @relation(fields: [returnId], references: [id], onDelete: Restrict)

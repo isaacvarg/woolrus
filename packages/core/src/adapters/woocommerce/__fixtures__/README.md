@@ -32,6 +32,7 @@ AST's carrier list; without it a known provider comes back as `""`). `T=$U/../wc
 | `shipment-trackings.json` | `curl -u $A $T/orders/17/shipment-trackings` with both items above in place |
 | `shipment-trackings-no-order.json` | `curl -u $A $T/orders/99999/shipment-trackings` |
 | `shipment-tracking-rejected.json` | POST without `tracking_number` (400) |
+| `shipment-tracking-gone.json` | `curl -u $A -X DELETE $T/orders/17/shipment-trackings/<id>` a second time (404, recorded 2026-12-15); the first answers 200 with the deleted item, shaped like `shipment-tracking-created.json` |
 
 What the recordings show that the docs don't: a custom provider is read back with `tracking_provider: ""` (the link
 stays), so a retry matches items by tracking number; the provider list endpoint stays `[]`; a store without the
