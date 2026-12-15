@@ -41,6 +41,9 @@ export type WooPushResult =
   | { outcome: "succeeded" }
   | { outcome: "failed"; messageKey: ErrorCode };
 
+/** Matches the order only while it is still Completed by the shipment being pushed. */
+type Shipment = { id: string; status: "COMPLETED"; completedAt: Date | null };
+
 /**
  * Runs the push for one order. A transient store failure is recorded on the order and rethrown for
  * pg-boss to retry; a permanent one, or the last attempt, ends the order's push `FAILED` and returns.
@@ -54,16 +57,19 @@ export async function pushToWoo(
 ): Promise<WooPushResult> {
   const order = await db.order.findUnique({
     where: { id: orderId },
-    select: { status: true, wooPushStatus: true },
+    select: { status: true, wooPushStatus: true, completedAt: true },
   });
   if (order?.status !== "COMPLETED" || order.wooPushStatus !== "PENDING") {
     return { outcome: "skipped" };
   }
-  await db.order.update({ where: { id: orderId }, data: { wooPushAttempts: { increment: 1 } } });
+  // This shipment only: sent back meanwhile, the order is pushed again when it ships again, and
+  // nothing this run learned may stand for that one (SPEC-shipping "Re-ship and WooCommerce").
+  const shipment: Shipment = { id: orderId, status: "COMPLETED", completedAt: order.completedAt };
+  await db.order.updateMany({ where: shipment, data: { wooPushAttempts: { increment: 1 } } });
 
   try {
     if (!store) throw new StoreError("unauthorized", "WooCommerce isn't configured");
-    await push(db, store, orderId);
+    await push(db, store, shipment);
   } catch (error) {
     // Anything but a store failure is a bug or a database error: retry it, and on the last
     // attempt end FAILED so the order shows up in Push errors with a reason.
@@ -72,14 +78,15 @@ export async function pushToWoo(
       error instanceof StoreError ? error.messageKey : "errors.internal";
     const kind = error instanceof StoreError ? error.kind : "internal";
     if (error instanceof StoreError && transientKinds.includes(error.kind) && !finalAttempt) {
-      await db.order.update({ where: { id: orderId }, data: { wooPushError: messageKey } });
+      await db.order.updateMany({ where: shipment, data: { wooPushError: messageKey } });
       throw error;
     }
-    await db.$transaction(async (tx) => {
-      await tx.order.update({
-        where: { id: orderId },
+    const failed = await db.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: shipment,
         data: { wooPushStatus: "FAILED", wooPushError: messageKey },
       });
+      if (count === 0) return false;
       await recordAudit(tx, shippingActor, {
         entityType: "Order",
         entityId: orderId,
@@ -88,15 +95,17 @@ export async function pushToWoo(
         after: { error: messageKey, kind },
       });
       await notifyOrderChanged(tx, { id: orderId, status: "COMPLETED" });
+      return true;
     });
-    return { outcome: "failed", messageKey };
+    return failed ? { outcome: "failed", messageKey } : { outcome: "skipped" };
   }
 
-  await db.$transaction(async (tx) => {
-    await tx.order.update({
-      where: { id: orderId },
+  const succeeded = await db.$transaction(async (tx) => {
+    const { count } = await tx.order.updateMany({
+      where: shipment,
       data: { wooPushStatus: "SUCCEEDED", wooPushedAt: new Date(), wooPushError: null },
     });
+    if (count === 0) return false;
     await recordAudit(tx, shippingActor, {
       entityType: "Order",
       entityId: orderId,
@@ -104,8 +113,9 @@ export async function pushToWoo(
       orderId,
     });
     await notifyOrderChanged(tx, { id: orderId, status: "COMPLETED" });
+    return true;
   });
-  return { outcome: "succeeded" };
+  return { outcome: succeeded ? "succeeded" : "skipped" };
 }
 
 /**
@@ -151,11 +161,12 @@ async function withNotesLock<T>(db: Db, orderId: string, fn: () => Promise<T>): 
   );
 }
 
-async function push(db: Db, store: StoreAdapter, orderId: string): Promise<void> {
-  await withNotesLock(db, orderId, () => pushLocked(db, store, orderId));
+async function push(db: Db, store: StoreAdapter, shipment: Shipment): Promise<void> {
+  await withNotesLock(db, shipment.id, () => pushLocked(db, store, shipment));
 }
 
-async function pushLocked(db: Db, store: StoreAdapter, orderId: string): Promise<void> {
+async function pushLocked(db: Db, store: StoreAdapter, shipment: Shipment): Promise<void> {
+  const orderId = shipment.id;
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
     select: { wooOrderId: true, wooTrackingNoteId: true },
@@ -175,7 +186,7 @@ async function pushLocked(db: Db, store: StoreAdapter, orderId: string): Promise
     if (text) {
       const replaces = await toldDeadNumbers(db, orderId, customerNotes);
       const noteId = await post(replaces ? `${REPLACED_LINE}\n${text}` : text, true);
-      await db.order.update({ where: { id: orderId }, data: { wooTrackingNoteId: noteId } });
+      await db.order.updateMany({ where: shipment, data: { wooTrackingNoteId: noteId } });
     }
   }
 

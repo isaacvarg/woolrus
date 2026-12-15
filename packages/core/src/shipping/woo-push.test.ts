@@ -465,6 +465,53 @@ describe("pushToWoo after a re-ship (SPEC-shipping A1-7)", () => {
     expect(store.notesOf(wooId)[0]?.note).toMatch(/^Your order has shipped:/);
   });
 
+  it.each(["only sent back", "shipped again too"])(
+    "a push overtaken by a send-back, %s, doesn't stand for the next one",
+    async (how) => {
+      const store = new FakeStoreAdapter();
+      const { order, wooId } = await shipped(store, ["OLD1"]);
+      await db.order.update({ where: { id: order.id }, data: { completedAt: new Date(1000) } });
+      const ship = async () => {
+        await reship(order.id, "NEW1");
+        await db.order.update({
+          where: { id: order.id },
+          data: { status: "COMPLETED", completedAt: new Date(2000) },
+        });
+      };
+      const complete = store.addOrderNote.bind(store);
+      vi.spyOn(store, "addOrderNote").mockImplementationOnce(async (...args) => {
+        await db.order.update({
+          where: { id: order.id },
+          data: { status: "QA", completedAt: null, wooTrackingNoteId: null },
+        });
+        if (how === "shipped again too") await ship();
+        return complete(...args);
+      });
+
+      expect(await pushToWoo(db, store, { orderId: order.id })).toEqual({ outcome: "skipped" });
+      expect(await state(order.id)).toMatchObject({
+        wooTrackingNoteId: null,
+        wooPushStatus: "PENDING",
+      });
+
+      if (how === "only sent back") await ship();
+      await pushToWoo(db, store, { orderId: order.id });
+      expect(store.notesOf(wooId).filter((n) => n.note.includes("NEW1"))).toHaveLength(1);
+      expect(await state(order.id)).toMatchObject({ wooPushStatus: "SUCCEEDED" });
+    },
+  );
+
+  it("keeps the item of a number that a live label has again", async () => {
+    const store = new FakeStoreAdapter();
+    await tracking(true);
+    const { order, wooId } = await shipped(store, ["SAME"]);
+    await pushToWoo(db, store, { orderId: order.id });
+    const [before] = store.trackingsOf(wooId);
+    await reship(order.id, "SAME");
+    await pushToWoo(db, store, { orderId: order.id });
+    expect(store.trackingsOf(wooId)).toEqual([before]);
+  });
+
   it.each(["still combined", "split out"])(
     "clears the old item from a combined order's member, %s",
     async (how) => {
