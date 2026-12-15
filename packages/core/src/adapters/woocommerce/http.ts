@@ -351,7 +351,7 @@ export function createStoreAdapter(
           amount: decimal(input.amountCents),
           reason: input.reason,
           api_refund: input.apiRefund,
-          restock_items: input.restockItems,
+          api_restock: input.restockItems,
           line_items: input.lineItems.map((line) => ({
             id: line.id,
             quantity: line.quantity,

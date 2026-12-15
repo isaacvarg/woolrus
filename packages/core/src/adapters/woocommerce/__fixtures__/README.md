@@ -70,5 +70,7 @@ What the recordings show that the docs don't: a refund WooCommerce refuses (a ga
 through the API, or `"Invalid refund amount."` for more than what's left) is a **500** with code
 `woocommerce_rest_cannot_create_order_refund`, so the adapter reads that code as `rejected` rather than the store
 being down. A 0 amount with `restock_items: true` is accepted and raises stock (107 → 109), which SPEC-returns open
-question 2 needed. Shipping is refunded as a `line_items` entry with the shipping line's id and quantity 0. Refund
+question 2 needed. Both were recorded with the wrong flag: wc/v3 reads `api_restock`, not
+`restock_items`, and a missing one means restock, so both restocked. Checked on 2026-12-14: a 0-amount refund of one
+unit with `"api_restock":false` left stock at 110, and the same with `true` raised it to 111. Shipping is refunded as a `line_items` entry with the shipping line's id and quantity 0. Refund
 line items come back with negative quantities and totals, and `refunded_payment` says whether the gateway paid out.

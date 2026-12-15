@@ -432,7 +432,8 @@ describe("refunds (recorded fixtures)", () => {
       amount: "29.00",
       reason: "Wrong scent [Woolrus R35-1/2]",
       api_refund: true,
-      restock_items: false,
+      // wc/v3 reads `api_restock`; a missing one means "restock" (RestApiParameterUtil).
+      api_restock: false,
       line_items: [
         {
           id: 32,
