@@ -487,7 +487,7 @@ class LabelPurchase {
     throw new AppError("CONFLICT", unknownKey);
   }
 
-  /** Records the bought label, moves the return to `LABEL_SENT`, then copies the PDF. */
+  /** Records the bought label, moves an Approved return to `LABEL_SENT`, then copies the PDF. */
   private async bought(label: Label, ctx: LabelContext, purchased: PurchasedLabel): Promise<void> {
     const url = "url" in purchased.document ? purchased.document.url : null;
     const costCents = purchased.costCents ?? label.quotedAmountCents;
@@ -515,7 +515,9 @@ class LabelPurchase {
         where: { id: ctx.returnId },
         select: { status: true },
       });
-      if (current.status !== "LABEL_SENT") {
+      // Only from Approved: a parcel received (or a return ended) while the paid call was out keeps
+      // its status, and the label it paid for is still recorded.
+      if (current.status === "APPROVED") {
         assertReturnTransition(current.status, "LABEL_SENT");
         await tx.returnRequest.update({
           where: { id: ctx.returnId },

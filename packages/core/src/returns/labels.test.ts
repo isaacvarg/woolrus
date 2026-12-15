@@ -9,6 +9,7 @@ import type { RateRequest } from "../adapters/shipping/provider";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import type { Actor } from "../permissions";
 import { buyReturnLabel, returnLabelPdf, returnRates } from "./labels";
+import { receiveReturn } from "./receive";
 import { startReturn } from "./service";
 
 const db: Db = testDb();
@@ -271,6 +272,42 @@ describe("buyReturnLabel", () => {
     });
     release();
     expect(await first).toMatchObject({ status: "LABEL_SENT", labels: [{ status: "ACTIVE" }] });
+    expect(purchaseCalls(s.shipstation)).toBe(1);
+  });
+
+  it("records a label bought while the parcel was being received, and leaves the return received", async () => {
+    const s = await setup();
+    const [rate] = (await rates(s)).rates;
+    const purchase = s.shipstation.purchaseLabel.bind(s.shipstation);
+    let inside!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      inside = resolve;
+    });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    s.shipstation.purchaseLabel = async (input) => {
+      inside();
+      await held;
+      return purchase(input);
+    };
+
+    const bought = buy(s, rate?.id as string);
+    await entered;
+    const packer = await createActor(db, ["PACKER"]);
+    await receiveReturn(db, packer, {
+      returnId: s.view.id,
+      lines: [{ orderItemId: s.items[0]?.id as string, quantity: 1, condition: "UNOPENED" }],
+      done: false,
+      idempotencyKey: key(),
+    });
+    release();
+
+    expect(await bought).toMatchObject({
+      status: "RECEIVED",
+      labels: [{ status: "ACTIVE", downloadable: true }],
+    });
     expect(purchaseCalls(s.shipstation)).toBe(1);
   });
 
