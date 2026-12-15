@@ -49,6 +49,9 @@ type Method = Exclude<keyof StoreAdapter, symbol>;
 const PER_PAGE = 100;
 const START = new Date("2026-10-01T12:00:00Z");
 
+/** WooCommerce's own payment gateways that can't refund through the API. */
+const OFFLINE_GATEWAYS = new Set(["cod", "bacs", "cheque"]);
+
 export class FakeStoreAdapter implements StoreAdapter {
   readonly calls: { method: Method; args: unknown[] }[] = [];
   units: { weight: WeightUnit; dimension: DimensionUnit };
@@ -401,6 +404,11 @@ export class FakeStoreAdapter implements StoreAdapter {
     const order = this.#order(orderId, "notFound");
     // WooCommerce: "Invalid refund amount." for more than what's left (a 500, read as rejected).
     if (input.amountCents < 0 || input.amountCents > this.#refundable(order)) {
+      throw new StoreError("rejected", `POST /orders/${orderId}/refunds: 500`, 500);
+    }
+    // With `api_refund` WooCommerce asks the gateway whatever the amount, 0 included; the offline
+    // gateways can't refund through it ("does not support automatic refunds", a 500).
+    if (input.apiRefund && OFFLINE_GATEWAYS.has(String(order.payment_method ?? ""))) {
       throw new StoreError("rejected", `POST /orders/${orderId}/refunds: 500`, 500);
     }
     const refund = this.#addRefund(orderId, input);

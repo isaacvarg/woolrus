@@ -31,13 +31,17 @@ const key = () => crypto.randomUUID();
  */
 async function setup(
   rows: ((ids: { candle: string; diffuser: string }) => ReceiveLineInput[]) | null = null,
-  { status = "INSPECTED" as "INSPECTED" | "UNANNOUNCED" } = {},
+  {
+    status = "INSPECTED" as "INSPECTED" | "UNANNOUNCED",
+    paymentMethod = "stripe",
+  }: { status?: "INSPECTED" | "UNANNOUNCED"; paymentMethod?: string } = {},
 ) {
   const store = new FakeStoreAdapter();
   const candle = store.addProduct({ name: "Candle", price: "8.00", stock_quantity: 10 });
   const diffuser = store.addProduct({ name: "Diffuser", price: "24.00", stock_quantity: 5 });
   const woo = store.addOrder({
     status: "completed",
+    payment_method: paymentMethod,
     total: "53.00",
     lines: [
       { product: candle.id, quantity: 3 },
@@ -208,6 +212,18 @@ describe.each([
         { rmaNumber: "R10234-1", status, reason: "Used, outside the policy", restockUnits: 2 },
       ],
     ]);
+  });
+
+  it("restocks an order paid by a gateway that can't refund (cash on delivery), with no gateway call", async () => {
+    const s = await setup(null, { paymentMethod: "cod" });
+    await end(s);
+    await runJobs(s);
+
+    expect((await rows(s.returnId)).map((r) => [r.status, r.error])).toEqual([["SUCCEEDED", null]]);
+    expect(s.store.refundsOf(s.woo.id).map((r) => [r.amount, r.refunded_payment])).toEqual([
+      ["0.00", false],
+    ]);
+    expect(s.store.stockOf(s.candle.id)).toBe(12);
   });
 
   it("makes no refund at all when nothing restocks, from an Unannounced return", async () => {

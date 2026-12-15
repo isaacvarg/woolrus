@@ -567,7 +567,9 @@ export async function makeReturnRefund(
           await store.createRefund(wooOrderId, {
             amountCents: row.amountCents,
             reason: refundReason(row.reason, ret.rmaNumber, row.seq),
-            apiRefund: true,
+            // Only with money: WooCommerce asks the gateway even for 0, and a gateway that
+            // can't refund (cash on delivery) would refuse a restock-only call.
+            apiRefund: row.amountCents > 0,
             restockItems: row.restockItems,
             lineItems: (row.lines as unknown as StoredRefundLine[]).map(
               (line): RefundLineInput => ({
