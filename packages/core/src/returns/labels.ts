@@ -353,7 +353,10 @@ class LabelPurchase {
       if (label.storageKey === null) await this.copyPdf(label);
       return;
     }
-    // A replay of a refused purchase: the return shows the label and why.
+    // A replay of a refused purchase answers with the same refusal, not a success that bought nothing.
+    if (label.status === "PURCHASE_FAILED") {
+      throw new AppError("CONFLICT", (label.error ?? "errors.qa.providerUnavailable") as ErrorCode);
+    }
     if (label.status !== "PURCHASING") return;
     if (label.error === unknownKey) throw new AppError("CONFLICT", unknownKey);
     const quote = label.rateQuote;

@@ -345,14 +345,18 @@ describe("buyReturnLabel", () => {
     expect(audit).toMatchObject({ entityId: label.id, orderId: s.order.id });
   });
 
-  it("marks the label failed with the provider's refusal", async () => {
+  it("marks the label failed with the provider's refusal, and a replay gets the same refusal", async () => {
     const s = await setup();
     const [rate] = (await rates(s)).rates;
     s.shipstation.purchaseLabel = async () => {
       throw new ShippingError("rejected", "purchaseLabel 400", 400, "Invalid phone number");
     };
-    await expect(buy(s, rate?.id as string)).rejects.toMatchObject({
+    await expect(buy(s, rate?.id as string, "refused-key")).rejects.toMatchObject({
       kind: "CONFLICT",
+      messageKey: "errors.shipping.rejected",
+    });
+    // A retry of the same request isn't a quiet success that bought nothing.
+    await expect(buy(s, rate?.id as string, "refused-key")).rejects.toMatchObject({
       messageKey: "errors.shipping.rejected",
     });
     const label = await db.shippingLabel.findFirstOrThrow({ where: { returnId: s.view.id } });

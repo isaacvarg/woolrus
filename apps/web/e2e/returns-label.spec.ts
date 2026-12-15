@@ -70,10 +70,28 @@ test("an admin buys a prepaid return label and downloads it; a packer can't", as
       const rate = section.getByRole("radio", { name: /Demo Ground/ });
       await expect(rate).toBeChecked();
       await expect(section.getByText("Cheapest")).toBeVisible();
+
+      // The provider refuses the first purchase (the fake's FAIL-BUY trigger on the warehouse, the
+      // return's ship-to); once that's fixed, pressing Buy again buys a label.
+      const settings = await db.settings.findUniqueOrThrow({ where: { id: 1 } });
+      const warehouse = settings.shipFromAddress as Record<string, string>;
+      await db.settings.update({
+        where: { id: 1 },
+        data: { shipFromAddress: { ...warehouse, address2: "FAIL-BUY-1" } },
+      });
+      try {
+        await section.getByRole("button", { name: "Buy label" }).click();
+        await expect(section.getByRole("alert")).toContainText("doesn't offer the services");
+      } finally {
+        await db.settings.update({ where: { id: 1 }, data: { shipFromAddress: warehouse } });
+      }
       await section.getByRole("button", { name: "Buy label" }).click();
 
-      const row = section.getByTestId("return-label-row");
-      await expect(row).toContainText("Active");
+      const row = section.getByTestId("return-label-row").filter({ hasText: "Active" });
+      await expect(row).toHaveCount(1);
+      await expect(
+        section.getByTestId("return-label-row").filter({ hasText: "Failed" }),
+      ).toHaveCount(1);
       await expect(row).toContainText(`label carries the RMA number ${started.rmaNumber}`);
       await expect(page.getByText("Label sent")).toBeVisible();
       await expect(section.getByRole("button", { name: "Get rates" })).toHaveCount(0);

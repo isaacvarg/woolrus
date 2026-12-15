@@ -12,7 +12,7 @@ import { useState } from "react";
 import { Form } from "react-aria-components";
 import { Button, NumberField, Radio, RadioGroup, SelectField } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
-import { useErrorMessage, useFieldErrors, useMessage } from "@/lib/errors";
+import { errorData, useErrorMessage, useFieldErrors, useMessage } from "@/lib/errors";
 import { money } from "@/lib/money";
 import { client, orpc } from "@/lib/orpc";
 import { ReasonDialog } from "./reason-dialog";
@@ -24,6 +24,8 @@ const LABELLABLE = new Set(["APPROVED", "LABEL_SENT"]);
 const VOIDABLE = new Set(["ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]);
 /** Labels the provider wouldn't void, or never answered for: an admin may write them off. */
 const STUCK = new Set(["VOID_REQUESTED", "VOID_REJECTED"]);
+/** Purchase errors that leave the label unsettled: a retry with the same key settles it. */
+const UNSETTLED = new Set(["errors.qa.purchaseUnknown", "errors.returns.labelInProgress"]);
 /** A purchase nobody could confirm: once the provider has none, an admin releases it. */
 const unknown = (label: ReturnLabelView) =>
   label.status === "PURCHASING" && label.error === "errors.qa.purchaseUnknown";
@@ -215,20 +217,31 @@ function BuyLabel({ view }: { view: ReturnView }) {
   const [weightOz, setWeightOz] = useState<number>(view.parcelDefault?.weightOz ?? Number.NaN);
   const [quoted, setQuoted] = useState<ReturnRates | null>(null);
   const [rateId, setRateId] = useState<string | null>(null);
-  // One key per set of rates: a double press or a retry after a lost answer buys one label.
+  // One key per purchase: a double press or a retry after a lost answer buys one label. A new key
+  // for new rates, another rate, or after the provider refused (that label is done).
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const newKey = () => setIdempotencyKey(crypto.randomUUID());
+  const pick = (id: string | null) => {
+    if (id !== rateId) newKey();
+    setRateId(id);
+  };
 
   const rates = useMutation(
     orpc.returns.rates.mutationOptions({
       onSuccess: (result) => {
         setQuoted(result);
         setRateId(result.rates.find((rate) => rate.cheapest)?.id ?? null);
-        setIdempotencyKey(crypto.randomUUID());
+        newKey();
       },
     }),
   );
   const buy = useMutation(
     orpc.returns.buyLabel.mutationOptions({
+      onError: (cause) => {
+        // Not settled yet (no answer, still buying, outcome unknown): the same key settles it.
+        const key = errorData(cause)?.messageKey;
+        if (typeof key === "string" && !UNSETTLED.has(key)) newKey();
+      },
       onSettled: () => queryClient.invalidateQueries({ queryKey: orpc.returns.key() }),
     }),
   );
@@ -245,6 +258,7 @@ function BuyLabel({ view }: { view: ReturnView }) {
           event.preventDefault();
           if (!boxId || Number.isNaN(weightOz)) return;
           setQuoted(null);
+          buy.reset();
           rates.mutate({ returnId: view.id, boxId, weightOz });
         }}
       >
@@ -283,7 +297,7 @@ function BuyLabel({ view }: { view: ReturnView }) {
       {quoted && quoted.rates.length === 0 && <p>{t("returns.label.noRates")}</p>}
       {quoted && quoted.rates.length > 0 && (
         <div className="space-y-3">
-          <RadioGroup label={t("returns.label.rates")} value={rateId} onChange={setRateId}>
+          <RadioGroup label={t("returns.label.rates")} value={rateId} onChange={pick}>
             <div className="flex flex-col">
               {quoted.rates.map((rate) => (
                 <Radio key={rate.id} value={rate.id}>
