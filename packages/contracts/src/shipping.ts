@@ -216,6 +216,24 @@ export type RepackOrderResult = z.infer<typeof RepackOrderResult>;
 export const RepackResult = z.object({ orders: z.array(RepackOrderResult) });
 export type RepackResult = z.infer<typeof RepackResult>;
 
+/** Void a Completed order's live labels and send it back to be shipped again (SPEC-shipping A1). */
+export const ReopenShippedInput = z.object({
+  orderId: Id,
+  expectedVersion: z.number().int(),
+  to: z.enum(["QA", "PACKING"]),
+  reason: z.string().trim().min(1).max(500),
+  idempotencyKey: IdempotencyKey,
+});
+export type ReopenShippedInput = z.infer<typeof ReopenShippedInput>;
+
+export const ReopenShippedResult = z.object({
+  orderId: Id,
+  /** False: the order is still Completed, because of the labels in `blocked`. */
+  reopened: z.boolean(),
+  blocked: z.array(RepackBlockedLabel),
+});
+export type ReopenShippedResult = z.infer<typeof ReopenShippedResult>;
+
 export const RetryVoidInput = z.object({ labelId: Id });
 export type RetryVoidInput = z.infer<typeof RetryVoidInput>;
 
@@ -342,6 +360,16 @@ export const shipping = {
     })
     .input(RepackInput)
     .output(RepackResult),
+
+  reopenShippedOrder: base
+    .route({
+      method: "POST",
+      path: "/orders/{orderId}/reopen-shipped",
+      tags,
+      summary: "Void a Completed order's labels and send it back to QA or Packing (admin)",
+    })
+    .input(ReopenShippedInput)
+    .output(ReopenShippedResult),
 
   retryVoid: base
     .route({

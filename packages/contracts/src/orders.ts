@@ -292,6 +292,8 @@ export const OrderAction = z.enum([
   "resume",
   "cancel",
   "forceStatus",
+  /** Void a shipped order's labels and send it back to QA or Packing (SPEC-shipping A1). */
+  "reopenShipped",
   /** Move the order to another fulfillment zone (SPEC-zones "Moving an order"). */
   "moveZone",
   "claim",

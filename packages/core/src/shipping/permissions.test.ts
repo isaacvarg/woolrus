@@ -7,6 +7,7 @@ import { customsProducts, orderCustoms, updateProductCustoms } from "./customs";
 import { retryVoid, shippedLabels, stuckLabels, writeOffLabel } from "./labels";
 import { getManifestPdf, manifestCandidates } from "./manifests";
 import { createLabelPrint, labelPrintPdf, orderPrintableLabels } from "./print";
+import { reopenShippedOrder } from "./reopen";
 import { repackOrders } from "./repack";
 import { shipOrders } from "./ship";
 import { pushErrors, retryWooPush } from "./woo-push-errors";
@@ -48,6 +49,17 @@ const calls: [string, Role[], (a: Actor) => Promise<unknown>][] = [
     REPACK,
     (a) =>
       repackOrders(db, a, { orderIds: [id], reason: "x", idempotencyKey: key() }, { providers }),
+  ],
+  [
+    "reopenShippedOrder",
+    ADMIN,
+    (a) =>
+      reopenShippedOrder(
+        db,
+        a,
+        { orderId: id, expectedVersion: 0, to: "QA", reason: "x", idempotencyKey: key() },
+        { providers },
+      ),
   ],
   ["retryVoid", REPACK, (a) => retryVoid(db, a, { labelId: id }, { providers })],
   ["stuckLabels", REPACK, (a) => stuckLabels(db, a, { orderId: id })],

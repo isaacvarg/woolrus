@@ -16,6 +16,7 @@ import { Form } from "react-aria-components";
 import { CombinedBadge } from "@/components/combined/combined-badge";
 import { SplitDialog } from "@/components/combined/split-dialog";
 import { AllVoidedBanner } from "@/components/exceptions/all-voided-banner";
+import { SendBackDialog } from "@/components/shipping/send-back-dialog";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Button, Radio, RadioGroup, TextField } from "@/components/ui/fields";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
@@ -78,6 +79,7 @@ type MenuDialog =
   | "hold"
   | "cancel"
   | "forceStatus"
+  | "reopenShipped"
   | "moveZone"
   | "addInsert"
   | "combine"
@@ -214,6 +216,7 @@ export function OrderBar({
     can("combine") ||
     canSplit ||
     can("forceStatus") ||
+    can("reopenShipped") ||
     canPrintInvoice ||
     can("cancel");
 
@@ -428,6 +431,11 @@ export function OrderBar({
                   {t("order.actions.forceStatus")}
                 </MenuItem>
               )}
+              {can("reopenShipped") && (
+                <MenuItem onAction={() => setDialog("reopenShipped")}>
+                  {t("order.actions.reopenShipped")}
+                </MenuItem>
+              )}
               {canPrintInvoice && (
                 // A new tab that opens the print dialog once loaded, like the report pages.
                 <MenuItem
@@ -520,6 +528,7 @@ export function OrderBar({
           }
         />
       )}
+      {dialog === "reopenShipped" && <SendBackDialog order={order} onClose={closeDialog} />}
       {dialog === "moveZone" && (
         <MoveZoneDialog
           currentZoneId={order.zone.id}

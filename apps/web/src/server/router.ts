@@ -188,6 +188,7 @@ import {
   renameLabGroup,
   renameStation,
   reopenIssue,
+  reopenShippedOrder,
   reorderInsertRules,
   reorderPriorityRules,
   reorderZoneRules,
@@ -391,6 +392,11 @@ export const router = implementer.router({
     ),
     repack: api.shipping.repack.handler(async ({ input, context }) =>
       repackOrders(db, context.actor, input, { providers: await createShippingProviders(db) }),
+    ),
+    reopenShippedOrder: api.shipping.reopenShippedOrder.handler(async ({ input, context }) =>
+      reopenShippedOrder(db, context.actor, input, {
+        providers: await createShippingProviders(db),
+      }),
     ),
     retryVoid: api.shipping.retryVoid.handler(async ({ input, context }) =>
       retryVoid(db, context.actor, input, { providers: await createShippingProviders(db) }),
