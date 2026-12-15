@@ -2726,6 +2726,10 @@
     "to": "Send back to",
     "confirm": "Void and send back"
   },
+  "forceLabels": {
+    "refused": "These labels are still live, so the order can't be moved yet. If one was already voided with the provider, check it there.",
+    "noneLive": "No label is live any more. Force the status again to move the order."
+  },
   "checkLabel": {
     "check": "Check at {provider}",
     "active": "Still active at {provider}",

@@ -276,6 +276,8 @@ export const ShippedLabel = z.object({
   /** Every package the label covers, in package order. */
   packageNumbers: z.array(z.number().int()),
   status: z.enum(["ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]),
+  // `ShippingProviderId`, spelled out: carriers.ts imports orders.ts, which imports this file.
+  provider: z.enum(["SHIPSTATION", "BRIDGE_SOURCE"]),
   carrierCode: z.string(),
   serviceCode: z.string(),
   trackingNumber: z.string().nullable(),

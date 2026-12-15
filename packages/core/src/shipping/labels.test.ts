@@ -1,11 +1,13 @@
 import type { Db, LabelStatus, WorkflowStatus } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
+import { createOrder } from "../../test/factories";
 import { onBox } from "../../test/labels";
 import { fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { ShippingError } from "../adapters/shipping/errors";
 import { voidLabel } from "../qa/labels";
 import { getOrder, listOrders } from "../workflow/queries";
+import { forceStatus } from "../workflow/service";
 import {
   checkableLabels,
   checkLabelAtProvider,
@@ -374,5 +376,46 @@ describe("checkLabelAtProvider (SPEC-shipping A1-2, A1-8)", () => {
         expect(await listed).toEqual([]);
       }
     }
+  });
+});
+
+describe("force status refused for a live label (SPEC-shipping A1-6)", () => {
+  it("goes through once the label voided outside is checked, also from a combined member", async () => {
+    const { order: lead, label, provider } = await stuck("ACTIVE", "COMPLETED");
+    const admin = await createActor(db, ["ADMIN"]);
+    const { order: member } = await createOrder(db, { status: "COMPLETED" });
+    const group = await db.orderGroup.create({
+      data: { leadOrderId: lead.id, createdById: admin.userId as string },
+    });
+    await db.order.updateMany({
+      where: { id: { in: [lead.id, member.id] } },
+      data: { groupId: group.id },
+    });
+    const options = { providers: [provider] };
+    const { version } = await db.order.findUniqueOrThrow({ where: { id: member.id } });
+    const toQa = () =>
+      forceStatus(db, admin, {
+        orderId: member.id,
+        expectedVersion: version,
+        to: "QA",
+        reason: "Voided at ShipStation",
+      });
+
+    await expect(toQa()).rejects.toMatchObject({
+      unmet: [{ messageKey: "errors.workflow.gate.packageLiveLabel", params: { package: 1 } }],
+    });
+    // The labels are the lead's, whichever member the dialog was opened from.
+    expect(await shippedLabels(db, admin, { orderId: member.id })).toMatchObject([
+      { id: label.id, packageNumbers: [1], provider: "SHIPSTATION" },
+    ]);
+    expect(await checkableLabels(db, admin, { orderId: member.id }, options)).toEqual([
+      { labelId: label.id, provider: "SHIPSTATION" },
+    ]);
+
+    provider.voidOutside("se-label-stuck");
+    await checkLabelAtProvider(db, admin, { labelId: label.id }, options);
+
+    expect(await shippedLabels(db, admin, { orderId: member.id })).toEqual([]);
+    expect(await toQa()).toMatchObject({ status: "QA" });
   });
 });
