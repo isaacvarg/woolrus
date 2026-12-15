@@ -272,6 +272,13 @@ export const VoidReturnLabelInput = z.object({
 export type VoidReturnLabelInput = z.infer<typeof VoidReturnLabelInput>;
 
 /**
+ * Releases a return label whose purchase nobody could confirm: the reason says what was checked
+ * at the provider (audited).
+ */
+export const MarkReturnLabelNotBoughtInput = VoidReturnLabelInput;
+export type MarkReturnLabelNotBoughtInput = z.infer<typeof MarkReturnLabelNotBoughtInput>;
+
+/**
  * Cancels a return whose parcel never came (`APPROVED`, `LABEL_SENT`; its live label is voided
  * first), or refuses an inspected one.
  */
@@ -558,6 +565,16 @@ export const returns = {
       summary: "Void a return label at its provider (kept as VOIDED, or VOID_REJECTED if refused)",
     })
     .input(VoidReturnLabelInput)
+    .output(ReturnView),
+  markLabelNotBought: base
+    .route({
+      method: "POST",
+      path: "/returns/{returnId}/label/{labelId}/not-bought",
+      tags,
+      summary:
+        "Release a return label whose purchase nobody could confirm, so another can be bought",
+    })
+    .input(MarkReturnLabelNotBoughtInput)
     .output(ReturnView),
   reject: base
     .route({

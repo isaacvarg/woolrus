@@ -145,6 +145,7 @@ import {
   markOutOfStock,
   markPaperworkPrinted,
   markPickedUp,
+  markReturnLabelNotBought,
   moveBoxGroup,
   movePickGroup,
   myPicks,
@@ -979,6 +980,9 @@ export const router = implementer.router({
     ),
     voidLabel: api.returns.voidLabel.handler(async ({ input, context }) =>
       voidReturnLabel(db, context.actor, input, { providers: await createShippingProviders(db) }),
+    ),
+    markLabelNotBought: api.returns.markLabelNotBought.handler(({ input, context }) =>
+      markReturnLabelNotBought(db, context.actor, input),
     ),
     reject: api.returns.reject.handler(async ({ input, context }) =>
       rejectReturn(db, context.actor, input, { providers: await createShippingProviders(db) }),

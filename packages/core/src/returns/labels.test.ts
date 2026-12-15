@@ -8,7 +8,7 @@ import { FakeBridgeSourceProvider, FakeShipStationProvider } from "../adapters/s
 import type { RateRequest } from "../adapters/shipping/provider";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import type { Actor } from "../permissions";
-import { buyReturnLabel, returnLabelPdf, returnRates } from "./labels";
+import { buyReturnLabel, markReturnLabelNotBought, returnLabelPdf, returnRates } from "./labels";
 import { receiveReturn } from "./receive";
 import { startReturn } from "./service";
 
@@ -309,6 +309,40 @@ describe("buyReturnLabel", () => {
       labels: [{ status: "ACTIVE", downloadable: true }],
     });
     expect(purchaseCalls(s.shipstation)).toBe(1);
+  });
+
+  it("lets return.manage release a label nobody could confirm, so a new one can be bought", async () => {
+    const s = await setup();
+    const [rate] = (await rates(s)).rates;
+    // The paid call times out and the lookup fails too: the outcome is unknown.
+    s.shipstation.purchaseLabel = async () => {
+      throw new ShippingError("timeout", "purchaseLabel timed out");
+    };
+    s.shipstation.findLabel = async () => {
+      throw new ShippingError("unavailable", "findLabel 503", 503);
+    };
+    await expect(buy(s, rate?.id as string)).rejects.toMatchObject({
+      messageKey: "errors.qa.purchaseUnknown",
+    });
+    const label = await db.shippingLabel.findFirstOrThrow({ where: { returnId: s.view.id } });
+
+    const packer = await createActor(db, ["PACKER"]);
+    const release = (actor: Actor, returnId = s.view.id) =>
+      markReturnLabelNotBought(db, actor, {
+        returnId,
+        labelId: label.id,
+        reason: "No such label at ShipStation",
+      });
+    await expect(release(packer)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    // Another return's id: the label isn't one of its labels.
+    await expect(release(s.admin, "01900000-0000-7000-8000-000000000000")).rejects.toMatchObject({
+      kind: "NOT_FOUND",
+    });
+
+    const view = await release(s.admin);
+    expect(view.labels).toMatchObject([{ id: label.id, status: "PURCHASE_FAILED" }]);
+    const audit = await db.auditEvent.findFirst({ where: { action: "label.markNotBought" } });
+    expect(audit).toMatchObject({ entityId: label.id, orderId: s.order.id });
   });
 
   it("marks the label failed with the provider's refusal", async () => {

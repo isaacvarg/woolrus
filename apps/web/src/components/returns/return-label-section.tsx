@@ -24,6 +24,9 @@ const LABELLABLE = new Set(["APPROVED", "LABEL_SENT"]);
 const VOIDABLE = new Set(["ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]);
 /** Labels the provider wouldn't void, or never answered for: an admin may write them off. */
 const STUCK = new Set(["VOID_REQUESTED", "VOID_REJECTED"]);
+/** A purchase nobody could confirm: once the provider has none, an admin releases it. */
+const unknown = (label: ReturnLabelView) =>
+  label.status === "PURCHASING" && label.error === "errors.qa.purchaseUnknown";
 
 /**
  * The return page's label section (SPEC-returns "Return labels"): when we pay return shipping, an
@@ -56,6 +59,7 @@ function LabelList({ view }: { view: ReturnView }) {
   const rma = view.rmaNumber;
   const [voiding, setVoiding] = useState<ReturnLabelView | null>(null);
   const [writingOff, setWritingOff] = useState<ReturnLabelView | null>(null);
+  const [releasing, setReleasing] = useState<ReturnLabelView | null>(null);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.returns.key() });
   const voidLabel = useMutation({
@@ -75,6 +79,15 @@ function LabelList({ view }: { view: ReturnView }) {
     onSuccess: () => {
       setWritingOff(null);
       toast.success(t("returns.label.writtenOff"));
+    },
+    onSettled: refresh,
+  });
+  const release = useMutation({
+    mutationFn: ({ labelId, reason }: { labelId: string; reason: string }) =>
+      client.returns.markLabelNotBought({ returnId: view.id, labelId, reason }),
+    onSuccess: () => {
+      setReleasing(null);
+      toast.success(t("returns.label.markedNotBought"));
     },
     onSettled: refresh,
   });
@@ -135,6 +148,17 @@ function LabelList({ view }: { view: ReturnView }) {
                   {t("returns.label.writeOff")}
                 </Button>
               )}
+              {unknown(label) && (
+                <Button
+                  className="btn-sm btn-outline"
+                  onPress={() => {
+                    release.reset();
+                    setReleasing(label);
+                  }}
+                >
+                  {t("returns.label.notBought")}
+                </Button>
+              )}
             </div>
             {label.error && <p className="text-error mt-1 text-sm">{message(label.error)}</p>}
             {label.downloadable && (
@@ -164,6 +188,17 @@ function LabelList({ view }: { view: ReturnView }) {
         onConfirm={(reason) => writingOff && writeOff.mutate({ labelId: writingOff.id, reason })}
         isPending={writeOff.isPending}
         error={writeOff.error}
+      />
+      <ReasonDialog
+        title={t("returns.label.notBoughtTitle")}
+        body={t("returns.label.notBoughtBody", { rma })}
+        confirm={t("returns.label.notBoughtConfirm")}
+        keep={t("returns.label.keep")}
+        isOpen={releasing !== null}
+        onOpenChange={(open) => !open && setReleasing(null)}
+        onConfirm={(reason) => releasing && release.mutate({ labelId: releasing.id, reason })}
+        isPending={release.isPending}
+        error={release.error}
       />
     </>
   );

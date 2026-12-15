@@ -3802,7 +3802,12 @@
       "writeOffConfirm": "Dar de baja",
       "voided": "Etiqueta anulada.",
       "stillRefused": "El proveedor volvió a negarse a anular esta etiqueta.",
-      "writtenOff": "Etiqueta dada de baja."
+      "writtenOff": "Etiqueta dada de baja.",
+      "notBought": "Marcar como no comprada",
+      "notBoughtTitle": "¿No se compró ninguna etiqueta?",
+      "notBoughtBody": "Hazlo solo después de revisar el proveedor y no encontrar una etiqueta con el número de RMA {rma}, o de anularla allí. Después se podrá comprar otra etiqueta o cancelar la devolución.",
+      "notBoughtConfirm": "Marcar como no comprada",
+      "markedNotBought": "Marcada como no comprada."
     },
     "list": {
       "title": "Devoluciones",

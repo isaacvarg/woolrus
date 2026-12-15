@@ -3802,7 +3802,12 @@
       "writeOffConfirm": "Write off",
       "voided": "Label voided.",
       "stillRefused": "The provider refused to void this label again.",
-      "writtenOff": "Label written off."
+      "writtenOff": "Label written off.",
+      "notBought": "Mark not bought",
+      "notBoughtTitle": "No label was bought?",
+      "notBoughtBody": "Only do this after checking the provider and finding no label with the RMA number {rma}, or voiding it there. A new label can then be bought, or the return cancelled.",
+      "notBoughtConfirm": "Mark not bought",
+      "markedNotBought": "Marked as not bought."
     },
     "list": {
       "title": "Returns",

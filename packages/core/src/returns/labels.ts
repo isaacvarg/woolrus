@@ -1,5 +1,6 @@
 import {
   type BuyReturnLabelInput,
+  type MarkReturnLabelNotBoughtInput,
   type RateError,
   type ReturnRates,
   type ReturnRatesInput,
@@ -30,7 +31,7 @@ import { AppError, notFound } from "../errors";
 import { raceWinner, withIdempotency } from "../idempotency";
 import { uuidv7 } from "../ids";
 import { type Actor, assertCan } from "../permissions";
-import { VOID_TIMEOUT_MS, voidLabelStep } from "../qa/labels";
+import { markLabelNotBought, VOID_TIMEOUT_MS, voidLabelStep } from "../qa/labels";
 import { allowedPdfUrl, assertPdf, PURCHASE_TIMEOUT_MS } from "../qa/purchase";
 import { logRateFetch } from "../rate-history/log";
 import { loadSettings } from "../settings/service";
@@ -618,6 +619,27 @@ export async function voidReturnLabel(
     { labelId, reason },
     { now, providers: deps.providers, timeoutMs },
   );
+  return loadReturn(db, returnId);
+}
+
+/**
+ * Releases one of the return's labels whose purchase nobody could confirm (`purchaseUnknown`):
+ * the admin has checked the provider and found no label, so the return can be labelled again,
+ * cancelled or refunded without its parcel.
+ */
+export async function markReturnLabelNotBought(
+  db: Db,
+  actor: Actor,
+  { returnId, labelId, reason }: MarkReturnLabelNotBoughtInput,
+  { now = new Date() }: { now?: Date } = {},
+): Promise<ReturnView> {
+  assertCan(actor, "return.manage");
+  const label = await db.shippingLabel.findUnique({
+    where: { id: labelId },
+    select: { returnId: true },
+  });
+  if (!label || label.returnId !== returnId) throw notFound();
+  await markLabelNotBought(db, actor, { labelId, reason }, { now });
   return loadReturn(db, returnId);
 }
 

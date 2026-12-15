@@ -177,8 +177,8 @@ export const STALE_PURCHASE_MINUTES = 10;
 
 /**
  * Releases a purchase whose outcome nobody could confirm: the user has checked the provider and
- * found no label, so the package can be bought again. Only a `PURCHASING` label marked
- * `purchaseUnknown`; the reason is audited.
+ * found no label, so the package (or the return) can be bought again. Only a `PURCHASING` label
+ * marked `purchaseUnknown`; the reason is audited. A return's label needs `return.manage`.
  */
 export async function markLabelNotBought(
   db: Db,
@@ -186,15 +186,16 @@ export async function markLabelNotBought(
   { labelId, reason }: MarkLabelNotBoughtInput,
   { now = new Date() }: QaOptions = {},
 ): Promise<QaResult> {
-  assertCan(actor, "label.void");
+  if (!can(actor, "label.void") && !can(actor, "return.manage")) assertCan(actor, "label.void");
   return db.$transaction(async (tx) => {
-    // An order's label (not a return's), by its own order column (SPEC-shipment-plans).
+    // An order's label by its own order column (SPEC-shipment-plans); a return's by its return.
     const found = await tx.shippingLabel.findUnique({
       where: { id: labelId },
-      select: { orderId: true },
+      select: { orderId: true, return: { select: { orderId: true } } },
     });
-    const orderId = found?.orderId;
+    const orderId = found?.orderId ?? found?.return?.orderId;
     if (!orderId) throw notFound();
+    assertCan(actor, found?.return ? "return.manage" : "label.void");
     const order = await lockOrder(tx, orderId);
 
     // Read after the lock: the job may have settled it meanwhile.
