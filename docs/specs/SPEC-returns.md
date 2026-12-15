@@ -4,7 +4,7 @@
 `exceptions` (quality issues an RMA can start from), `carriers` (the `ShippingProvider` seam, rates), `qa` (the
 label purchase job's pattern), `store-sync` (the WooCommerce adapter, which this module adds refund methods to),
 `notes` (`Note.returnId`), `lumexia` (lots packed on the order), `order-activity` (history entries) · **Used by:**
-`reporting` (returns metrics, later) · **State:** planned (spec approved 2026-12-14; tickets #364–#377) · **Issue:**
+`reporting` (returns metrics, later) · **State:** done (spec approved 2026-12-14; tickets #364–#377) · **Issue:**
 [#31](https://github.com/isaacvarg/woolrus/issues/31)
 
 Project-wide commands, structure, code style, testing levels and boundaries are in [`../../SPEC.md`](../../SPEC.md);
@@ -305,6 +305,12 @@ One migration:
 `pnpm db:seed` adds a Completed order with an `APPROVED` return (customer pays), one `LABEL_SENT` with a fake
 return label, one `INSPECTED` with mixed conditions, and one `UNANNOUNCED`. The fake store adapter has stock for
 those products so restock is visible.
+
+As built (#377, `packages/db/prisma/seed-returns.ts`): order #9901 with R9901-1…4. Its stored payload has
+WooCommerce's line amounts, so the refund dialog proposes amounts, but the order exists only in Woolrus: the dev
+stack talks to the local WooCommerce, so a refund sent from it fails at the store (then Retry or Close without
+refund). The seeded label has no stored PDF. Core's `returns/demo-returns.test.ts` puts the same order and products,
+with stock, in the fake store and refunds the inspected return there, restocking its unopened unit.
 
 ### Files expected to change
 

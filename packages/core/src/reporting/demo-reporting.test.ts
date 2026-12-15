@@ -135,3 +135,29 @@ describe("seedReportingHistory", () => {
     expect(tiles.medianCycleMs).toBeGreaterThan(0);
   });
 });
+
+// Last: it replaces the history the tests above read.
+describe("seedReportingHistory on a database seeded long ago", () => {
+  it("replaces history that has aged out of the last 30 days with a fresh month", async () => {
+    const history = { wooOrderId: { gt: 9_100_000, lte: 9_100_150 } };
+    const oldIds = (await db.order.findMany({ where: history, select: { id: true } })).map(
+      (o) => o.id,
+    );
+    const later = new Date(now.getTime() + 31 * 24 * 60 * 60 * 1000);
+
+    expect(await seedReportingHistory(db, { now: later })).toBe(150);
+
+    const fresh = await db.order.findMany({
+      where: history,
+      select: { id: true, completedAt: true },
+    });
+    expect(fresh).toHaveLength(150);
+    const monthBefore = later.getTime() - 30 * 24 * 60 * 60 * 1000;
+    expect(fresh.every((o) => (o.completedAt?.getTime() ?? 0) >= monthBefore)).toBe(true);
+    // Nothing of the old month is left behind, audit rows included (they have no foreign key).
+    expect(await db.order.count({ where: { id: { in: oldIds } } })).toBe(0);
+    expect(await db.auditEvent.count({ where: { orderId: { in: oldIds } } })).toBe(0);
+    // A second run the same day still adds nothing.
+    expect(await seedReportingHistory(db, { now: later })).toBe(0);
+  });
+});

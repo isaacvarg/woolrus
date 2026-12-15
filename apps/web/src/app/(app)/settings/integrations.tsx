@@ -1,7 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AdminSettings, LotRules, SecretName, SetLotRulesInput } from "@woolrus/contracts";
+import {
+  type AdminSettings,
+  type LotRules,
+  type SecretName,
+  type SetLotRulesInput,
+  UpdateSettingsInput,
+} from "@woolrus/contracts";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { Form } from "react-aria-components";
@@ -99,12 +105,17 @@ const originOf = (url: string | null) => (url && URL.canParse(url) ? new URL(url
  * Whether saving `next` moves the URL to another server, so the server clears the saved keys
  * (mirrors `updateSettings`: an origin change or a removal; a first URL is not a move).
  */
-function movesServer(saved: string | null, next: string | null): boolean {
+export function movesServer(
+  field: SettingField,
+  saved: string | null,
+  next: string | null,
+): boolean {
   if (saved === null) return false;
   if (next === null) return true;
-  const origin = originOf(next);
-  // An invalid URL is refused by the server and clears nothing.
-  return origin !== null && origin !== originOf(saved);
+  // A URL the server refuses (not https, a password in it, not a URL) clears nothing: it goes
+  // straight to the server, which answers with the field's message.
+  if (!UpdateSettingsInput.shape[field].safeParse(next).success) return false;
+  return originOf(next) !== originOf(saved);
 }
 
 /** One text setting of a card. A URL moving to another server first asks to drop its keys. */
@@ -145,7 +156,7 @@ function SettingForm({
       validationErrors={errors}
       onSubmit={(event) => {
         event.preventDefault();
-        if (savedSecrets.length > 0 && movesServer(saved, next)) setConfirming(true);
+        if (savedSecrets.length > 0 && movesServer(field, saved, next)) setConfirming(true);
         else submit();
       }}
     >

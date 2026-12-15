@@ -20,7 +20,7 @@ export type SystemActor = {
   roles: readonly Role[];
   stationId: null;
   requestId?: undefined;
-  system: "store-sync" | "operations" | "shipping" | "lumexia";
+  system: "store-sync" | "operations" | "shipping" | "lumexia" | "returns";
 };
 
 export type Actor = UserActor | SystemActor;
@@ -58,6 +58,14 @@ export const lumexiaActor: SystemActor = Object.freeze({
   roles: Object.freeze(["ADMIN"] as const),
   stationId: null,
   system: "lumexia",
+});
+
+/** The `return.refund` job (SPEC-returns "Refund and restock"): audit rows show "Returns". */
+export const returnsActor: SystemActor = Object.freeze({
+  userId: null,
+  roles: Object.freeze(["ADMIN"] as const),
+  stationId: null,
+  system: "returns",
 });
 
 export const permissions = [
@@ -124,6 +132,10 @@ export const permissions = [
   "freight.paperwork",
   /** The invoice print page, for any order. */
   "invoice.print",
+  /** Returns: open, edit, buy return labels, refund, close and reject (SPEC-returns). */
+  "return.manage",
+  /** Returns: find, receive and inspect parcels that come back. */
+  "return.receive",
 ] as const;
 export type Permission = (typeof permissions)[number];
 
@@ -139,7 +151,7 @@ const everyone: Permission[] = [
 export const rolePermissions: Record<Role, readonly Permission[]> = {
   ADMIN: permissions,
   PICKER: [...everyone, "order.pick"],
-  PACKER: [...everyone, "order.pack"],
+  PACKER: [...everyone, "order.pack", "return.receive"],
   QA: [
     ...everyone,
     "order.qa",

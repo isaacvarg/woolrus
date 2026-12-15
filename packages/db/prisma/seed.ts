@@ -7,6 +7,7 @@ import { seedDemoOrders } from "./seed-orders";
 import { seedPickGroups } from "./seed-pick-groups";
 import { seedRateLab } from "./seed-rate-lab";
 import { seedReportingHistory } from "./seed-reporting";
+import { seedDemoReturns } from "./seed-returns";
 import { seedDemoZones } from "./seed-zones";
 
 const db = createDb();
@@ -96,6 +97,8 @@ async function main() {
     console.log(`Seeded ${await seedDemoKits(db)} kits and the pack order`);
     // The Autumn sample pack kit and the Autumn samples rule (SPEC-inserts, #330).
     console.log(`Seeded ${await seedDemoInserts(db)} insert rules`);
+    // A Completed order with a return in each working state (SPEC-returns "Dev data", #377).
+    console.log(`Seeded ${await seedDemoReturns(db)} returns`);
     console.log(`Seeded Rate Lab data and ${await seedRateLab(db, { fakeShipping })} lab runs`);
     // 30 days of shipped orders, so every report has something to show (SPEC-reporting "Dev data").
     console.log(`Seeded ${await seedReportingHistory(db)} shipped orders of report history`);

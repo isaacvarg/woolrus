@@ -1,5 +1,6 @@
 import { toCents } from "../../units";
 import type {
+  CreateRefundInput,
   DimensionUnit,
   ListOrdersQuery,
   ShipmentTrackingInput,
@@ -11,10 +12,12 @@ import {
   parseOrder,
   parseOrderNote,
   parseProduct,
+  parseRefund,
   parseShipmentTracking,
   parseVariation,
   type WooOrder,
   type WooProduct,
+  type WooRefund,
   type WooVariation,
 } from "./schemas";
 
@@ -46,6 +49,9 @@ type Method = Exclude<keyof StoreAdapter, symbol>;
 const PER_PAGE = 100;
 const START = new Date("2026-10-01T12:00:00Z");
 
+/** WooCommerce's own payment gateways that can't refund through the API. */
+const OFFLINE_GATEWAYS = new Set(["cod", "bacs", "cheque"]);
+
 export class FakeStoreAdapter implements StoreAdapter {
   readonly calls: { method: Method; args: unknown[] }[] = [];
   units: { weight: WeightUnit; dimension: DimensionUnit };
@@ -58,6 +64,8 @@ export class FakeStoreAdapter implements StoreAdapter {
   #variations = new Map<number, Json[]>();
   #notes = new Map<number, Json[]>();
   #trackings = new Map<number, Json[]>();
+  #refunds = new Map<number, Json[]>();
+  #loseNextRefund: StoreError | null = null;
   #astInstalled = true;
   #loseNextTracking: StoreError | null = null;
   #failures: { method: Method; error: StoreError }[] = [];
@@ -107,7 +115,7 @@ export class FakeStoreAdapter implements StoreAdapter {
       date_created_gmt: at,
       billing: { ...customer, email: "customer@example.test" },
       shipping: customer,
-      shipping_lines: [{ method_title: "Flat rate", total: "5.00" }],
+      shipping_lines: [{ id: this.#nextLineId++, method_title: "Flat rate", total: "5.00" }],
       refunds: [],
       meta_data: [],
       ...fields,
@@ -141,18 +149,51 @@ export class FakeStoreAdapter implements StoreAdapter {
     return this.editOrder(id, { status: "cancelled" });
   }
 
-  /** Refunds `amount` (default: what's left); refunding everything sets status `refunded`. */
-  refundOrder(id: number, amount?: string): WooOrder {
-    const order = this.#order(id);
-    const refunds = order.refunds as Json[];
-    const refunded = refunds.reduce((sum, r) => sum - toCents(r.total as string), 0);
-    const left = toCents(order.total as string) - refunded;
-    const cents = amount === undefined ? left : toCents(amount);
-    const refund = { id: this.#nextId++, reason: "", total: formatCents(-cents) };
-    return this.editOrder(id, {
-      refunds: [...refunds, refund],
-      ...(cents >= left ? { status: "refunded" } : {}),
+  /**
+   * A refund made by hand in the store: `amount` (default: what's left), no restock. Refunding
+   * everything sets status `refunded`.
+   */
+  refundOrder(id: number, amount?: string, reason = ""): WooOrder {
+    const cents = amount === undefined ? this.#refundable(this.#order(id)) : toCents(amount);
+    this.#addRefund(id, {
+      amountCents: cents,
+      reason,
+      apiRefund: false,
+      restockItems: false,
+      lineItems: [],
     });
+    return parseOrder(structuredClone(this.#order(id)));
+  }
+
+  /** The order's refunds as raw REST JSON, oldest first (what refund tests assert on). */
+  refundsOf(orderId: number): {
+    id: number;
+    amount: string;
+    reason: string;
+    refunded_payment: boolean;
+    restock_items: boolean;
+    line_items: {
+      id: number;
+      quantity: number;
+      refund_total: string;
+      refund_tax: { id: number; refund_total: string }[];
+    }[];
+  }[] {
+    return structuredClone((this.#refunds.get(orderId) ?? []) as never);
+  }
+
+  /** The next `createRefund` call makes the refund but throws `error` as if the response were lost. */
+  loseNextRefundResponse(error: StoreError): void {
+    this.#loseNextRefund = error;
+  }
+
+  /** A product's or variation's stock quantity (null when the store doesn't manage it). */
+  stockOf(productId: number, variationId?: number): number | null {
+    const row = variationId
+      ? this.#variations.get(productId)?.find((v) => v.id === variationId)
+      : this.#products.get(productId);
+    if (!row) throw new Error(`FakeStoreAdapter: no product ${productId}/${variationId ?? ""}`);
+    return (row.stock_quantity as number | null) ?? null;
   }
 
   /** A simple product unless `type` says otherwise; `variations` are raw variation fields. */
@@ -350,6 +391,33 @@ export class FakeStoreAdapter implements StoreAdapter {
     return { trackingId: item.tracking_id as string };
   }
 
+  async listRefunds(orderId: number): Promise<WooRefund[]> {
+    this.#call("listRefunds", orderId);
+    this.#order(orderId, "notFound");
+    return (this.#refunds.get(orderId) ?? [])
+      .toReversed()
+      .map((r) => parseRefund(structuredClone(r)));
+  }
+
+  async createRefund(orderId: number, input: CreateRefundInput): Promise<WooRefund> {
+    this.#call("createRefund", orderId, input);
+    const order = this.#order(orderId, "notFound");
+    // WooCommerce: "Invalid refund amount." for more than what's left (a 500, read as rejected).
+    if (input.amountCents < 0 || input.amountCents > this.#refundable(order)) {
+      throw new StoreError("rejected", `POST /orders/${orderId}/refunds: 500`, 500);
+    }
+    // With `api_refund` WooCommerce asks the gateway whatever the amount, 0 included; the offline
+    // gateways can't refund through it ("does not support automatic refunds", a 500).
+    if (input.apiRefund && OFFLINE_GATEWAYS.has(String(order.payment_method ?? ""))) {
+      throw new StoreError("rejected", `POST /orders/${orderId}/refunds: 500`, 500);
+    }
+    const refund = this.#addRefund(orderId, input);
+    const lost = this.#loseNextRefund;
+    this.#loseNextRefund = null;
+    if (lost) throw lost;
+    return parseRefund(structuredClone(refund));
+  }
+
   async completeOrder(orderId: number) {
     this.#call("completeOrder", orderId);
     this.#order(orderId, "notFound");
@@ -363,6 +431,56 @@ export class FakeStoreAdapter implements StoreAdapter {
     const index = this.#failures.findIndex((f) => f.method === method);
     const [failure] = index >= 0 ? this.#failures.splice(index, 1) : [];
     if (failure) throw failure.error;
+  }
+
+  #refundable(order: Json): number {
+    const refunded = (order.refunds as Json[]).reduce(
+      (sum, r) => sum - toCents(r.total as string),
+      0,
+    );
+    return toCents(order.total as string) - refunded;
+  }
+
+  /** Records a refund on the order, and raises stock for its lines with `restockItems`, as Woo does. */
+  #addRefund(orderId: number, input: CreateRefundInput): Json {
+    const order = this.#order(orderId);
+    const left = this.#refundable(order);
+    // WooCommerce keys a refund's lines by id: a repeated id replaces the earlier entry.
+    const lineItems = [...new Map(input.lineItems.map((line) => [line.id, line])).values()];
+    const refund: Json = {
+      id: this.#nextId++,
+      amount: formatCents(input.amountCents),
+      reason: input.reason,
+      refunded_payment: input.apiRefund,
+      restock_items: input.restockItems,
+      line_items: lineItems.map((line) => ({
+        id: line.id,
+        quantity: line.quantity,
+        refund_total: formatCents(line.refundCents),
+        refund_tax: line.taxes.map((t) => ({ id: t.id, refund_total: formatCents(t.cents) })),
+      })),
+    };
+    this.#refunds.set(orderId, [...(this.#refunds.get(orderId) ?? []), refund]);
+    if (input.restockItems) {
+      for (const line of lineItems) {
+        const item = (order.line_items as Json[]).find((l) => l.id === line.id);
+        if (!item || line.quantity <= 0) continue;
+        const variationId = item.variation_id as number;
+        const productId = item.product_id as number;
+        const row = variationId
+          ? this.#variations.get(productId)?.find((v) => v.id === variationId)
+          : this.#products.get(productId);
+        if (row && typeof row.stock_quantity === "number") row.stock_quantity += line.quantity;
+      }
+    }
+    this.editOrder(orderId, {
+      refunds: [
+        ...(order.refunds as Json[]),
+        { id: refund.id, reason: input.reason, total: formatCents(-input.amountCents) },
+      ],
+      ...(input.amountCents >= left ? { status: "refunded" } : {}),
+    });
+    return refund;
   }
 
   #requireTracking(orderId: number): void {

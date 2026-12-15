@@ -91,7 +91,11 @@ model User {
   voidsCreated            ItemVoid[]          @relation("VoidedBy")
   voidsUndone             ItemVoid[]          @relation("VoidUndoneBy")
   voidsResolved           ItemVoid[]          @relation("VoidResolvedBy")
-  returnsCreated          ReturnRequest[]
+  returnsCreated          ReturnRequest[]     @relation("ReturnCreatedBy")
+  returnsReceived         ReturnRequest[]     @relation("ReturnReceivedBy")
+  returnsClosed           ReturnRequest[]     @relation("ReturnClosedBy")
+  returnItemsInspected    ReturnItem[]        @relation("ReturnItemInspectedBy")
+  returnRefundsCreated    ReturnRefund[]      @relation("ReturnRefundCreatedBy")
   auditEvents             AuditEvent[]
   scanMisses              ScanMiss[]
   freightBooked           FreightBooking[]    @relation("FreightBookedBy")

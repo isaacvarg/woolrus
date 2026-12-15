@@ -51,7 +51,8 @@
     "freightBoard": "Freight board",
     "palletPaperwork": "Pallet paperwork",
     "kits": "Kits",
-    "inserts": "Inserts"
+    "inserts": "Inserts",
+    "returns": "Returns"
   },
   "navFooter": {
     "preferences": "Preferences",
@@ -933,7 +934,8 @@
       "unclaimed": "Unclaimed",
       "more": "More",
       "moreLabel": "More actions"
-    }
+    },
+    "qtyReturned": "{count} returned"
   },
   "pushErrors": {
     "title": "Push errors",
@@ -1729,7 +1731,8 @@
       "order": "Order #{label}",
       "item": "Line: {label}",
       "package": "Package {label}",
-      "issue": "Issue: {label}"
+      "issue": "Issue: {label}",
+      "return": "Return {label}"
     },
     "filter": "Show notes on",
     "filterAll": "All",
@@ -1762,7 +1765,8 @@
     "removeVoice": "Remove voice memo",
     "keepVoice": "Keep voice memo",
     "voiceCapped": "Recording stopped at the 5-minute limit.",
-    "micUnavailable": "Can't use the microphone. Allow it for this site and try again."
+    "micUnavailable": "Can't use the microphone. Allow it for this site and try again.",
+    "filterReturn": "Returns"
   },
   "exports": {
     "button": "Export CSV",
@@ -2298,6 +2302,35 @@
       "stale": "Someone else changed this insert rule. Close the editor and open it again.",
       "lineStarted": "Work on this inserted line has started, or the order is no longer pending and unclaimed. Void it instead.",
       "notPending": "Inserts can only be added to a pending order."
+    },
+    "returns": {
+      "illegalTransition": "This return can't do that now. Reload to see where it stands.",
+      "orderNotCompleted": "Only a completed order can take a return.",
+      "issueNotReturnable": "A return can only start from a customer-reported issue on this order.",
+      "notReturnable": "That item can't be returned on its own. Choose an item the customer bought.",
+      "duplicateLine": "Each item can be chosen once.",
+      "quantity": "Choose between 1 and {max} of {line}.",
+      "notEditable": "This return can't be changed once its parcel has arrived.",
+      "customerPays": "The customer pays return shipping on this return, so it takes no prepaid label.",
+      "addressIncomplete": "The order's shipping address is incomplete, so a return label can't be quoted.",
+      "international": "The customer is abroad. International returns ship at the customer's cost.",
+      "noReturnProviders": "No enabled provider can make return labels. Check Settings → Shipping.",
+      "labelExists": "This return already has a label. Void it before buying another.",
+      "labelInProgress": "This label is being bought right now. Reload in a moment.",
+      "labelPdf": "The label was bought, but its PDF couldn't be saved. Press Buy label again to retry; you won't be charged twice.",
+      "voidRefused": "The provider refused to void the return label, so the return wasn't cancelled. Try again, or write the label off after checking with the carrier.",
+      "voidLabelFirst": "This return has a live return label. Void it before the customer pays return shipping.",
+      "notReceivable": "This return isn't waiting for its parcel any more. Reload to see where it stands.",
+      "notReceivedRestock": "A unit that didn't come back can't go back to stock.",
+      "receivedLines": "The units don't add up to what this return expects. Reload and try again.",
+      "conditionMissing": "Choose a condition for every unit before finishing.",
+      "overRefund": "That's more than can be refunded. A line can't go above its proposed amount, shipping can't go above what the order paid for it, and the total can't go above the {max} still refundable on the order.",
+      "refundLines": "The refund must list every line of this return once. Reload and try again.",
+      "refundStarted": "This return's refund has already been sent to WooCommerce. Reload to see where it stands.",
+      "nothingToRefund": "There's nothing to refund or restock. Close the return without a refund instead.",
+      "refundDeclined": "WooCommerce refused the refund: the payment gateway declined it or can't refund through the API, or the order has nothing left to refund.",
+      "refundNotFailed": "This refund isn't waiting for a retry any more. Reload to see where it stands.",
+      "storeOrderMissing": "Woolrus doesn't have this order's amounts from WooCommerce, or a returned line is missing from them. Sync the order and try again."
     }
   },
   "emails": {
@@ -3295,6 +3328,7 @@
       "operations": "Operations",
       "shipping": "Shipping",
       "lumexia": "Lumexia",
+      "returns": "Returns",
       "unknown": "System"
     },
     "at": "at {station}",
@@ -3672,6 +3706,259 @@
       "activity": "Who can see whose activity.",
       "customs": "Customs descriptions and HS codes for products.",
       "lumexia": "Link products to their Lumexia items."
+    }
+  },
+  "returns": {
+    "status": {
+      "UNANNOUNCED": "Unannounced",
+      "APPROVED": "Expected",
+      "LABEL_SENT": "Label sent",
+      "RECEIVED": "Received",
+      "INSPECTED": "Inspected",
+      "CLOSED": "Closed",
+      "REJECTED": "Rejected"
+    },
+    "shipping": {
+      "customer": "Customer pays return shipping",
+      "we": "We pay return shipping"
+    },
+    "panel": {
+      "title": "Returns",
+      "empty": "No returns on this order.",
+      "units": "{count, plural, one {# unit} other {# units}}"
+    },
+    "start": {
+      "open": "Start return",
+      "title": "Start a return",
+      "lines": "What's coming back",
+      "returnable": "Up to {count} can be returned",
+      "chooseOne": "Choose at least one item.",
+      "nothingReturnable": "Every item on this order is already returned or voided.",
+      "reason": "Reason",
+      "prepaid": "We pay return shipping",
+      "prepaidReason": "Why we pay",
+      "prepaidHint": "For example: our error, or damaged in transit.",
+      "ourFault": "Our error: {type}",
+      "confirm": "Start return",
+      "done": "The return is open. Give the customer this RMA number:",
+      "copy": "Copy",
+      "copied": "Copied",
+      "instructions": "Ask them to write {rma} on the parcel.",
+      "close": "Done"
+    },
+    "page": {
+      "reason": "Reason",
+      "shipping": "Return shipping",
+      "wePay": "We pay: {reason}",
+      "opened": "Opened",
+      "openedBy": "{at} by {name}",
+      "lines": "Items",
+      "order": "Order #{number}",
+      "closedReason": "Why it was closed",
+      "condition": "Condition",
+      "restock": "Restock",
+      "lot": "Lot",
+      "restockYes": "Yes",
+      "restockNo": "No",
+      "noCondition": "Not inspected",
+      "received": "Received",
+      "receive": "Receive parcel",
+      "notes": "Notes and photos"
+    },
+    "label": {
+      "title": "Return label",
+      "box": "Box",
+      "weight": "Weight (oz)",
+      "getRates": "Get rates",
+      "fetching": "Getting rates…",
+      "noRates": "No provider offered a rate for this parcel.",
+      "cheapest": "Cheapest",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "buy": "Buy label",
+      "buying": "Buying…",
+      "download": "Download PDF",
+      "emailHint": "Email the PDF to the customer. The label carries the RMA number {rma}.",
+      "tracking": "Tracking",
+      "cost": "Cost",
+      "labelStatus": {
+        "PURCHASING": "Buying",
+        "ACTIVE": "Active",
+        "PURCHASE_FAILED": "Failed",
+        "VOID_REQUESTED": "Voiding",
+        "VOIDED": "Voided",
+        "VOID_REJECTED": "Void refused",
+        "WRITTEN_OFF": "Written off"
+      },
+      "rates": "Rates",
+      "void": "Void label",
+      "voidTitle": "Void this return label?",
+      "voidBody": "The provider is asked to void it and the carrier refunds an unused label. The label stays on the return as Voided.",
+      "reason": "Reason",
+      "voidConfirm": "Void label",
+      "keep": "Keep label",
+      "writeOff": "Write off",
+      "writeOffTitle": "Write off this label?",
+      "writeOffBody": "The provider refused to void it. Write it off only after checking with the carrier: it may still be billed.",
+      "writeOffConfirm": "Write off",
+      "voided": "Label voided.",
+      "stillRefused": "The provider refused to void this label again.",
+      "writtenOff": "Label written off.",
+      "notBought": "Mark not bought",
+      "notBoughtTitle": "No label was bought?",
+      "notBoughtBody": "Only do this after checking the provider and finding no label with the RMA number {rma}, or voiding it there. A new label can then be bought, or the return cancelled.",
+      "notBoughtConfirm": "Mark not bought",
+      "markedNotBought": "Marked as not bought."
+    },
+    "list": {
+      "title": "Returns",
+      "tabs": {
+        "expected": "Expected",
+        "inspect": "To inspect",
+        "refund": "Ready to refund",
+        "closed": "Closed"
+      },
+      "empty": {
+        "expected": "No returns are expected.",
+        "inspect": "No parcels are waiting to be inspected.",
+        "refund": "No returns are ready to refund.",
+        "closed": "No returns closed in the last 90 days."
+      },
+      "search": "Search by RMA number, order or customer",
+      "rma": "RMA",
+      "order": "Order",
+      "items": "Items",
+      "shipping": "Return shipping",
+      "age": "Opened",
+      "closed": "Closed",
+      "label": "Label",
+      "status": "Status",
+      "line": "{quantity} × {name}",
+      "wePay": "We pay",
+      "customerPays": "Customer pays",
+      "noLabel": "No label",
+      "labelState": {
+        "PURCHASING": "Buying",
+        "ACTIVE": "Active",
+        "PURCHASE_FAILED": "Purchase failed",
+        "VOID_REQUESTED": "Void requested",
+        "VOIDED": "Voided",
+        "VOID_REJECTED": "Void rejected",
+        "WRITTEN_OFF": "Written off"
+      },
+      "refundFailed": "Refund failed",
+      "loadMore": "Load more"
+    },
+    "cancel": {
+      "open": "Cancel return",
+      "title": "Cancel this return?",
+      "body": "For a parcel that never came. Its unused return label is voided first, and the items can be returned again.",
+      "reason": "Reason",
+      "confirm": "Cancel return",
+      "keep": "Keep return",
+      "done": "Return cancelled."
+    },
+    "close": {
+      "open": "Close without refund",
+      "title": "Close this return without a refund?",
+      "body": "Nothing is refunded to the customer.",
+      "restocks": "The items marked to restock go back to stock in WooCommerce.",
+      "restocksNone": "Nothing goes back to stock.",
+      "confirm": "Close without refund",
+      "keep": "Keep open",
+      "done": "Return closed without a refund."
+    },
+    "reject": {
+      "open": "Reject",
+      "title": "Reject this return?",
+      "body": "Nothing is refunded to the customer.",
+      "restocks": "The items marked to restock still go back to stock in WooCommerce.",
+      "restocksNone": "Nothing goes back to stock.",
+      "confirm": "Reject return",
+      "keep": "Keep open",
+      "done": "Return rejected."
+    },
+    "condition": {
+      "UNOPENED": "Unopened",
+      "OPENED": "Opened",
+      "DAMAGED": "Damaged",
+      "NOT_RECEIVED": "Not received"
+    },
+    "receive": {
+      "open": "Receive",
+      "findTitle": "Receive a parcel",
+      "query": "RMA number, order, name, email or tracking",
+      "queryHint": "Scan or type the number written on the parcel, with or without the R. No number? Search for the order.",
+      "find": "Find",
+      "notFound": "No return or completed order matches {query}.",
+      "notWaiting": "This return isn't waiting for its parcel.",
+      "toReturn": "Open the return",
+      "expected": "What's expected",
+      "row": "{quantity} × {name}",
+      "condition": "Condition of {name}",
+      "restock": "Back to stock",
+      "notReceivedHint": "Units that didn't come back never go back to stock.",
+      "lot": "Lot",
+      "lotPrefilled": "From the lot packed on this order. Change it if the label says otherwise.",
+      "lotHint": "Scan or type the lot on the label.",
+      "split": "Split off one unit",
+      "join": "Join back",
+      "save": "Save",
+      "done": "Done",
+      "saved": "Saved. The parcel is logged.",
+      "inspected": "Inspection finished.",
+      "notes": "Notes and photos"
+    },
+    "refund": {
+      "title": "Refund",
+      "open": "Refund",
+      "dialogTitle": "Refund {rma}",
+      "loading": "Working out the amounts…",
+      "lineAmount": "Refund (up to {max})",
+      "restockLine": "goes back to stock",
+      "noRestockLine": "not restocked",
+      "shipping": "Shipping (up to {max})",
+      "total": "Total: {total}",
+      "restocks": "Back to stock in WooCommerce: {lines}.",
+      "restocksNone": "Nothing goes back to stock.",
+      "through": "Refunded to the customer's payment method through WooCommerce, which emails the customer.",
+      "reason": "Reason",
+      "reasonHint": "Sent to WooCommerce with the refund.",
+      "keep": "Not now",
+      "confirm": "Refund {total}",
+      "sent": "Refund sent to WooCommerce. The return closes when it goes through.",
+      "call": "WooCommerce refund",
+      "callNumber": "{seq} of {count}",
+      "amount": "Amount",
+      "restock": "Restocks",
+      "restockYes": "Yes",
+      "restockNo": "No",
+      "state": "State",
+      "retry": "Retry",
+      "retryLabel": "Retry WooCommerce refund {seq}",
+      "retried": "Refund sent to WooCommerce again.",
+      "failedHint": "Retry once the cause is fixed, or close the return without a refund.",
+      "failedHintCancel": "Retry once the cause is fixed, or cancel the return.",
+      "status": {
+        "PENDING": "Sending",
+        "SUCCEEDED": "Refunded",
+        "FAILED": "Failed"
+      }
+    },
+    "withoutReturn": {
+      "open": "Refund without return",
+      "dialogTitle": "Refund {rma} without return",
+      "body": "For items not worth sending back. Its unused return label is voided first, every line is marked Not received, and nothing goes back to stock. The return closes when the refund goes through."
+    },
+    "unannounced": {
+      "matches": "Completed orders",
+      "matchesHint": "No return has that RMA number. Pick the order the parcel came from.",
+      "title": "Receive a parcel without an RMA",
+      "lines": "What came back",
+      "inspect": "Condition of each unit",
+      "note": "Note",
+      "noteHint": "Optional. Saved on the return for the admin. Add photos on the return's page.",
+      "created": "Received as {rma}. It waits for an admin under Ready to refund.",
+      "back": "Back to Returns"
     }
   }
 }

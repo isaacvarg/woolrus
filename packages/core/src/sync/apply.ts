@@ -4,7 +4,6 @@ import { forgetShipTo } from "../carriers/ship-to";
 import { resolvableLineIds } from "../kits/resolvable";
 import { resolveLines } from "../kits/resolve";
 import { systemActor } from "../permissions";
-import { toCents } from "../units";
 import { claimExpiryMinutes } from "../workflow/claims";
 import { lockUnit } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
@@ -20,6 +19,7 @@ import {
 } from "./changes";
 import { createLines } from "./lines";
 import type { MappedOrder } from "./mapping";
+import { externalRefundedCents, ownRefundIds, payloadRefunds } from "./own-refunds";
 
 // What the import does when the store changed an order it already has (SPEC-store-sync "Change
 // detection" table, FR-SYNC-10). Nobody started on it: follow the store (cancel, or apply edits).
@@ -61,13 +61,13 @@ export const CANCELLED_IN_STORE_REASON = "sync.reason.cancelledInStore";
 export const CHANGED_IN_STORE_REASON = "sync.reason.changedInStore";
 
 /**
- * Call under the WooCommerce order's advisory lock, with the products of `incoming` written.
+ * Call under the WooCommerce order's advisory lock, with the products of `mapped` written.
  * `fetchedAt` (when the store copy was asked for) becomes `syncedAt`, which orders same-second copies.
  */
 export async function reconcileKnownOrder(
   tx: DbTx,
   orderId: string,
-  incoming: MappedOrder,
+  mapped: MappedOrder,
   now: Date,
   fetchedAt: Date,
 ): Promise<ChangeOutcome> {
@@ -91,10 +91,20 @@ export async function reconcileKnownOrder(
     },
   });
 
+  // Refunds are diffed without Woolrus's own (`returns`): on both sides, and in every baseline.
+  const storedRefunds = payloadRefunds(order.rawPayload);
+  const incomingRefunds = payloadRefunds(mapped.rawPayload);
+  const own = await ownRefundIds(tx, [...storedRefunds, ...incomingRefunds]);
+  const incoming: MappedOrder = {
+    ...mapped,
+    refundedCents: externalRefundedCents(incomingRefunds, own),
+  };
+  const ownRefunded = incomingRefunds.some((refund) => own.has(refund.id));
+
   const flagged = order.externalChangeDetectedAt !== null;
   const baseline: Baseline = (flagged && baselineOf(order.externalChangeSummary)) || {
     wooStatus: order.wooStatus,
-    refundedCents: refundedCentsOf(order.rawPayload),
+    refundedCents: externalRefundedCents(storedRefunds, own),
   };
   const stored: DiffableOrder = {
     customerName: order.customerName,
@@ -106,7 +116,7 @@ export async function reconcileKnownOrder(
     items: storeLines(order.items),
     ...baseline,
   };
-  const diff = withoutOwnEnd(diffOrder(stored, incoming), order.status);
+  const diff = withoutOwnEnd(diffOrder(stored, incoming), order.status, ownRefunded);
   const dismissed = flagged ? null : dismissedOf(order.externalChangeSummary);
   // Informational: always the store's latest.
   const fromStore = {
@@ -358,10 +368,13 @@ async function audit(
 
 /**
  * Drops what is only the store catching up with Woolrus's own end state: Completed pushed by
- * `shipping`, or a cancelled order refunded by `exceptions`. Anything else still needs a person.
+ * `shipping`, a cancelled order refunded by `exceptions`, or a Completed order that `returns`'
+ * refunds left with nothing to refund (WooCommerce then marks it refunded by itself). Our own
+ * refunds are already out of `diff.refunds`. Anything else still needs a person.
  */
-function withoutOwnEnd(diff: ChangeSummary, status: string): ChangeSummary {
-  if (status === "COMPLETED" && diff.status?.to === "completed") {
+function withoutOwnEnd(diff: ChangeSummary, status: string, ownRefunded: boolean): ChangeSummary {
+  const ownEnd = (to: string) => to === "completed" || (ownRefunded && to === "refunded");
+  if (status === "COMPLETED" && diff.status && ownEnd(diff.status.to)) {
     const { status: _, ...rest } = diff;
     return rest;
   }
@@ -380,14 +393,4 @@ function dismissedOf(summary: Prisma.JsonValue): DiffableOrder | null {
 
 function baselineOf(summary: Prisma.JsonValue): Baseline | null {
   return (summary as ExternalChangeSummary | null)?.baseline ?? null;
-}
-
-/** The refunded total in a stored WooCommerce payload (refund totals are negative there). */
-function refundedCentsOf(raw: Prisma.JsonValue): number {
-  const refunds = (raw as { refunds?: unknown } | null)?.refunds;
-  if (!Array.isArray(refunds)) return 0;
-  return refunds.reduce<number>(
-    (sum, refund) => sum + Math.abs(toCents(String((refund as { total?: unknown }).total ?? "0"))),
-    0,
-  );
 }

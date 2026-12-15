@@ -51,7 +51,8 @@
     "freightBoard": "Tablero de carga",
     "palletPaperwork": "Documentos de tarimas",
     "kits": "Kits",
-    "inserts": "Insertos"
+    "inserts": "Insertos",
+    "returns": "Devoluciones"
   },
   "navFooter": {
     "preferences": "Preferencias",
@@ -933,7 +934,8 @@
       "unclaimed": "Sin tomar",
       "more": "Más",
       "moreLabel": "Más acciones"
-    }
+    },
+    "qtyReturned": "{count} devueltos"
   },
   "pushErrors": {
     "title": "Errores de envío a Woo",
@@ -1729,7 +1731,8 @@
       "order": "Pedido #{label}",
       "item": "Línea: {label}",
       "package": "Paquete {label}",
-      "issue": "Incidencia: {label}"
+      "issue": "Incidencia: {label}",
+      "return": "Devolución {label}"
     },
     "filter": "Mostrar notas sobre",
     "filterAll": "Todo",
@@ -1762,7 +1765,8 @@
     "removeVoice": "Quitar nota de voz",
     "keepVoice": "Conservar nota de voz",
     "voiceCapped": "La grabación se detuvo al llegar al límite de 5 minutos.",
-    "micUnavailable": "No se puede usar el micrófono. Permítelo para este sitio e inténtalo de nuevo."
+    "micUnavailable": "No se puede usar el micrófono. Permítelo para este sitio e inténtalo de nuevo.",
+    "filterReturn": "Devoluciones"
   },
   "exports": {
     "button": "Exportar CSV",
@@ -2298,6 +2302,35 @@
       "stale": "Otra persona cambió esta regla de inserto. Cierra el editor y ábrelo de nuevo.",
       "lineStarted": "Ya se empezó a trabajar en esta línea agregada, o el pedido ya no está pendiente y libre. Anúlala en su lugar.",
       "notPending": "Solo se pueden agregar inserciones a un pedido pendiente."
+    },
+    "returns": {
+      "illegalTransition": "Esta devolución no puede hacer eso ahora. Recarga para ver su estado.",
+      "orderNotCompleted": "Solo un pedido completado puede tener una devolución.",
+      "issueNotReturnable": "Una devolución solo puede empezar desde una incidencia reportada por el cliente en este pedido.",
+      "notReturnable": "Ese artículo no se puede devolver por separado. Elige un artículo que compró el cliente.",
+      "duplicateLine": "Cada artículo se puede elegir una sola vez.",
+      "quantity": "Elige entre 1 y {max} de {line}.",
+      "notEditable": "Esta devolución no se puede cambiar después de que llegó su paquete.",
+      "customerPays": "En esta devolución el cliente paga el envío, así que no lleva etiqueta prepagada.",
+      "addressIncomplete": "La dirección de envío del pedido está incompleta, así que no se puede cotizar una etiqueta de devolución.",
+      "international": "El cliente está en el extranjero. Las devoluciones internacionales las envía el cliente por su cuenta.",
+      "noReturnProviders": "Ningún proveedor activo puede hacer etiquetas de devolución. Revisa Ajustes → Envíos.",
+      "labelExists": "Esta devolución ya tiene una etiqueta. Anúlala antes de comprar otra.",
+      "labelInProgress": "Esta etiqueta se está comprando ahora mismo. Recarga en un momento.",
+      "labelPdf": "La etiqueta se compró, pero no se pudo guardar su PDF. Pulsa Comprar etiqueta otra vez para reintentar; no se cobrará dos veces.",
+      "voidRefused": "El proveedor se negó a anular la etiqueta de devolución, así que la devolución no se canceló. Inténtalo de nuevo o da de baja la etiqueta después de consultarlo con el transportista.",
+      "voidLabelFirst": "Esta devolución tiene una etiqueta de devolución activa. Anúlala antes de que el cliente pague el envío de la devolución.",
+      "notReceivable": "Esta devolución ya no espera su paquete. Recarga para ver en qué estado está.",
+      "notReceivedRestock": "Una unidad que no llegó no puede volver al inventario.",
+      "receivedLines": "Las unidades no suman lo que espera esta devolución. Recarga e inténtalo de nuevo.",
+      "conditionMissing": "Elige un estado para cada unidad antes de terminar.",
+      "overRefund": "Es más de lo que se puede reembolsar. Una línea no puede superar su importe propuesto, el envío no puede superar lo que se pagó por él y el total no puede superar los {max} que aún se pueden reembolsar en el pedido.",
+      "refundLines": "El reembolso debe incluir cada línea de esta devolución una vez. Recarga e inténtalo de nuevo.",
+      "refundStarted": "El reembolso de esta devolución ya se envió a WooCommerce. Recarga para ver cómo va.",
+      "nothingToRefund": "No hay nada que reembolsar ni reponer. Cierra la devolución sin reembolso.",
+      "refundDeclined": "WooCommerce rechazó el reembolso: la pasarela de pago lo rechazó o no puede reembolsar por la API, o el pedido ya no tiene nada que reembolsar.",
+      "refundNotFailed": "Este reembolso ya no espera un reintento. Recarga para ver en qué estado está.",
+      "storeOrderMissing": "Woolrus no tiene los importes de este pedido de WooCommerce, o falta una línea devuelta. Sincroniza el pedido e inténtalo de nuevo."
     }
   },
   "emails": {
@@ -3295,6 +3328,7 @@
       "operations": "Operaciones",
       "shipping": "Envíos",
       "lumexia": "Lumexia",
+      "returns": "Devoluciones",
       "unknown": "Sistema"
     },
     "at": "en {station}",
@@ -3672,6 +3706,259 @@
       "activity": "Quién puede ver la actividad de quién.",
       "customs": "Descripciones aduaneras y códigos HS de productos.",
       "lumexia": "Vincula productos con sus artículos de Lumexia."
+    }
+  },
+  "returns": {
+    "status": {
+      "UNANNOUNCED": "Sin aviso",
+      "APPROVED": "Esperada",
+      "LABEL_SENT": "Etiqueta enviada",
+      "RECEIVED": "Recibida",
+      "INSPECTED": "Inspeccionada",
+      "CLOSED": "Cerrada",
+      "REJECTED": "Rechazada"
+    },
+    "shipping": {
+      "customer": "El cliente paga el envío de devolución",
+      "we": "Pagamos el envío de devolución"
+    },
+    "panel": {
+      "title": "Devoluciones",
+      "empty": "Este pedido no tiene devoluciones.",
+      "units": "{count, plural, one {# unidad} other {# unidades}}"
+    },
+    "start": {
+      "open": "Iniciar devolución",
+      "title": "Iniciar una devolución",
+      "lines": "Qué se devuelve",
+      "returnable": "Se pueden devolver hasta {count}",
+      "chooseOne": "Elige al menos un artículo.",
+      "nothingReturnable": "Todos los artículos de este pedido ya están devueltos o anulados.",
+      "reason": "Motivo",
+      "prepaid": "Pagamos el envío de devolución",
+      "prepaidReason": "Por qué pagamos",
+      "prepaidHint": "Por ejemplo: error nuestro, o dañado en el transporte.",
+      "ourFault": "Error nuestro: {type}",
+      "confirm": "Iniciar devolución",
+      "done": "La devolución está abierta. Dale al cliente este número RMA:",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "instructions": "Pídele que escriba {rma} en el paquete.",
+      "close": "Listo"
+    },
+    "page": {
+      "reason": "Motivo",
+      "shipping": "Envío de devolución",
+      "wePay": "Pagamos nosotros: {reason}",
+      "opened": "Abierta",
+      "openedBy": "{at} por {name}",
+      "lines": "Artículos",
+      "order": "Pedido #{number}",
+      "closedReason": "Motivo del cierre",
+      "condition": "Estado",
+      "restock": "Reponer",
+      "lot": "Lote",
+      "restockYes": "Sí",
+      "restockNo": "No",
+      "noCondition": "Sin inspeccionar",
+      "received": "Recibido",
+      "receive": "Recibir paquete",
+      "notes": "Notas y fotos"
+    },
+    "label": {
+      "title": "Etiqueta de devolución",
+      "box": "Caja",
+      "weight": "Peso (oz)",
+      "getRates": "Obtener tarifas",
+      "fetching": "Obteniendo tarifas…",
+      "noRates": "Ningún proveedor ofreció una tarifa para este paquete.",
+      "cheapest": "La más barata",
+      "days": "{count, plural, one {# día} other {# días}}",
+      "buy": "Comprar etiqueta",
+      "buying": "Comprando…",
+      "download": "Descargar PDF",
+      "emailHint": "Envía el PDF al cliente por correo. La etiqueta lleva el número RMA {rma}.",
+      "tracking": "Rastreo",
+      "cost": "Costo",
+      "labelStatus": {
+        "PURCHASING": "Comprando",
+        "ACTIVE": "Activa",
+        "PURCHASE_FAILED": "Falló",
+        "VOID_REQUESTED": "Anulando",
+        "VOIDED": "Anulada",
+        "VOID_REJECTED": "Anulación rechazada",
+        "WRITTEN_OFF": "Dada de baja"
+      },
+      "rates": "Tarifas",
+      "void": "Anular etiqueta",
+      "voidTitle": "¿Anular esta etiqueta de devolución?",
+      "voidBody": "Se pide al proveedor que la anule y el transportista reembolsa una etiqueta sin usar. La etiqueta queda en la devolución como Anulada.",
+      "reason": "Motivo",
+      "voidConfirm": "Anular etiqueta",
+      "keep": "Conservar etiqueta",
+      "writeOff": "Dar de baja",
+      "writeOffTitle": "¿Dar de baja esta etiqueta?",
+      "writeOffBody": "El proveedor se negó a anularla. Dala de baja solo después de consultarlo con el transportista: es posible que aún la cobre.",
+      "writeOffConfirm": "Dar de baja",
+      "voided": "Etiqueta anulada.",
+      "stillRefused": "El proveedor volvió a negarse a anular esta etiqueta.",
+      "writtenOff": "Etiqueta dada de baja.",
+      "notBought": "Marcar como no comprada",
+      "notBoughtTitle": "¿No se compró ninguna etiqueta?",
+      "notBoughtBody": "Hazlo solo después de revisar el proveedor y no encontrar una etiqueta con el número de RMA {rma}, o de anularla allí. Después se podrá comprar otra etiqueta o cancelar la devolución.",
+      "notBoughtConfirm": "Marcar como no comprada",
+      "markedNotBought": "Marcada como no comprada."
+    },
+    "list": {
+      "title": "Devoluciones",
+      "tabs": {
+        "expected": "Esperadas",
+        "inspect": "Por inspeccionar",
+        "refund": "Listas para reembolsar",
+        "closed": "Cerradas"
+      },
+      "empty": {
+        "expected": "No se espera ninguna devolución.",
+        "inspect": "No hay paquetes esperando inspección.",
+        "refund": "No hay devoluciones listas para reembolsar.",
+        "closed": "Ninguna devolución cerrada en los últimos 90 días."
+      },
+      "search": "Buscar por número RMA, pedido o cliente",
+      "rma": "RMA",
+      "order": "Pedido",
+      "items": "Artículos",
+      "shipping": "Envío de la devolución",
+      "age": "Abierta",
+      "closed": "Cerrada",
+      "label": "Etiqueta",
+      "status": "Estado",
+      "line": "{quantity} × {name}",
+      "wePay": "Pagamos nosotros",
+      "customerPays": "Paga el cliente",
+      "noLabel": "Sin etiqueta",
+      "labelState": {
+        "PURCHASING": "Comprando",
+        "ACTIVE": "Activa",
+        "PURCHASE_FAILED": "Compra fallida",
+        "VOID_REQUESTED": "Anulación solicitada",
+        "VOIDED": "Anulada",
+        "VOID_REJECTED": "Anulación rechazada",
+        "WRITTEN_OFF": "Dada de baja"
+      },
+      "refundFailed": "Reembolso fallido",
+      "loadMore": "Cargar más"
+    },
+    "cancel": {
+      "open": "Cancelar devolución",
+      "title": "¿Cancelar esta devolución?",
+      "body": "Para un paquete que nunca llegó. Primero se anula su etiqueta de devolución sin usar, y los artículos se pueden volver a devolver.",
+      "reason": "Motivo",
+      "confirm": "Cancelar devolución",
+      "keep": "Conservar devolución",
+      "done": "Devolución cancelada."
+    },
+    "close": {
+      "open": "Cerrar sin reembolso",
+      "title": "¿Cerrar esta devolución sin reembolso?",
+      "body": "No se reembolsa nada al cliente.",
+      "restocks": "Los artículos marcados para reponer vuelven al inventario en WooCommerce.",
+      "restocksNone": "Nada vuelve al inventario.",
+      "confirm": "Cerrar sin reembolso",
+      "keep": "Dejar abierta",
+      "done": "Devolución cerrada sin reembolso."
+    },
+    "reject": {
+      "open": "Rechazar",
+      "title": "¿Rechazar esta devolución?",
+      "body": "No se reembolsa nada al cliente.",
+      "restocks": "Los artículos marcados para reponer igual vuelven al inventario en WooCommerce.",
+      "restocksNone": "Nada vuelve al inventario.",
+      "confirm": "Rechazar devolución",
+      "keep": "Dejar abierta",
+      "done": "Devolución rechazada."
+    },
+    "condition": {
+      "UNOPENED": "Sin abrir",
+      "OPENED": "Abierto",
+      "DAMAGED": "Dañado",
+      "NOT_RECEIVED": "No recibido"
+    },
+    "receive": {
+      "open": "Recibir",
+      "findTitle": "Recibir un paquete",
+      "query": "Número de RMA, pedido, nombre, correo o seguimiento",
+      "queryHint": "Escanea o escribe el número escrito en el paquete, con o sin la R. ¿Sin número? Busca el pedido.",
+      "find": "Buscar",
+      "notFound": "Ninguna devolución ni pedido completado coincide con {query}.",
+      "notWaiting": "Esta devolución ya no espera su paquete.",
+      "toReturn": "Abrir la devolución",
+      "expected": "Lo que se espera",
+      "row": "{quantity} × {name}",
+      "condition": "Estado de {name}",
+      "restock": "Vuelve al inventario",
+      "notReceivedHint": "Las unidades que no llegaron nunca vuelven al inventario.",
+      "lot": "Lote",
+      "lotPrefilled": "Del lote empacado en este pedido. Cámbialo si la etiqueta dice otro.",
+      "lotHint": "Escanea o escribe el lote de la etiqueta.",
+      "split": "Separar una unidad",
+      "join": "Volver a unir",
+      "save": "Guardar",
+      "done": "Listo",
+      "saved": "Guardado. El paquete quedó registrado.",
+      "inspected": "Inspección terminada.",
+      "notes": "Notas y fotos"
+    },
+    "refund": {
+      "title": "Reembolso",
+      "open": "Reembolsar",
+      "dialogTitle": "Reembolsar {rma}",
+      "loading": "Calculando los importes…",
+      "lineAmount": "Reembolso (hasta {max})",
+      "restockLine": "vuelve al inventario",
+      "noRestockLine": "no se repone",
+      "shipping": "Envío (hasta {max})",
+      "total": "Total: {total}",
+      "restocks": "Vuelve al inventario en WooCommerce: {lines}.",
+      "restocksNone": "Nada vuelve al inventario.",
+      "through": "Se reembolsa al método de pago del cliente por WooCommerce, que le envía un correo.",
+      "reason": "Motivo",
+      "reasonHint": "Se envía a WooCommerce con el reembolso.",
+      "keep": "Ahora no",
+      "confirm": "Reembolsar {total}",
+      "sent": "Reembolso enviado a WooCommerce. La devolución se cierra cuando se complete.",
+      "call": "Reembolso de WooCommerce",
+      "callNumber": "{seq} de {count}",
+      "amount": "Importe",
+      "restock": "Repone",
+      "restockYes": "Sí",
+      "restockNo": "No",
+      "state": "Estado",
+      "retry": "Reintentar",
+      "retryLabel": "Reintentar el reembolso {seq} de WooCommerce",
+      "retried": "Reembolso enviado de nuevo a WooCommerce.",
+      "failedHint": "Reintenta cuando se resuelva la causa, o cierra la devolución sin reembolso.",
+      "failedHintCancel": "Reintenta cuando se resuelva la causa, o cancela la devolución.",
+      "status": {
+        "PENDING": "Enviando",
+        "SUCCEEDED": "Reembolsado",
+        "FAILED": "Falló"
+      }
+    },
+    "withoutReturn": {
+      "open": "Reembolsar sin devolución",
+      "dialogTitle": "Reembolsar {rma} sin devolución",
+      "body": "Para artículos que no vale la pena enviar de vuelta. Primero se anula su etiqueta de devolución sin usar, cada línea se marca como No recibida y nada vuelve al inventario. La devolución se cierra cuando el reembolso se complete."
+    },
+    "unannounced": {
+      "matches": "Pedidos completados",
+      "matchesHint": "Ninguna devolución tiene ese número de RMA. Elige el pedido del que vino el paquete.",
+      "title": "Recibir un paquete sin RMA",
+      "lines": "Lo que volvió",
+      "inspect": "Estado de cada unidad",
+      "note": "Nota",
+      "noteHint": "Opcional. Se guarda en la devolución para el administrador. Añade fotos en la página de la devolución.",
+      "created": "Recibido como {rma}. Espera a un administrador en Listas para reembolsar.",
+      "back": "Volver a Devoluciones"
     }
   }
 }

@@ -8,8 +8,8 @@ export type NoteVisibility = z.infer<typeof NoteVisibility>;
 /** Trimmed, up to 4000 characters. Core refuses a note with nothing in it (`errors.notes.empty`). */
 export const NoteContent = z.string().trim().max(4000);
 
-/** What a note is on: the order itself, or one of its lines, packages or quality issues. */
-export const NoteTargetKind = z.enum(["order", "item", "package", "issue"]);
+/** What a note is on: the order itself, or one of its lines, packages, quality issues or returns. */
+export const NoteTargetKind = z.enum(["order", "item", "package", "issue", "return"]);
 export type NoteTargetKind = z.infer<typeof NoteTargetKind>;
 
 export const NoteTargetInput = z.discriminatedUnion("kind", [
@@ -17,12 +17,13 @@ export const NoteTargetInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("item"), id: Id }),
   z.object({ kind: z.literal("package"), id: Id }),
   z.object({ kind: z.literal("issue"), id: Id }),
+  z.object({ kind: z.literal("return"), id: Id }),
 ]);
 export type NoteTargetInput = z.infer<typeof NoteTargetInput>;
 
 /**
  * `label` is store data, not UI text: the order number, `<line name> ×<quantity>`, the package
- * number, or the issue's description (cut at 80 characters). The UI words it per `kind`.
+ * number, the issue's description (cut at 80 characters), or the return's RMA number. The UI words it per `kind`.
  */
 export const NoteTarget = z.object({ kind: NoteTargetKind, id: Id, label: z.string() });
 export type NoteTarget = z.infer<typeof NoteTarget>;

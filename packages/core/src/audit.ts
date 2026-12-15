@@ -19,6 +19,7 @@ export const ORDER_SCOPED_ENTITIES = [
   "Note",
   "QualityIssue",
   "ItemVoid",
+  "ReturnRequest",
   "FreightBooking",
   "FreightPaperwork",
 ] as const;

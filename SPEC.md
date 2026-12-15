@@ -35,7 +35,7 @@ paid orders in, pick, pack, QA, buy labels and ship from one app, with every rul
 | `qa` | Per-item verification, rate choice, idempotent label purchase, blocking on open critical issues | FR-QA-\* | carriers, exceptions |
 | `shipping` | Ready queue, print separate from ship, merged PDF, repack/void, Woo push with retries, customs, manifests | FR-SHIP-04…14 | qa, store-sync |
 | `lumexia` | Lot capture and validation, SKU↔item link | decisions.md | packing, settings |
-| `returns` | RMA flow, return labels, restock | SRS §7.2 #9 | shipping, exceptions |
+| `returns` | RMA flow, return labels, receive and inspect, refund and restock through WooCommerce | SRS §7.2 #9 | shipping, exceptions, carriers, qa, store-sync, notes, lumexia, order-activity |
 | `reporting` | Home dashboard, throughput, cycle time, spend, quality dashboard, CSV export | FR-REP-\*, FR-QI-07 | shipping, exceptions, order-activity |
 | `rate-history` | Append-only log of every rate fetch and quote (orders and Rate Lab), the quote a label was bought from, the reason for a pricier pick | FR-REP-03 (groundwork) | carriers, qa |
 | `rate-lab` | Test addresses and parcels with groups, suite runs and one-off quotes across enabled providers, run insights, trends, the Real orders dashboard, CSV and print reports | FR-REP-03/04 (its reports) | rate-history, carriers, packing, shipping, settings |
@@ -88,7 +88,7 @@ States: `not started` → `spec draft` → `spec approved` → `planned` → `in
 | `operations` | M4 | [SPEC-operations](docs/specs/SPEC-operations.md) | [#29](https://github.com/isaacvarg/woolrus/issues/29) | done |
 | `lumexia` | M5 | [SPEC-lumexia](docs/specs/SPEC-lumexia.md) | [#30](https://github.com/isaacvarg/woolrus/issues/30) | done |
 | `order-activity` | M5 | [SPEC-order-activity](docs/specs/SPEC-order-activity.md) | [#196](https://github.com/isaacvarg/woolrus/issues/196) | done |
-| `returns` | M5 | [SPEC-returns](docs/specs/SPEC-returns.md) | [#31](https://github.com/isaacvarg/woolrus/issues/31) | planned |
+| `returns` | M5 | [SPEC-returns](docs/specs/SPEC-returns.md) | [#31](https://github.com/isaacvarg/woolrus/issues/31) | done |
 | `reporting` | M5 | [SPEC-reporting](docs/specs/SPEC-reporting.md) | [#32](https://github.com/isaacvarg/woolrus/issues/32) | done |
 | `rate-history` | M5 | [SPEC-rate-history](docs/specs/SPEC-rate-history.md) | [#139](https://github.com/isaacvarg/woolrus/issues/139) | done |
 | `rate-lab` | M5 | [SPEC-rate-lab](docs/specs/SPEC-rate-lab.md) | [#140](https://github.com/isaacvarg/woolrus/issues/140) | done |

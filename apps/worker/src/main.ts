@@ -23,6 +23,7 @@ import {
   runRatesFetchJob,
   runRatesGroupsJob,
   runReresolveJob,
+  runReturnRefundJob,
   runStorageDeleteJob,
   runValidateLotsJob,
   runWooPushJob,
@@ -333,6 +334,17 @@ await boss.work(
   META,
   runJob<JobPayloads[typeof queues.wooPushNotes]>(queues.wooPushNotes, async (job) => ({
     ...(await runWooPushNotesJob(db, job.data, { finalAttempt: isFinalAttempt(job) })),
+  })),
+);
+
+// Return refunds (SPEC-returns "Refund and restock"): one WooCommerce refund per job. A store that
+// is down throws for a retry (6 attempts, backoff); a declined refund ends its row FAILED, not the job.
+// The job reads the store's refunds before it posts, so a retry after a lost response finds it.
+await boss.work(
+  queues.returnRefund,
+  { ...META, localConcurrency: 2 },
+  runJob<JobPayloads[typeof queues.returnRefund]>(queues.returnRefund, async (job) => ({
+    ...(await runReturnRefundJob(db, job.data, { finalAttempt: isFinalAttempt(job) })),
   })),
 );
 

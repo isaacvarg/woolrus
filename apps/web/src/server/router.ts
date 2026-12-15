@@ -15,11 +15,13 @@ import {
   avatarUrl,
   bookFreight,
   boxPickerColumns,
+  buyReturnLabel,
   cancelLabRun,
   cancelStationSetupCode,
   clearPin,
   clearProviderCredentials,
   clearSecret,
+  closeReturn,
   combineOrders,
   completeBatchMembers,
   completePack,
@@ -62,6 +64,7 @@ import {
   dismissFailedJob,
   duplicateLabAddress,
   duplicateLabParcel,
+  findReturnable,
   finishBatch,
   freightBoard,
   freightCounts,
@@ -84,6 +87,7 @@ import {
   getPlacards,
   getPublicSettings,
   getQaScreen,
+  getReturn,
   getSettings,
   getSyncStatus,
   issueAssignees,
@@ -122,6 +126,7 @@ import {
   listPriorityRules,
   listProviders,
   listQueue,
+  listReturns,
   listShippingConfig,
   listStationSetupCodes,
   listStations,
@@ -140,6 +145,7 @@ import {
   markOutOfStock,
   markPaperworkPrinted,
   markPickedUp,
+  markReturnLabelNotBought,
   moveBoxGroup,
   movePickGroup,
   myPicks,
@@ -147,6 +153,7 @@ import {
   orderFreightBooking,
   orderMutations,
   orderPrintableLabels,
+  orderReturns,
   packCheckStats,
   packRemaining,
   packUnits,
@@ -162,11 +169,18 @@ import {
   quoteOneOff,
   reactivateUser,
   realOrders,
+  receiveReturn,
+  receiveUnannounced,
   recheckAddress,
   recheckLabAddress,
   redeemStationSetupCode,
   refreshRates,
+  refundProposal,
+  refundReturn,
+  refundWithoutReturn,
+  refundWithoutReturnProposal,
   registerStation,
+  rejectReturn,
   removeAvatar,
   removeFromBatch,
   removeLot,
@@ -190,8 +204,10 @@ import {
   restoreInsertRule,
   restoreKit,
   retryFailedJob,
+  retryRefund,
   retryVoid,
   retryWooPush,
+  returnRates,
   revokeBadge,
   revokeInvitation,
   revokeStation,
@@ -232,6 +248,7 @@ import {
   splitGroup,
   splitOrder,
   startLabRun,
+  startReturn,
   stationStatus,
   stuckLabels,
   substitute,
@@ -266,6 +283,7 @@ import {
   updatePriorityRule,
   updateProductCustoms,
   updateProviderConfig,
+  updateReturn,
   updateSettings,
   updateUserRoles,
   updateZone,
@@ -273,6 +291,7 @@ import {
   voidCounts,
   voidItem,
   voidLabel,
+  voidReturnLabel,
   writeOffLabel,
 } from "@woolrus/core";
 import { db } from "@woolrus/db";
@@ -942,6 +961,61 @@ export const router = implementer.router({
     ),
     list: api.voids.list.handler(({ input, context }) => listVoids(db, context.actor, input)),
     counts: api.voids.counts.handler(({ context }) => voidCounts(db, context.actor)),
+  },
+  returns: {
+    start: api.returns.start.handler(({ input, context }) => startReturn(db, context.actor, input)),
+    update: api.returns.update.handler(({ input, context }) =>
+      updateReturn(db, context.actor, input),
+    ),
+    list: api.returns.list.handler(({ input, context }) => listReturns(db, context.actor, input)),
+    get: api.returns.get.handler(({ input, context }) => getReturn(db, context.actor, input)),
+    rates: api.returns.rates.handler(async ({ input, context }) =>
+      returnRates(db, context.actor, input, { providers: await createShippingProviders(db) }),
+    ),
+    buyLabel: api.returns.buyLabel.handler(async ({ input, context }) =>
+      buyReturnLabel(db, context.actor, input, {
+        providers: await createShippingProviders(db),
+        storage: storage(),
+      }),
+    ),
+    voidLabel: api.returns.voidLabel.handler(async ({ input, context }) =>
+      voidReturnLabel(db, context.actor, input, { providers: await createShippingProviders(db) }),
+    ),
+    markLabelNotBought: api.returns.markLabelNotBought.handler(({ input, context }) =>
+      markReturnLabelNotBought(db, context.actor, input),
+    ),
+    reject: api.returns.reject.handler(async ({ input, context }) =>
+      rejectReturn(db, context.actor, input, { providers: await createShippingProviders(db) }),
+    ),
+    close: api.returns.close.handler(({ input, context }) => closeReturn(db, context.actor, input)),
+    find: api.returns.find.handler(({ input, context }) =>
+      findReturnable(db, context.actor, input),
+    ),
+    receive: api.returns.receive.handler(({ input, context }) =>
+      receiveReturn(db, context.actor, input),
+    ),
+    refundProposal: api.returns.refundProposal.handler(({ input, context }) =>
+      input.kind === "withoutReturn"
+        ? refundWithoutReturnProposal(db, context.actor, input)
+        : refundProposal(db, context.actor, input),
+    ),
+    refund: api.returns.refund.handler(({ input, context }) =>
+      refundReturn(db, context.actor, input),
+    ),
+    retryRefund: api.returns.retryRefund.handler(({ input, context }) =>
+      retryRefund(db, context.actor, input),
+    ),
+    refundWithoutReturn: api.returns.refundWithoutReturn.handler(async ({ input, context }) =>
+      refundWithoutReturn(db, context.actor, input, {
+        providers: await createShippingProviders(db),
+      }),
+    ),
+    receiveUnannounced: api.returns.receiveUnannounced.handler(({ input, context }) =>
+      receiveUnannounced(db, context.actor, input),
+    ),
+    forOrder: api.returns.forOrder.handler(({ input, context }) =>
+      orderReturns(db, context.actor, input),
+    ),
   },
   issues: {
     report: api.issues.report.handler(({ input, context }) =>

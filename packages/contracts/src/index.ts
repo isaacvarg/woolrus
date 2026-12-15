@@ -21,6 +21,7 @@ import { priorityRules } from "./priority-rules";
 import { qa } from "./qa";
 import { rateLab } from "./rate-lab";
 import { reports } from "./reports";
+import { returns } from "./returns";
 import { settings } from "./settings";
 import { shipping } from "./shipping";
 import { station, stations } from "./stations";
@@ -58,6 +59,7 @@ export * from "./rate-lab-real-orders";
 export * from "./rate-lab-run";
 export * from "./rate-lab-trends";
 export * from "./reports";
+export * from "./returns";
 export * from "./rule-conditions";
 export * from "./settings";
 export * from "./shipping";
@@ -97,6 +99,7 @@ export const contract = {
   approvers,
   voids,
   issues,
+  returns,
   carriers,
   operations,
   shipping,

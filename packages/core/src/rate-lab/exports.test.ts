@@ -242,10 +242,10 @@ describe("realOrdersCsv", () => {
     );
     expect(csv.filename).toBe("real-orders-2026-10-01-2026-11-03.csv");
     expect((await text(csv)).split("\r\n")).toEqual([
-      "Order,Package,Purchased at,Lane,Parcel,Dimensions (in),Length (in),Width (in),Height (in),Weight (lb),Weight (oz),Provider,Carrier,Service,Amount,Currency,Delivery days,Cheapest,Bought,Reason,Pallets",
-      '1002,1,2026-11-02T10:00:00.000Z,US-TX,Box 1002,10 x 8 x 4,10,8,4,1.25,20,SHIPSTATION,"UPS, main",Ground,6.5,USD,5,yes,yes,,',
-      '1001,1,2026-11-01T10:00:00.000Z,US-TX,Box 1001,10 x 8 x 4,10,8,4,1.25,20,SHIPSTATION,"UPS, main",Ground,7,USD,5,yes,no,,',
-      '1001,1,2026-11-01T10:00:00.000Z,US-TX,Box 1001,10 x 8 x 4,10,8,4,1.25,20,SHIPSTATION,"UPS, main","Next ""Day"" Air",20,USD,1,no,yes,FASTER_DELIVERY,',
+      "Order,Package,Purchased at,Lane,Zip,Parcel,Dimensions (in),Length (in),Width (in),Height (in),Weight (lb),Weight (oz),Provider,Carrier,Service,Amount,Currency,Delivery days,Cheapest,Bought,Reason,Pallets",
+      '1002,1,2026-11-02T10:00:00.000Z,US-TX,78701,Box 1002,10 x 8 x 4,10,8,4,1.25,20,SHIPSTATION,"UPS, main",Ground,6.5,USD,5,yes,yes,,',
+      '1001,1,2026-11-01T10:00:00.000Z,US-TX,78701,Box 1001,10 x 8 x 4,10,8,4,1.25,20,SHIPSTATION,"UPS, main",Ground,7,USD,5,yes,no,,',
+      '1001,1,2026-11-01T10:00:00.000Z,US-TX,78701,Box 1001,10 x 8 x 4,10,8,4,1.25,20,SHIPSTATION,"UPS, main","Next ""Day"" Air",20,USD,1,no,yes,FASTER_DELIVERY,',
       "",
     ]);
 
@@ -253,7 +253,7 @@ describe("realOrdersCsv", () => {
     const all = await text(await realOrdersCsv(db, admin, {}, { now }));
     // A multi-box label is one package row, "1+2", with each box's size and their total weight.
     expect(all.split("\r\n").filter((line) => line.startsWith("1003,1+2,"))).toEqual([
-      '1003,1+2,2026-11-02T11:00:00.000Z,US-CA,,10 x 8 x 4 + 11 x 8 x 4,,,,2.56,41,SHIPSTATION,"UPS, main",Ground,8,USD,4,yes,yes,,',
+      '1003,1+2,2026-11-02T11:00:00.000Z,US-CA,78701,,10 x 8 x 4 + 11 x 8 x 4,,,,2.56,41,SHIPSTATION,"UPS, main",Ground,8,USD,4,yes,yes,,',
     ]);
   });
 
@@ -290,9 +290,9 @@ describe("realOrdersCsv", () => {
     const admin = await createActor(db, ["ADMIN"]);
     const csv = await realOrdersCsv(db, admin, { from: "2026-10-01", to: "2026-11-03" }, { now });
     expect((await text(csv)).split("\r\n").slice(1)).toEqual([
-      '1002,1,2026-11-02T10:00:00.000Z,US-TX,Box 1002,10 x 8 x 4,10,8,4,1.25,20,SHIPSTATION,"UPS, main",Ground,6.5,USD,5,yes,yes,,',
-      '2001,,2026-11-01T18:00:00.000Z,US-TX,,,,,,,,FREIGHT,"DDS, Inc",,310.5,USD,,,yes,,2',
-      '1001,1,2026-11-01T10:00:00.000Z,US-TX,Box 1001,10 x 8 x 4,10,8,4,1.25,20,SHIPSTATION,"UPS, main",Ground,7,USD,5,yes,yes,,',
+      '1002,1,2026-11-02T10:00:00.000Z,US-TX,78701,Box 1002,10 x 8 x 4,10,8,4,1.25,20,SHIPSTATION,"UPS, main",Ground,6.5,USD,5,yes,yes,,',
+      '2001,,2026-11-01T18:00:00.000Z,US-TX,78701,,,,,,,,FREIGHT,"DDS, Inc",,310.5,USD,,,yes,,2',
+      '1001,1,2026-11-01T10:00:00.000Z,US-TX,78701,Box 1001,10 x 8 x 4,10,8,4,1.25,20,SHIPSTATION,"UPS, main",Ground,7,USD,5,yes,yes,,',
       "",
     ]);
     // A service or box filter is about parcels: no freight.

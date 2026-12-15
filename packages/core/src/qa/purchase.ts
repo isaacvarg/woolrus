@@ -37,9 +37,10 @@ export const PURCHASE_TIMEOUT_MS = 30_000;
 export const MAX_PDF_BYTES = 5 * 1024 * 1024;
 
 /** Provider-supplied URLs are fetched over https only (`data:` is what the fake provider hands out). */
-const allowedPdfUrl = (url: string) => url.startsWith("https://") || url.startsWith("data:");
+export const allowedPdfUrl = (url: string) => url.startsWith("https://") || url.startsWith("data:");
 
-function assertPdf(bytes: Uint8Array): Uint8Array {
+/** The bytes, once they are a PDF of a size a label can have; throws otherwise. */
+export function assertPdf(bytes: Uint8Array): Uint8Array {
   if (bytes.byteLength > MAX_PDF_BYTES) throw new Error("label PDF is too large");
   const magic = new TextDecoder().decode(bytes.subarray(0, 5));
   if (magic !== "%PDF-") throw new Error("label document is not a PDF");

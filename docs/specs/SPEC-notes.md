@@ -54,7 +54,7 @@ can fetch them.
 **Out (owned elsewhere or later):**
 - Posting notes to WooCommerce: `shipping` (FR-SHIP-06/10). This module defines which notes go and how they're
   marked.
-- Notes on returns (`Note.returnId`): `returns` adds the target.
+- Notes on returns (`Note.returnId`): `returns` added the target (see Targets).
 - Creating quality issues: `exceptions`. Notes can target an existing one now.
 - Video, PDFs and other file types. More than one voice memo per note.
 - Transcribing voice memos. Client-side image compression before upload (possible later, it would only save
@@ -65,9 +65,11 @@ can fetch them.
 
 ### Targets
 
-A note always has `orderId`, plus at most one narrower target: `orderItemId`, `packageId` or `qualityIssueId`
-(`returnId` is reserved for `returns`). The `notes_single_target` constraint already enforces this. The service
-checks that the target belongs to the order (`errors.notes.targetMismatch`, `BAD_REQUEST`).
+A note always has `orderId`, plus at most one narrower target: `orderItemId`, `packageId`, `qualityIssueId` or
+`returnId` (target kind `return`, added by `returns`: notes and photos on a return, from its page and the receive
+screen; `NoteList returnId`). The `notes_single_target` constraint already enforces this. The service checks that
+the target belongs to the order (`errors.notes.targetMismatch`, `BAD_REQUEST`). A return's note pushed to
+WooCommerce is prefixed "Return", as the other targets are.
 
 Notes are allowed in every order status, including `COMPLETED` and `CANCELLED`. They aren't workflow writes: they
 don't need a claim, don't bump `Order.version` and don't write an `OrderStageEvent`. They do call

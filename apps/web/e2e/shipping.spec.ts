@@ -64,6 +64,8 @@ async function make(...args: Parameters<typeof shippingOrder>) {
 async function readyQueue(page: Page, token: string) {
   await page.goto("/queue/ready");
   await page.getByRole("searchbox", { name: "Search orders" }).fill(token);
+  // The search is debounced: until it lands, Select all would tick every order in the queue.
+  await expect(page.locator("tbody tr").filter({ hasNotText: token })).toHaveCount(0);
 }
 const rowOf = (page: Page, o: ShippingOrder) =>
   page.getByRole("row", { name: new RegExp(`#${o.order.number}`) });

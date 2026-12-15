@@ -18,6 +18,8 @@ import { InsertHeading } from "@/components/inserts/insert-heading";
 import { NoteComposer, type TargetOption } from "@/components/notes/note-composer";
 import { useTargetName } from "@/components/notes/note-list";
 import { NoteOnTarget, NotesPanel } from "@/components/notes/notes-panel";
+import { ReturnsPanel } from "@/components/returns/returns-panel";
+import { StartReturnFromIssue } from "@/components/returns/start-return-from-issue";
 import { OrderLabels } from "@/components/shipping/order-labels";
 import { OrderShippingPanel } from "@/components/shipping/order-shipping";
 import { PackageSummary } from "@/components/shipping/package-summary";
@@ -88,6 +90,7 @@ export function OrderView({
   canRetryPush = false,
   canPrintInvoice = false,
   canManageKits = false,
+  canManageReturns = false,
   freightNote = "none",
   showHistory = true,
 }: {
@@ -102,6 +105,8 @@ export function OrderView({
   canPrintInvoice?: boolean;
   /** Admins see why a pack line is out of date with its kit (SPEC-kits "Which lines can change"). */
   canManageKits?: boolean;
+  /** Admins start returns on a Completed order (SPEC-returns `return.manage`). */
+  canManageReturns?: boolean;
   /** A freight order's customer note: hidden, read-only (Scheduler) or editable and sendable (Admin). */
   freightNote?: FreightNoteAccess;
   /** False when the viewer's roles may see no part of the activity view: no History tab. */
@@ -131,6 +136,7 @@ export function OrderView({
       canRetryPush={canRetryPush}
       canPrintInvoice={canPrintInvoice}
       canManageKits={canManageKits}
+      canManageReturns={canManageReturns}
       freightNote={freightNote}
       showHistory={showHistory}
     />
@@ -148,6 +154,7 @@ function OrderLayout({
   canRetryPush,
   canPrintInvoice,
   canManageKits,
+  canManageReturns,
   freightNote,
   showHistory,
 }: {
@@ -161,6 +168,7 @@ function OrderLayout({
   canRetryPush: boolean;
   canPrintInvoice: boolean;
   canManageKits: boolean;
+  canManageReturns: boolean;
   freightNote: FreightNoteAccess;
   showHistory: boolean;
 }) {
@@ -196,6 +204,9 @@ function OrderLayout({
         <TabPanel id="overview" className="space-y-6 outline-none">
           <OrderLines order={order} notes={notes} canVoid={canVoid} canManageKits={canManageKits} />
           <OrderPackages order={order} notes={notes} />
+          {order.status === "COMPLETED" && (
+            <ReturnsPanel orderId={order.id} canManage={canManageReturns} />
+          )}
         </TabPanel>
         <TabPanel id="shipping" className="space-y-6 outline-none">
           {!pushFailed && (
@@ -222,6 +233,7 @@ function OrderLayout({
             order={order}
             canReport={canReport}
             canWriteCustomer={canWriteCustomer}
+            canManageReturns={canManageReturns}
           />
         </TabPanel>
         <TabPanel id="notes" className="outline-none">
@@ -399,6 +411,14 @@ function OrderLines({
   const [voidingId, setVoidingId] = useState<string | null>(null);
   const voiding = order.lines.find((l) => l.id === voidingId);
   const mayVoid = canVoid && isVoidable(order);
+  // Only a Completed order has returns; the Returns panel reads the same query.
+  const returns = useQuery({
+    ...orpc.returns.forOrder.queryOptions({ input: { orderId: order.id } }),
+    enabled: order.status === "COMPLETED",
+  });
+  const returned = new Map(
+    (returns.data?.lines ?? []).map((line) => [line.orderItemId, line.returnedQuantity]),
+  );
 
   // The pick and pack screens show the same lines, so they refetch too.
   const refresh = () =>
@@ -534,7 +554,11 @@ function OrderLines({
                 </td>
                 <td className="hidden md:table-cell">{line.sku}</td>
                 <td className="text-end">
-                  <LineQuantity ordered={line.quantity} active={line.activeQuantity} />
+                  <LineQuantity
+                    ordered={line.quantity}
+                    active={line.activeQuantity}
+                    returned={returned.get(line.id) ?? 0}
+                  />
                 </td>
                 <td>
                   <LineWorkers line={line} />
@@ -634,10 +658,12 @@ function ExceptionsPanel({
   order,
   canReport,
   canWriteCustomer,
+  canManageReturns,
 }: {
   order: Order;
   canReport: boolean;
   canWriteCustomer: boolean;
+  canManageReturns: boolean;
 }) {
   const t = useTranslations();
   const errorMessage = useErrorMessage();
@@ -693,8 +719,11 @@ function ExceptionsPanel({
       ) : (
         <ul className="space-y-2">
           {order.issues.map((issue) => (
-            <li key={issue.id}>
+            <li key={issue.id} className="space-y-2">
               <IssueCard issue={issue} />
+              {canManageReturns && order.status === "COMPLETED" && issue.customerReported && (
+                <StartReturnFromIssue orderId={order.id} issue={issue} />
+              )}
             </li>
           ))}
         </ul>

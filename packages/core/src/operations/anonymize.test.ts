@@ -360,7 +360,7 @@ describe("purgePii edge cases", () => {
   });
 
   it.each([
-    ["REQUESTED", true],
+    ["UNANNOUNCED", true],
     ["APPROVED", true],
     ["LABEL_SENT", true],
     ["RECEIVED", true],
