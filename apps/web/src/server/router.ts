@@ -245,6 +245,7 @@ import {
   setVerified,
   setWeight,
   shipOrders,
+  shippedLabels,
   splitGroup,
   splitOrder,
   startLabRun,
@@ -399,6 +400,9 @@ export const router = implementer.router({
     ),
     stuckLabels: api.shipping.stuckLabels.handler(({ input, context }) =>
       stuckLabels(db, context.actor, input),
+    ),
+    shippedLabels: api.shipping.shippedLabels.handler(({ input, context }) =>
+      shippedLabels(db, context.actor, input),
     ),
     pushErrors: api.shipping.pushErrors.handler(({ context }) => pushErrors(db, context.actor)),
     retryWooPush: api.shipping.retryWooPush.handler(({ input, context }) =>

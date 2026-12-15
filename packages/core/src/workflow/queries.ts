@@ -29,6 +29,7 @@ import { lineAndPackageNoteCounts, noteCounts } from "../notes/targets";
 import { packageMeasuresSelect, toPackageMeasures } from "../packing/measures";
 import { type Actor, assertCan, can } from "../permissions";
 import { loadSettings } from "../settings/service";
+import { labelsVoided } from "../shipping/labels-voided";
 import { externalChangeOf } from "../sync/review";
 import { assertZoneAccess } from "../zones/access";
 import { allowedActions } from "./actions";
@@ -654,6 +655,7 @@ export async function getOrder(
       error: order.wooPushError,
       pushedAt: order.wooPushedAt,
     },
+    labelsVoided: (await labelsVoided(db, [id])).has(id),
     zone: { id: order.zone.id, name: order.zone.name, source: order.zoneSource },
     combined,
     allowedActions: allowedActions(actor, {
@@ -763,11 +765,13 @@ export async function listOrders(
   const ids = rows.map((r) => r.id);
   const notes = await noteCounts(db, ids);
   const groups = await combinedRefs(db, ids);
+  const voided = await labelsVoided(db, ids);
   return {
     rows: rows.map(({ zoneId, zoneName, ...r }) => ({
       ...r,
       noteCount: notes.get(r.id) ?? 0,
       zone: { id: zoneId, name: zoneName },
+      labelsVoided: voided.has(r.id),
       combined: groups.get(r.id) ?? null,
     })),
     total: count?.total ?? 0,

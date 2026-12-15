@@ -2085,6 +2085,7 @@
       "notOffered": "The carrier doesn't offer the services that are on for this shipment, from this ship-from address or to this address. Check which services are on in Settings → Shipping.",
       "addressRejected": "The carrier refused the ship-to or ship-from address. Check both addresses.",
       "unavailable": "The shipping provider couldn't be reached. Try again in a minute.",
+      "labelNotVoidableHere": "This label can't be voided or written off here: its order isn't in QA, Ready or Completed, or it's a return label.",
       "labelNotStuck": "The label's void wasn't rejected or pending, so there is nothing to retry or write off.",
       "timeout": "The shipping provider took too long to answer. Try again in a minute.",
       "hsCodeInvalid": "Use 6 to 10 digits; dots are fine, e.g. 3401.11.",
@@ -2699,6 +2700,18 @@
     "lots": "Lots",
     "lotsInPackage": "Lots in package {number}",
     "lotWithStatus": "{count} from lot {lot}, {status}"
+  },
+  "shippedLabels": {
+    "badge": "Labels voided",
+    "title": "Void shipped labels",
+    "intro": "The order has shipped. Voiding or writing off a label leaves it Completed.",
+    "void": "Void label",
+    "voidTitle": "Void this shipped label?",
+    "voidBody": "The carrier is asked to refund the label, and the parcel can't travel on it any more. WooCommerce isn't changed.",
+    "onManifest": "This label is on the {carrier} manifest of {date}.",
+    "refused": "Refused: {reason}",
+    "writeOffBody": "Only do this after checking with the carrier: Woolrus won't ask it to void the label. The label stops counting as live, and its cost stays in reports.",
+    "keep": "Cancel"
   },
   "stuckLabels": {
     "title": "Labels that couldn't be voided",

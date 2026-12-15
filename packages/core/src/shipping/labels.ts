@@ -1,6 +1,7 @@
 import type {
   LabelVoidStep,
   RetryVoidInput,
+  ShippedLabel,
   StuckLabels,
   WriteOffLabelInput,
 } from "@woolrus/contracts";
@@ -8,26 +9,29 @@ import type { Db } from "@woolrus/db";
 import { recordAudit } from "../audit";
 import { AppError, notFound } from "../errors";
 import { type Actor, assertCan, can } from "../permissions";
-import { type VoidLabelOptions, voidLabelStep } from "../qa/labels";
+import { assertActsOnLabels, lockLabel, type VoidLabelOptions, voidLabelStep } from "../qa/labels";
 import type { QaOptions } from "../qa/queries";
-import { lockOrder } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
-import { byFirstBox, firstBox, labelBoxes } from "./label-links";
+import { boxesOf, byFirstBox, firstBox, labelBoxes } from "./label-links";
 
-// Labels stuck in Ready because their void was rejected or never answered (SPEC-shipping
+// Labels of a Completed order an admin may void or write off (SPEC-shipping "Void after ship"), and
+// labels stuck in Ready because their void was rejected or never answered (SPEC-shipping
 // "Repack (write-off)", SRS §7.1 #6). Retry asks the provider again; an admin who has checked
 // with the carrier writes the label off, which releases the repack. Rows are never deleted.
 
 const stuckStatuses = ["VOID_REJECTED", "VOID_REQUESTED"] as const;
 
-/** Repeats the void of one stuck label; the provider's answer is the new status. */
+/**
+ * Repeats the void of one stuck label, for whoever may void it at its order's status; the provider's
+ * answer is the new status.
+ */
 export async function retryVoid(
   db: Db,
   actor: Actor,
   { labelId }: RetryVoidInput,
   options: VoidLabelOptions = {},
 ): Promise<LabelVoidStep> {
-  assertCan(actor, "order.repack");
+  assertActsOnLabels(actor);
   const label = await db.shippingLabel.findUnique({
     where: { id: labelId },
     select: { status: true, voidReason: true },
@@ -41,7 +45,9 @@ export async function retryVoid(
 
 /**
  * Releases a label the provider wouldn't void, for an admin who has checked it at the carrier (it
- * shipped, or the carrier bills it regardless). `WRITTEN_OFF` is not live; the row and its cost stay.
+ * shipped, or the carrier bills it regardless). On a Completed order an `ACTIVE` label can be written
+ * off too, when the provider can't confirm it. `WRITTEN_OFF` is not live; the row and its cost stay.
+ * The returns screen writes off a return's stuck label here as well (SPEC-returns "Return labels").
  */
 export async function writeOffLabel(
   db: Db,
@@ -53,23 +59,20 @@ export async function writeOffLabel(
   const why = reason.trim();
   if (!why) throw new AppError("BAD_REQUEST", "errors.validation");
   return db.$transaction(async (tx) => {
-    // An order's label, or a return's (SPEC-returns "Return labels"): written off the same way.
     const found = await tx.shippingLabel.findUnique({
       where: { id: labelId },
-      select: { orderId: true, return: { select: { orderId: true } } },
+      select: { returnId: true },
     });
-    const orderId = found?.orderId ?? found?.return?.orderId;
-    if (!orderId) throw notFound();
-    const order = await lockOrder(tx, orderId);
-
-    // Read after the lock, so a concurrent retry that voided it is seen.
-    const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
-    if (!stuckStatuses.includes(label.status as (typeof stuckStatuses)[number])) {
+    const forReturn = found?.returnId != null;
+    const { order, label } = await lockLabel(tx, actor, labelId, { forReturn });
+    const orderId = order.id;
+    const shipped = !forReturn && order.status === "COMPLETED" && label.status === "ACTIVE";
+    if (!shipped && !stuckStatuses.includes(label.status as (typeof stuckStatuses)[number])) {
       throw new AppError("CONFLICT", "errors.shipping.labelNotStuck");
     }
     await tx.shippingLabel.update({
       where: { id: labelId },
-      data: { status: "WRITTEN_OFF", error: null },
+      data: { status: "WRITTEN_OFF", error: null, errorReason: null },
     });
     await recordAudit(tx, actor, {
       entityType: "ShippingLabel",
@@ -111,4 +114,54 @@ export async function stuckLabels(
     voidReason: l.voidReason,
   }));
   return { labels: items, canWriteOff: can(actor, "label.writeOff") };
+}
+
+/**
+ * A Completed order's labels that are still live, for an admin to void or write off, each with the
+ * carrier manifest it's on. Empty for an order in any other status.
+ */
+export async function shippedLabels(
+  db: Db,
+  actor: Actor,
+  { orderId }: { orderId: string },
+): Promise<ShippedLabel[]> {
+  assertCan(actor, "label.voidShipped");
+  const labels = await db.shippingLabel.findMany({
+    where: {
+      orderId,
+      order: { status: "COMPLETED" },
+      status: { in: ["ACTIVE", ...stuckStatuses] },
+    },
+    select: {
+      id: true,
+      status: true,
+      carrierCode: true,
+      serviceCode: true,
+      trackingNumber: true,
+      error: true,
+      errorReason: true,
+      createdAt: true,
+      manifest: {
+        select: {
+          shipDate: true,
+          carrier: { select: { label: true, providerNickname: true, name: true } },
+        },
+      },
+      ...labelBoxes,
+    },
+  });
+  return byFirstBox(labels).map(({ manifest, ...l }) => ({
+    id: l.id,
+    packageNumbers: boxesOf(l).map((b) => b.number),
+    status: l.status as ShippedLabel["status"],
+    carrierCode: l.carrierCode,
+    serviceCode: l.serviceCode,
+    trackingNumber: l.trackingNumber,
+    error: l.error,
+    errorReason: l.errorReason,
+    manifest: manifest && {
+      carrier: manifest.carrier.label ?? manifest.carrier.providerNickname ?? manifest.carrier.name,
+      shipDate: manifest.shipDate.toISOString().slice(0, 10),
+    },
+  }));
 }

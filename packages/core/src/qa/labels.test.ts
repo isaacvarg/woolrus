@@ -136,10 +136,12 @@ describe("voidLabel", () => {
     },
   );
 
-  it("refuses an order that isn't in QA", async () => {
+  it("refuses an order that isn't in QA, Ready or Completed", async () => {
     const { run, order, label } = await labelled();
     await db.order.update({ where: { id: order.id }, data: { status: "PACKING" } });
-    await expect(run()).rejects.toMatchObject({ messageKey: "errors.qa.notQa" });
+    await expect(run()).rejects.toMatchObject({
+      messageKey: "errors.shipping.labelNotVoidableHere",
+    });
     expect((await row(label.id)).status).toBe("ACTIVE");
   });
 
