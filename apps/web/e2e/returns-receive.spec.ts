@@ -114,5 +114,7 @@ test("QA can't receive a parcel", async ({ page }) => {
   const { returnId } = await lotTrackedReturn();
   await signInAs(page, ["QA"]);
   await page.goto(`/returns/${returnId}/receive`);
-  await expect(page.getByRole("alert")).toContainText("You don't have permission");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "You don't have permission" }),
+  ).toBeVisible();
 });

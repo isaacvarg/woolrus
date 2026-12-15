@@ -147,5 +147,5 @@ test("an admin creates a Woolrus-only sample pack with no source", async ({ page
 test("a non-admin can't open Settings → Kits", async ({ page }) => {
   await signInAs(page, ["PICKER"]);
   await page.goto("/settings/kits");
-  await expect(page.getByRole("alert")).toContainText("permission", slowRender);
+  await expect(page.getByRole("alert").filter({ hasText: "permission" })).toBeVisible(slowRender);
 });

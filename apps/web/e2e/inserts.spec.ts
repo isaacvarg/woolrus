@@ -243,5 +243,5 @@ test("an admin adds a first-order flyer, reorders, edits, archives and restores"
 test("a non-admin can't open Settings → Inserts", async ({ page }) => {
   await signInAs(page, ["PICKER"]);
   await page.goto("/settings/inserts");
-  await expect(page.getByRole("alert")).toContainText("permission", slowRender);
+  await expect(page.getByRole("alert").filter({ hasText: "permission" })).toBeVisible(slowRender);
 });

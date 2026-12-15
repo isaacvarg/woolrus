@@ -89,5 +89,7 @@ test("a picker can't receive an unannounced parcel", async ({ page }) => {
   const order = await createOrder({ status: "COMPLETED" });
   await signInAs(page, ["PICKER"]);
   await page.goto(`/returns/unannounced/${order.id}`);
-  await expect(page.getByRole("alert")).toContainText("You don't have permission");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "You don't have permission" }),
+  ).toBeVisible();
 });
