@@ -43,6 +43,17 @@ export type ShippingOrder = Awaited<ReturnType<typeof shippingOrder>>;
  * An order in `status` (Ready or Completed) with one package per entry of `labels`, each holding one
  * unit and a label in that state. Cleaned up with `cleanup`.
  */
+
+/**
+ * Today's date as the screens see it (the browser's local day, as the Manifests date picker sends
+ * it) stored the way a date column holds it: that day at UTC midnight. `new Date()` would be
+ * tomorrow in UTC every evening, and labels "shipped today" would miss today's manifest.
+ */
+function localToday(): Date {
+  const now = new Date();
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+}
+
 export async function shippingOrder({
   status = "READY",
   labels = ["ACTIVE"],
@@ -50,7 +61,7 @@ export async function shippingOrder({
   address2,
   country = "US",
   customerName = `E2E ${crypto.randomUUID()}`,
-  shipDate = new Date(),
+  shipDate = localToday(),
 }: {
   status?: "READY" | "COMPLETED";
   labels?: LabelStatus[];
