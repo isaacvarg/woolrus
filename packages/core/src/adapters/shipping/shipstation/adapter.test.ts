@@ -16,12 +16,14 @@ import addressWarning from "./__fixtures__/address-warning.json" with { type: "j
 import carriers from "./__fixtures__/carriers.json" with { type: "json" };
 import error400 from "./__fixtures__/error-400.json" with { type: "json" };
 import error401 from "./__fixtures__/error-401.json" with { type: "json" };
+import error404 from "./__fixtures__/error-404.json" with { type: "json" };
 import error429 from "./__fixtures__/error-429.json" with { type: "json" };
 import error500 from "./__fixtures__/error-500.json" with { type: "json" };
 import errorManifestCarrier from "./__fixtures__/error-manifest-carrier.json" with { type: "json" };
 import label from "./__fixtures__/label.json" with { type: "json" };
 import labelMulti from "./__fixtures__/label-multi.json" with { type: "json" };
 import labelReturn from "./__fixtures__/label-return.json" with { type: "json" };
+import labelVoided from "./__fixtures__/label-voided.json" with { type: "json" };
 import labelsEmpty from "./__fixtures__/labels-empty.json" with { type: "json" };
 import manifestCreated from "./__fixtures__/manifest-created.json" with { type: "json" };
 import manifestInProgress from "./__fixtures__/manifest-in-progress.json" with { type: "json" };
@@ -837,6 +839,41 @@ describe("ShipStation adapter", () => {
       expect(await provider.voidLabel("se-5000001")).toEqual({
         approved: false,
         message: "This label has already been used and cannot be voided.",
+      });
+    });
+
+    describe("status by label id", () => {
+      const statusOf = (body: unknown, status = 200) =>
+        setup({ "GET /v2/labels/se-5000001": () => json(body, status) });
+
+      it.each([
+        ["completed", label, 200, "active"],
+        ["processing", { ...label, status: "processing" }, 200, "active"],
+        ["voided", labelVoided, 200, "voided"],
+        ["flagged voided", { ...label, voided: true }, 200, "voided"],
+        ["unknown to ShipStation", error404, 404, "notFound"],
+      ] as const)("reads a label that is %s", async (_case, body, status, expected) => {
+        const { provider, calls } = statusOf(body, status);
+        expect(await provider.getLabelStatus("se-5000001")).toBe(expected);
+        expect(calls).toHaveLength(1);
+        expect(calls[0]?.method).toBe("GET");
+      });
+
+      it.each(["error", "something_new"])("won't guess at status %s", async (status) => {
+        const { provider } = statusOf({ ...label, status });
+        expect(await rejection(provider.getLabelStatus("se-5000001"))).toMatchObject({
+          kind: "unavailable",
+          detail: "getLabelStatus unexpected status",
+        });
+      });
+
+      it("surfaces a transient failure with its message key", async () => {
+        const { provider, failNext } = setup();
+        failNext(500);
+        expect(await rejection(provider.getLabelStatus("se-5000001"))).toMatchObject({
+          messageKey: "errors.shipping.unavailable",
+          status: 500,
+        });
       });
     });
   });

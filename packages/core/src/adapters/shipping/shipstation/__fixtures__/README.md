@@ -19,6 +19,8 @@ then scrub every name, address, phone, account number and URL token before commi
 | `rates-multi.json` | `POST /v2/rates` with two entries in `shipment.packages` (USPS refuses multi-package shipments: an invalid rate) |
 | `label-multi.json` | `POST /v2/labels/rates/{rate_id}` for a `rates-multi.json` rate: one label, `packages[]` with a tracking number and `sequence` each (ask first) |
 | `label-return.json` | `POST /v2/labels` with `is_return_label: true` and an inline shipment (buys a label: ask first, sandbox only) |
+| `label.json`, `label-voided.json` (by id) | `curl -H "$H" https://api.shipstation.com/v2/labels/{label_id}` for a live and a voided sandbox label |
+| `error-404.json` | The same request with a label id the account doesn't have |
 | `labels-empty.json` | `curl -H "$H" 'https://api.shipstation.com/v2/labels?external_shipment_id=none'` |
 | `void-{approved,declined}.json` | `PUT /v2/labels/{label_id}/void` |
 | `manifest-created.json`, `manifest-in-progress.json` | `POST /v2/manifests` with `{carrier_id, ship_date, label_ids}` (ask first: it files a real SCAN form) |
@@ -54,3 +56,10 @@ required for return labels; `carrier_default` charges as the carrier does. `rma_
 not documented as printed, so the RMA also goes in `packages[].label_messages.reference1`. Returns are domestic
 only. `label-return.json` is **not recorded live** either (still no sandbox key): it is the `label-return` response
 shape from those pages, with invented values. Record it from the sandbox once a key exists.
+
+Label lookup by id (SPEC-shipping A1-3, read 2026-12-15 from
+<https://docs.shipstation.com/openapi/labels/get_label_by_id>): `status` is `processing`, `completed`, `error` or
+`voided`, and `voided` is a boolean. `label-voided.json` and `error-404.json` are **written from the docs, not
+recorded**: no ShipStation key was configured to record them with (#360). The page documents only 200 and 400 answers, so the
+404 and its body are assumed: the adapter reads only the HTTP status. Confirm, when recording, that an unknown
+label id answers 404.

@@ -117,6 +117,12 @@ export const labelSchema = z.object({
     .nullish(),
 });
 
+/** A label read only for where it stands (`GET /v2/labels/{label_id}`). */
+export const labelStatusResponse = z.object({
+  status: z.string(),
+  voided: z.boolean().nullish(),
+});
+
 export const labelsResponse = z.object({ labels: z.array(labelSchema) });
 
 const manifestSchema = z.object({
