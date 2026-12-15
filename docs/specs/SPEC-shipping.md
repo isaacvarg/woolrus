@@ -318,8 +318,9 @@ unchanged: `WRITTEN_OFF` is not live, the row and its cost stay, and it's audite
    (`errors.shipping.voidUnsupported`).
 3. **If no label is live now**, one transaction under the order lock: delete the order's rates and set each
    package's `ratesStatus = NONE` (so QA fetches fresh rates for the new service). For `PACKING`, also clear QA
-   verification as repack does. Clear `Order.wooTrackingNoteId` so the re-ship posts the new tracking. Then
-   `workflow.forceStatus` to `to` with the reason (stage event, version bump). Packages and their weights are kept.
+   verification as repack does. Then `workflow.forceStatus` to `to` with the reason (stage event, version bump).
+   Any move out of Completed clears `Order.wooTrackingNoteId`, plain force status included, so the re-ship posts
+   the new tracking. Packages and their weights are kept.
    Audit `order.reopenShipped` with the voided label ids.
 4. Otherwise the order stays Completed, and the result lists each label still live with its state and key (as
    repack does), with **Retry void**, **Check at provider** and **Write off** next to it.
@@ -339,7 +340,7 @@ reopened order is pushed again when it ships:
   longer live (`VOIDED`, `WRITTEN_OFF`) and has a `wooTrackingId`, and set `wooTrackingRemovedAt` on the label
   (`wooTrackingId` is kept for history). A 404 counts as already removed. Then the new `ACTIVE` labels are added
   as today.
-- **Tracking off:** `wooTrackingNoteId` was cleared at reopen, so the push posts a fresh customer note with the
+- **Tracking off:** `wooTrackingNoteId` was cleared when the order left Completed, so the push posts a fresh customer note with the
   new numbers. Its first line says the earlier tracking numbers are no longer used.
 - A private note goes to the order once per reopen: "Labels voided and order sent back to QA by <admin>:
   <reason>". It's posted through `notes` as an internal note so the existing push picks it up.
@@ -592,7 +593,8 @@ A1-5. **Void and send back:** a Completed 2-package order reopened to `QA` ends 
       rejected, the order stays Completed and the result lists that label; after a write-off, the same call (new
       key) reopens it. A repeat with the same key changes nothing.
 A1-6. **The incident, end to end:** Completed order → force status to QA is refused with `packageLiveLabel` →
-      label voided outside (`voidOutside`) → check marks it `VOIDED` → force status to QA succeeds.
+      label voided outside (`voidOutside`) → check marks it `VOIDED` → force status to QA succeeds and clears
+      `wooTrackingNoteId`.
 A1-7. **Re-ship to Woo:** the reopened order is bought, shipped and pushed again. Tracking on: the voided label's
       AST item is deleted (`wooTrackingRemovedAt` set; a 404 counts as removed), and the new label's item is added.
       Tracking off: a new customer note with the new numbers is posted. Either way the reopen's internal note is

@@ -102,8 +102,6 @@ export async function reopenShippedOrder(
         const by = await holderName(tx, actor.userId);
         const { orderIds } = await unitOrders(tx, orderId);
         for (const id of orderIds) {
-          // Cleared, so the next ship posts the new tracking numbers.
-          await tx.order.update({ where: { id }, data: { wooTrackingNoteId: null } });
           await createTextNote(tx, actor, {
             orderId: id,
             content: `Labels voided and order sent back to ${targetName[to]} by ${by}: ${why}`,

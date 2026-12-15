@@ -630,6 +630,24 @@ describe("forceStatus", () => {
     });
     expect(cancelled).toMatchObject({ status: "CANCELLED", completedAt: null });
   });
+
+  it("forgets the tracking note when an order leaves Completed, and only then", async () => {
+    const admin = await createActor(db, ["ADMIN"]);
+    const { order } = await createOrder(db, {
+      status: "COMPLETED",
+      lines: [{ pickStatus: "PICKED" }],
+      packages: [{ items: [{ line: 0, quantity: 1 }], label: "VOIDED" }],
+    });
+    const noted = (wooTrackingNoteId: number) =>
+      db.order.update({ where: { id: order.id }, data: { wooTrackingNoteId } });
+    const move = (expectedVersion: number, to: "QA" | "PACKING") =>
+      forceStatus(db, admin, { orderId: order.id, expectedVersion, to, reason: "x" });
+
+    await noted(77);
+    expect(await move(1, "QA")).toMatchObject({ status: "QA", wooTrackingNoteId: null });
+    await noted(78);
+    expect(await move(2, "PACKING")).toMatchObject({ wooTrackingNoteId: 78 });
+  });
 });
 
 describe("repack and ship (caller's transaction)", () => {
