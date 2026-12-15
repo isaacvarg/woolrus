@@ -2,10 +2,11 @@ import type { Db, LabelStatus, WorkflowStatus } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
-import { onBox } from "../../test/labels";
+import { coverBoxes, onBox } from "../../test/labels";
 import { fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { ShippingError } from "../adapters/shipping/errors";
 import { voidLabel } from "../qa/labels";
+import { lockOrder } from "../workflow/lock";
 import { getOrder, listOrders } from "../workflow/queries";
 import { forceStatus } from "../workflow/service";
 import {
@@ -16,6 +17,7 @@ import {
   stuckLabels,
   writeOffLabel,
 } from "./labels";
+import { reopenShippedOrder } from "./reopen";
 import { repackOrders } from "./repack";
 
 const db: Db = testDb();
@@ -417,5 +419,145 @@ describe("force status refused for a live label (SPEC-shipping A1-6)", () => {
 
     expect(await shippedLabels(db, admin, { orderId: member.id })).toEqual([]);
     expect(await toQa()).toMatchObject({ status: "QA" });
+  });
+});
+
+/** A promise the test settles itself. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+describe("a label settled while its void waits for the provider (SPEC-shipping A1)", () => {
+  type Answer = { approved: boolean; message?: string };
+  const refusal: Answer = { approved: false, message: "Label already voided." };
+  const status = async (id: string) =>
+    (await db.shippingLabel.findUniqueOrThrow({ where: { id } })).status;
+
+  /** A shipped label whose first void is waiting for the provider until `answer` is called. */
+  async function voiding() {
+    const { order, label, provider } = await stuck("ACTIVE", "COMPLETED");
+    const admin = await createActor(db, ["ADMIN"]);
+    const options = { providers: [provider] };
+    const asked = deferred<void>();
+    const reply = deferred<Answer>();
+    vi.spyOn(provider, "voidLabel")
+      .mockImplementationOnce(() => {
+        asked.resolve();
+        return reply.promise;
+      })
+      .mockResolvedValue({ approved: true });
+    const { version } = await db.order.findUniqueOrThrow({ where: { id: order.id } });
+    const sendBack = () =>
+      reopenShippedOrder(
+        db,
+        admin,
+        {
+          orderId: order.id,
+          expectedVersion: version,
+          to: "QA",
+          reason: "Faster service",
+          idempotencyKey: crypto.randomUUID(),
+        },
+        options,
+      );
+    const voidIt = () => voidLabel(db, admin, { labelId: label.id, reason: "x" }, options);
+    return { order, label, provider, admin, options, asked, reply, sendBack, voidIt };
+  }
+
+  it("stays VOIDED when a second send-back voided it first", async () => {
+    const { order, label, asked, reply, sendBack } = await voiding();
+    const slow = sendBack();
+    await asked.promise;
+    expect((await sendBack()).reopened).toBe(true);
+    reply.resolve(refusal);
+    await expect(slow).rejects.toMatchObject({ kind: "CONFLICT" });
+    expect(await status(label.id)).toBe("VOIDED");
+    expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("QA");
+  });
+
+  it("stays VOIDED when a check found it voided first", async () => {
+    const { label, provider, admin, options, asked, reply, voidIt } = await voiding();
+    const slow = voidIt();
+    await asked.promise;
+    provider.voidOutside("se-label-stuck");
+    await checkLabelAtProvider(db, admin, { labelId: label.id }, options);
+    reply.resolve(refusal);
+    await slow;
+    expect(await status(label.id)).toBe("VOIDED");
+  });
+
+  it.each([
+    ["stays WRITTEN_OFF when the void is refused", refusal, "WRITTEN_OFF"],
+    ["becomes VOIDED when the void is approved", { approved: true }, "VOIDED"],
+  ] as const)("written off first, %s", async (_, answer, expected) => {
+    const { label, admin, asked, reply, voidIt } = await voiding();
+    const slow = voidIt();
+    await asked.promise;
+    await writeOffLabel(db, admin, { labelId: label.id, reason: "In transit" });
+    reply.resolve(answer);
+    await slow;
+    expect(await status(label.id)).toBe(expected);
+  });
+
+  it("waits for the order before touching the label, so it can't deadlock", async () => {
+    const { order, label, asked, reply, voidIt } = await voiding();
+    const slow = voidIt();
+    await asked.promise;
+    await db.$transaction(async (tx) => {
+      await lockOrder(tx, order.id);
+      reply.resolve({ approved: true });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await tx.shippingLabel.update({ where: { id: label.id }, data: { error: null } });
+    });
+    await slow;
+    expect(await status(label.id)).toBe("VOIDED");
+  });
+
+  it("keeps a write-off made while a check waited", async () => {
+    const { label, provider, admin, options } = await voiding();
+    const asked = deferred<void>();
+    const reply = deferred<"voided">();
+    vi.spyOn(provider, "getLabelStatus").mockImplementationOnce(() => {
+      asked.resolve();
+      return reply.promise;
+    });
+    const check = checkLabelAtProvider(db, admin, { labelId: label.id }, options);
+    await asked.promise;
+    await writeOffLabel(db, admin, { labelId: label.id, reason: "In transit" });
+    reply.resolve("voided");
+    expect(await check).toMatchObject({ status: "WRITTEN_OFF" });
+    expect(await status(label.id)).toBe("WRITTEN_OFF");
+  });
+});
+
+describe("rates and the badge after a label is gone (SPEC-shipping A1)", () => {
+  it("quotes the boxes again when a check in QA finds their shared label voided", async () => {
+    const { order, packages, label, provider } = await stuck("ACTIVE", "QA");
+    const second = await db.package.create({ data: { orderId: order.id, number: 2 } });
+    await coverBoxes(db, label.id, [second.id]);
+    expect(await db.shippingRate.count()).toBeGreaterThan(0);
+    provider.voidOutside("se-label-stuck");
+    const admin = await createActor(db, ["ADMIN"]);
+    await checkLabelAtProvider(db, admin, { labelId: label.id }, { providers: [provider] });
+    expect(
+      await db.shippingRate.count({
+        where: { rateSet: { packages: { some: { packageId: packages[0]?.id } } } },
+      }),
+    ).toBe(0);
+  });
+
+  it("doesn't badge a freight order for a leftover voided label", async () => {
+    const { order } = await stuck("VOIDED", "COMPLETED");
+    const admin = await createActor(db, ["ADMIN"]);
+    expect((await getOrder(db, admin, { id: order.id })).labelsVoided).toBe(true);
+    const zone = await db.zone.create({
+      data: { name: "Freight", position: 1, stageOrder: "PICK_PACK_QA", shippingMode: "FREIGHT" },
+    });
+    await db.order.update({ where: { id: order.id }, data: { zoneId: zone.id } });
+    expect((await getOrder(db, admin, { id: order.id })).labelsVoided).toBe(false);
   });
 });

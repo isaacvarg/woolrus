@@ -238,7 +238,7 @@ one order). Per order, in parallel across orders:
    the provider call, each bounded by `PROVIDER_TIMEOUT_MS`. Approved → `VOIDED`. `approved: false` →
    `VOID_REJECTED` with the provider's code. Transient → stays `VOID_REQUESTED`. Labels already `VOID_REQUESTED`
    or `VOID_REJECTED` from an earlier attempt are tried again. A provider without `void` → the label is refused
-   (`errors.shipping.voidUnsupported`) and an admin writes it off.
+   (`errors.qa.voidUnsupported`) and an admin writes it off.
 3. **If every label of the order is now not live**, one transaction under the order lock: delete the order's
    rates, set each package's `ratesStatus = NONE`, zero `qaVerifiedQuantity` and clear `qaVerifiedAt/ById` on its
    `PackageItem`s, `workflow.repack` (Ready → Packing, reason, stage event, version bump), and with `issueId` call
@@ -270,10 +270,11 @@ cost stay for reporting. `retryVoid({ labelId })` (`order.repack`) repeats step 
 **Void a shipped label.** `voidLabelStep` accepts `COMPLETED` orders under `label.voidShipped`, with the same steps:
 `VOID_REQUESTED` committed first, then the provider call bounded by `VOID_TIMEOUT_MS`. Approved → `VOIDED`.
 `approved: false` → `VOID_REJECTED`. Transient → stays `VOID_REQUESTED` and can be repeated. As in Ready, a
-`VOID_REJECTED` label can be tried again (`retryVoid` takes the same per-status permission). The order's status
-doesn't change. A Completed order with no live labels left shows "Labels voided" on its detail page and in All
-Orders until it is reopened, so a voided order that was never sent back is noticed (it can still be force-moved
-or cancelled like any Completed order).
+`VOID_REJECTED` label can be tried again (`retryVoid` takes the same per-status permission). A refusal that arrives
+after the label was voided, found voided or written off meanwhile changes nothing. The order's status doesn't
+change. A Completed order with no live labels left shows "Labels voided" on its detail page and in All Orders
+until it is reopened, so a voided order that was never sent back is noticed (it can still be force-moved or
+cancelled like any Completed order).
 
 **Check at provider.** `checkLabelAtProvider({ labelId })` (the per-status permission above). Needs a label that
 is live (`ACTIVE`, `VOID_REQUESTED` or `VOID_REJECTED`) and has a `providerLabelId`, and its provider must have the
@@ -315,7 +316,7 @@ unchanged: `WRITTEN_OFF` is not live, the row and its cost stay, and it's audite
 1. Order is `COMPLETED` (`errors.workflow.illegalTransition` otherwise).
 2. **Void every live label** of the order with the shipped-label void above, like repack step 2: `ACTIVE`,
    `VOID_REQUESTED` and `VOID_REJECTED` labels are each tried. A provider without `void` refuses that label
-   (`errors.shipping.voidUnsupported`).
+   (`errors.qa.voidUnsupported`).
 3. **If no label is live now**, one transaction under the order lock: delete the order's rates and set each
    package's `ratesStatus = NONE` (so QA fetches fresh rates for the new service). For `PACKING`, also clear QA
    verification as repack does. Then `workflow.forceStatus` to `to` with the reason (stage event, version bump).
@@ -344,6 +345,8 @@ reopened order is pushed again when it ships:
   new numbers. Its first line says the earlier tracking numbers are no longer used.
 - A private note goes to the order once per reopen: "Labels voided and order sent back to QA by <admin>:
   <reason>". It's posted through `notes` as an internal note so the existing push picks it up.
+- A push still running when the order is sent back records nothing on it (tracking note id, push status): the
+  re-ship's push starts clean.
 - Store adapter addition: `deleteShipmentTracking(orderId, trackingId)` → `DELETE
   /wp-json/wc-shipment-tracking/v3/orders/{id}/shipment-trackings/{tracking_id}`, verified against zorem's docs
   when built. The fake store adapter implements it.

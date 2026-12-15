@@ -87,12 +87,15 @@ export async function voidLabel(
   return db.$transaction((tx) => qaResult(tx, orderId, { now: options.now }));
 }
 
-export type VoidStep = { orderId: string; status: "VOIDED" | "VOID_REJECTED" };
+/** `WRITTEN_OFF` when someone wrote the label off while the provider was refusing the void. */
+export type VoidStep = { orderId: string; status: "VOIDED" | "VOID_REJECTED" | "WRITTEN_OFF" };
 
 /**
  * The void itself. The intent (`VOID_REQUESTED`) commits before the provider is called: approved →
  * `VOIDED`; declined → `VOID_REJECTED`, still live; a transient failure leaves `VOID_REQUESTED` and the
  * same call can be repeated. The row is never deleted, and the order's status doesn't change.
+ * A refusal that comes after the label was settled otherwise (voided by another call, found voided by
+ * a check, written off) changes nothing; an approval always counts.
  * `labelActor` says who may; outside QA a `VOID_REJECTED` label may be tried again. `returns` passes
  * `forReturn` for its own labels (`return.manage`); without it a return's label is refused.
  */
@@ -165,7 +168,13 @@ export async function voidLabelStep(
   }
 
   return db.$transaction(async (tx) => {
+    // The order first, as everywhere else, so nothing deadlocks; then the label as it is now.
+    const order = await lockOrder(tx, orderId);
+    const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
     const approved = outcome.approved;
+    if (label.status === "VOIDED" || (!approved && label.status === "WRITTEN_OFF")) {
+      return { orderId, status: label.status };
+    }
     await tx.shippingLabel.update({
       where: { id: labelId },
       data: approved
@@ -184,7 +193,6 @@ export async function voidLabelStep(
       after: { status: approved ? "VOIDED" : "VOID_REJECTED" },
       at: now,
     });
-    const order = await lockOrder(tx, orderId);
     if (approved && order.status === "QA") await rerateShared(tx, labelId);
     await notifyOrderChanged(tx, { id: order.id, status: order.status });
     return { orderId, status: approved ? "VOIDED" : "VOID_REJECTED" } as const;
