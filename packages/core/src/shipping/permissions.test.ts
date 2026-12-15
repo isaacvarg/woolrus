@@ -4,7 +4,14 @@ import { createActor, resetDb, testDb } from "../../test/db";
 import { createMemoryStorage } from "../adapters/storage/memory";
 import type { Actor } from "../permissions";
 import { customsProducts, orderCustoms, updateProductCustoms } from "./customs";
-import { retryVoid, shippedLabels, stuckLabels, writeOffLabel } from "./labels";
+import {
+  checkableLabels,
+  checkLabelAtProvider,
+  retryVoid,
+  shippedLabels,
+  stuckLabels,
+  writeOffLabel,
+} from "./labels";
 import { getManifestPdf, manifestCandidates } from "./manifests";
 import { createLabelPrint, labelPrintPdf, orderPrintableLabels } from "./print";
 import { repackOrders } from "./repack";
@@ -50,6 +57,12 @@ const calls: [string, Role[], (a: Actor) => Promise<unknown>][] = [
       repackOrders(db, a, { orderIds: [id], reason: "x", idempotencyKey: key() }, { providers }),
   ],
   ["retryVoid", REPACK, (a) => retryVoid(db, a, { labelId: id }, { providers })],
+  [
+    "checkLabelAtProvider",
+    REPACK,
+    (a) => checkLabelAtProvider(db, a, { labelId: id }, { providers }),
+  ],
+  ["checkableLabels", REPACK, (a) => checkableLabels(db, a, { orderId: id }, { providers })],
   ["stuckLabels", REPACK, (a) => stuckLabels(db, a, { orderId: id })],
   ["shippedLabels", ADMIN, (a) => shippedLabels(db, a, { orderId: id })],
   ["writeOffLabel", ADMIN, (a) => writeOffLabel(db, a, { labelId: id, reason: "lost" })],

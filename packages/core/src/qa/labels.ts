@@ -197,7 +197,7 @@ export async function voidLabelStep(
  * rate set holding one of them, are dropped and the order is quoted again. Boxes on other labels
  * keep theirs. A one-box label keeps its rates, so QA can buy it again at once, as before.
  */
-async function rerateShared(tx: DbTx, labelId: string): Promise<void> {
+export async function rerateShared(tx: DbTx, labelId: string): Promise<void> {
   const boxes = await tx.shippingLabelPackage.findMany({
     where: { labelId },
     select: { packageId: true, package: { select: { orderId: true } } },

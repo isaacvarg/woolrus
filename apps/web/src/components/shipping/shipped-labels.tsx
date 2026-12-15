@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage, useMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
+import { CheckLabelButton } from "./check-label-button";
 import { useBoxesLabel } from "./use-boxes-label";
 
 type Asking = { action: "void" | "writeOff"; label: ShippedLabel };
@@ -109,7 +110,7 @@ export function ShippedLabels({ orderId }: { orderId: string }) {
                 </p>
               )}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-start gap-2">
               {label.status === "ACTIVE" ? (
                 <Button className="btn-outline btn-error" onPress={() => ask("void", label)}>
                   {t("shippedLabels.void")}
@@ -123,6 +124,7 @@ export function ShippedLabels({ orderId }: { orderId: string }) {
                   {t("stuckLabels.retry")}
                 </Button>
               )}
+              <CheckLabelButton orderId={orderId} labelId={label.id} />
               <Button className="btn-outline" onPress={() => ask("writeOff", label)}>
                 {t("stuckLabels.writeOff")}
               </Button>

@@ -123,6 +123,7 @@ export function describeShippingProvider(
         provider.capabilities.addressValidation,
       );
       expect(typeof provider.findLabel === "function").toBe(provider.capabilities.labelLookup);
+      if (provider.getLabelStatus) expect(provider.capabilities.labelLookup).toBe(true);
       expect(typeof provider.voidLabel === "function").toBe(provider.capabilities.void);
       expect(typeof provider.createManifest === "function").toBe(provider.capabilities.manifests);
       expect(typeof provider.findManifests === "function").toBe(provider.capabilities.manifests);

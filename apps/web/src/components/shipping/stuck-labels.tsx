@@ -8,6 +8,7 @@ import { Button, TextAreaField } from "@/components/ui/fields";
 import { toast } from "@/components/ui/toast";
 import { useErrorMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
+import { CheckLabelButton } from "./check-label-button";
 
 /**
  * Labels of a Ready order whose void was rejected or never answered: Retry void for whoever may
@@ -72,7 +73,7 @@ export function StuckLabels({ orderId }: { orderId: string }) {
                 <span className="ms-2 opacity-70">{t(label.error as never)}</span>
               )}
             </span>
-            <span className="flex gap-2">
+            <div className="flex flex-wrap items-start gap-2">
               <Button
                 className="btn-outline"
                 isPending={retry.isPending && retry.variables === label.id}
@@ -80,12 +81,13 @@ export function StuckLabels({ orderId }: { orderId: string }) {
               >
                 {t("stuckLabels.retry")}
               </Button>
+              <CheckLabelButton orderId={orderId} labelId={label.id} />
               {stuck.data.canWriteOff && (
                 <Button className="btn-outline btn-error" onPress={() => setWriteOffId(label.id)}>
                   {t("stuckLabels.writeOff")}
                 </Button>
               )}
-            </span>
+            </div>
           </li>
         ))}
       </ul>

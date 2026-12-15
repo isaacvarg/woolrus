@@ -85,7 +85,7 @@ export type ProviderId = (typeof providerIds)[number];
 /** What a provider can do. Missing capabilities are skipped for that provider, never an error. */
 export type ProviderCapabilities = {
   addressValidation: boolean;
-  /** Look a label up by our idempotency key, so `qa` can reconcile a purchase whose response was lost. */
+  /** Look a label up: by our idempotency key, so `qa` can reconcile a purchase whose response was lost, and by its id. */
   labelLookup: boolean;
   void: boolean;
   manifests: boolean;
@@ -106,6 +106,8 @@ export interface ShippingProvider {
   purchaseLabel(input: PurchaseInput): Promise<PurchasedLabel>;
   findLabel?(idempotencyKey: string): Promise<PurchasedLabel | null>;
   voidLabel?(providerLabelId: string): Promise<{ approved: boolean; message?: string }>;
+  // `labelLookup` capability only (SPEC-shipping "Check at provider").
+  getLabelStatus?(providerLabelId: string): Promise<"active" | "voided" | "notFound">;
   // `manifests` capability only (SPEC-shipping "Manifests"); `shipDate` is YYYY-MM-DD.
   createManifest?(input: { carrierExternalId: string; shipDate: string; providerLabelIds: string[] }):
     Promise<ProviderManifest>;                                          // { providerManifestId, providerLabelIds, document }

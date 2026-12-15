@@ -299,7 +299,8 @@ without calling the provider.
   and a fixture is recorded from the sandbox when the ticket is built, then scrubbed.
 - **Bridge Source:** no lookup (`labelLookup` false today); its labels use write-off.
 - **Fake:** tracks voids made through it, plus a test hook `voidOutside(providerLabelId)` that voids a label as if
-  done in the provider's screens.
+  done in the provider's screens. For dev and e2e, where the hook can't reach the server's process, a provider
+  label id starting `se-voided-` reads as voided and one starting `se-missing-` as not found.
 
 **Write off a shipped label.** `writeOffLabel` also accepts an **`ACTIVE`** label when its order is `COMPLETED`
 (still `label.writeOff`, Admin only, reason required). It covers a label the provider refuses to void (in transit),
@@ -424,6 +425,7 @@ without them), `countryOfOrigin` (ISO 3166-1 alpha-2) and `customsDescription` (
 | `shipping.retryVoid` | `POST /labels/{labelId}/retry-void` |
 | `shipping.writeOffLabel` | `POST /labels/{labelId}/write-off` |
 | `shipping.checkLabelAtProvider` *(A1)* | `POST /labels/{labelId}/check` |
+| `shipping.checkableLabels` *(A1)* | `GET /orders/{orderId}/checkable-labels` (the labels that get a check button) |
 | `shipping.reopenShippedOrder` *(A1)* | `POST /orders/{orderId}/reopen-shipped` |
 | `shipping.pushErrors` | `GET /woo-push-errors` |
 | `shipping.retryWooPush` | `POST /woo-push-errors/retry` |

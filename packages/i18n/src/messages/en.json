@@ -2087,6 +2087,8 @@
       "unavailable": "The shipping provider couldn't be reached. Try again in a minute.",
       "labelNotVoidableHere": "This label can't be voided or written off here: its order isn't in QA, Ready or Completed, or it's a return label.",
       "labelNotStuck": "The label's void wasn't rejected or pending, so there is nothing to retry or write off.",
+      "labelLookupUnsupported": "This provider can't look labels up from here. Check the label in the provider's own screens.",
+      "labelNotAtProvider": "The provider doesn't know this label. Check with the carrier, then an admin can write it off.",
       "timeout": "The shipping provider took too long to answer. Try again in a minute.",
       "hsCodeInvalid": "Use 6 to 10 digits; dots are fine, e.g. 3401.11.",
       "countryInvalid": "Use the 2-letter country code, e.g. US.",
@@ -2712,6 +2714,11 @@
     "refused": "Refused: {reason}",
     "writeOffBody": "Only do this after checking with the carrier: Woolrus won't ask it to void the label. The label stops counting as live, and its cost stays in reports.",
     "keep": "Cancel"
+  },
+  "checkLabel": {
+    "check": "Check at {provider}",
+    "active": "Still active at {provider}",
+    "voided": "{provider} had already voided the label. It's now marked voided."
   },
   "stuckLabels": {
     "title": "Labels that couldn't be voided",

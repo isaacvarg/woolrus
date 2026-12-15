@@ -6,7 +6,14 @@ import { fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { ShippingError } from "../adapters/shipping/errors";
 import { voidLabel } from "../qa/labels";
 import { getOrder, listOrders } from "../workflow/queries";
-import { retryVoid, shippedLabels, stuckLabels, writeOffLabel } from "./labels";
+import {
+  checkableLabels,
+  checkLabelAtProvider,
+  retryVoid,
+  shippedLabels,
+  stuckLabels,
+  writeOffLabel,
+} from "./labels";
 import { repackOrders } from "./repack";
 
 const db: Db = testDb();
@@ -263,5 +270,109 @@ describe("a Completed order's labels (SPEC-shipping A1)", () => {
       carrier: "USPS",
       shipDate: "2026-12-12",
     });
+  });
+});
+
+describe("checkLabelAtProvider (SPEC-shipping A1-2, A1-8)", () => {
+  const row = (id: string) => db.shippingLabel.findUniqueOrThrow({ where: { id } });
+  const audits = (entityId: string) => db.auditEvent.findMany({ where: { entityId } });
+
+  it("marks a label voided outside as VOIDED, and a second check makes no call", async () => {
+    const { order, label, provider } = await stuck("ACTIVE", "COMPLETED");
+    await db.shippingLabel.update({ where: { id: label.id }, data: { voidReason: null } });
+    const admin = await createActor(db, ["ADMIN"]);
+    provider.voidOutside("se-label-stuck");
+    const run = () =>
+      checkLabelAtProvider(db, admin, { labelId: label.id }, { providers: [provider] });
+
+    const expected = { labelId: label.id, status: "VOIDED", providerStatus: "voided" };
+    expect(await run()).toEqual(expected);
+    expect(await row(label.id)).toMatchObject({
+      status: "VOIDED",
+      voidReason: "Voided at provider",
+      voidedById: admin.userId,
+      voidedAt: expect.any(Date),
+      error: null,
+    });
+    expect(await audits(label.id)).toMatchObject([
+      { action: "label.voidedAtProvider", orderId: order.id, after: { providerStatus: "voided" } },
+    ]);
+
+    expect(await run()).toEqual(expected);
+    expect(provider.requests).toHaveLength(1);
+    expect(await audits(label.id)).toHaveLength(1);
+  });
+
+  it("keeps our reason when we had asked for the void", async () => {
+    const { label, provider } = await stuck("VOID_REQUESTED");
+    provider.voidOutside("se-label-stuck");
+    const shipper = await createActor(db, ["SHIPPER"]);
+    await checkLabelAtProvider(db, shipper, { labelId: label.id }, { providers: [provider] });
+    expect(await row(label.id)).toMatchObject({ status: "VOIDED", voidReason: "Wrong scent" });
+  });
+
+  it("leaves an active label as it is, audited", async () => {
+    const { label, provider } = await stuck("VOID_REQUESTED", "COMPLETED");
+    const before = await row(label.id);
+    const admin = await createActor(db, ["ADMIN"]);
+    expect(
+      await checkLabelAtProvider(db, admin, { labelId: label.id }, { providers: [provider] }),
+    ).toEqual({ labelId: label.id, status: "VOID_REQUESTED", providerStatus: "active" });
+    expect(await row(label.id)).toEqual(before);
+    expect(await audits(label.id)).toMatchObject([{ action: "label.checked" }]);
+  });
+
+  it("writes nothing when the label isn't found or the provider can't answer", async () => {
+    const { label, provider } = await stuck("ACTIVE", "COMPLETED");
+    const before = await row(label.id);
+    const admin = await createActor(db, ["ADMIN"]);
+    const run = () =>
+      checkLabelAtProvider(db, admin, { labelId: label.id }, { providers: [provider] });
+    vi.spyOn(provider, "getLabelStatus").mockResolvedValueOnce("notFound");
+    await expect(run()).rejects.toMatchObject({ messageKey: "errors.shipping.labelNotAtProvider" });
+    provider.failNext("network");
+    await expect(run()).rejects.toMatchObject({ messageKey: "errors.shipping.unavailable" });
+    expect(await row(label.id)).toEqual(before);
+    expect(await audits(label.id)).toEqual([]);
+  });
+
+  it.each(["capability", "method"])("makes no call without the lookup %s", async (missing) => {
+    const { order, label, provider } = await stuck("ACTIVE", "COMPLETED");
+    const admin = await createActor(db, ["ADMIN"]);
+    const options = { providers: [provider] };
+    expect(await checkableLabels(db, admin, { orderId: order.id }, options)).toEqual([
+      { labelId: label.id, provider: "SHIPSTATION" },
+    ]);
+    if (missing === "capability") provider.capabilities.labelLookup = false;
+    else Object.assign(provider, { getLabelStatus: undefined });
+    await expect(
+      checkLabelAtProvider(db, admin, { labelId: label.id }, options),
+    ).rejects.toMatchObject({ messageKey: "errors.shipping.labelLookupUnsupported" });
+    expect(await checkableLabels(db, admin, { orderId: order.id }, options)).toEqual([]);
+    expect(provider.requests).toEqual([]);
+  });
+
+  it.each([
+    ["QA", ["ADMIN", "QA"]],
+    ["READY", ["ADMIN", "QA", "SHIPPER"]],
+    ["COMPLETED", ["ADMIN"]],
+  ] as const)("in %s is for %s only", async (status, allowed) => {
+    const { order, label, provider } = await stuck("ACTIVE", status);
+    const options = { providers: [provider] };
+    for (const role of ["ADMIN", "QA", "SHIPPER", "PACKER", "PICKER"] as const) {
+      const actor = await createActor(db, [role]);
+      const check = checkLabelAtProvider(db, actor, { labelId: label.id }, options);
+      const listed = checkableLabels(db, actor, { orderId: order.id }, options).catch((error) => {
+        expect(error).toMatchObject({ kind: "FORBIDDEN" });
+        return [];
+      });
+      if ((allowed as readonly string[]).includes(role)) {
+        await expect(check).resolves.toMatchObject({ providerStatus: "active" });
+        expect(await listed).toHaveLength(1);
+      } else {
+        await expect(check).rejects.toMatchObject({ kind: "FORBIDDEN" });
+        expect(await listed).toEqual([]);
+      }
+    }
   });
 });

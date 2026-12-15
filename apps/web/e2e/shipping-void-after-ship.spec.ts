@@ -73,3 +73,30 @@ test("an admin voids one shipped label and writes off the other; the order reads
     }
   });
 });
+
+test("an admin checks shipped labels at ShipStation: one is still active, one was voided there", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await withShipStation(async () => {
+    const o = await shippingOrder({ status: "COMPLETED", labels: ["ACTIVE", "ACTIVE"] });
+    made.push(o);
+    const voided = o.labelIds[1] as string;
+    // The fake's trigger for a label voided in the provider's own screens.
+    await db.shippingLabel.update({
+      where: { id: voided },
+      data: { providerLabelId: `se-voided-${voided}` },
+    });
+    await signInAs(page, ["ADMIN"]);
+    await page.goto(`/orders/${o.order.id}?tab=shipping`);
+    const rows = page.getByTestId("shipped-labels").getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+
+    await rows.nth(0).getByRole("button", { name: "Check at ShipStation" }).click();
+    await expect(rows.nth(0).getByRole("status")).toHaveText("Still active at ShipStation");
+    await rows.nth(1).getByRole("button", { name: "Check at ShipStation" }).click();
+    await expect(rows).toHaveCount(1);
+    const row = await db.shippingLabel.findUniqueOrThrow({ where: { id: voided } });
+    expect(row).toMatchObject({ status: "VOIDED", voidReason: "Voided at provider" });
+  });
+});
