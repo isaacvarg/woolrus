@@ -296,7 +296,9 @@ without calling the provider.
 "voided" | "notFound">`, only on providers whose `labelLookup` is true.
 - **ShipStation:** `GET /v2/labels/{label_id}`. `status: "voided"` (or `voided: true`) → `voided`; `completed` or
   `processing` → `active`; 404 → `notFound`. Field names and values are checked against ShipStation's v2 docs
-  and a fixture is recorded from the sandbox when the ticket is built, then scrubbed.
+  when the ticket is built. The `voided` and 404 fixtures are written from those docs, not recorded: no ShipStation
+  key was available in development (approved 2026-12-15). Check one voided and one active label in production after
+  the deploy; the docs don't describe the 404.
 - **Bridge Source:** no lookup (`labelLookup` false today); its labels use write-off.
 - **Fake:** tracks voids made through it, plus a test hook `voidOutside(providerLabelId)` that voids a label as if
   done in the provider's screens. For dev and e2e, where the hook can't reach the server's process, a provider
@@ -580,7 +582,7 @@ A1-2. **Check at provider:** with the fake's `voidOutside`, checking an `ACTIVE`
       "Voided at provider" and audits `label.voidedAtProvider`; an active label is unchanged and audited
       `label.checked`; `notFound` returns `labelNotAtProvider` and writes nothing; a provider without lookup returns
       `labelLookupUnsupported` and makes no call; a second check on a `VOIDED` label makes no call.
-A1-3. **ShipStation adapter:** `getLabelStatus` maps the recorded fixture's `voided`, `completed` and 404 to
+A1-3. **ShipStation adapter:** `getLabelStatus` maps the fixtures' `voided`, `completed` and 404 to
       `voided`, `active` and `notFound`.
 A1-4. **Write off a shipped label:** an Admin writes off an `ACTIVE` label of a Completed order with a reason →
       `WRITTEN_OFF`, cost kept; an `ACTIVE` label in QA or Ready still can't be written off.
