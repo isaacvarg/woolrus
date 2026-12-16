@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { currentActor } from "@/server/actor";
 import { IssuesManager, type IssuesTab } from "./issues-manager";
 
-const tabs: IssuesTab[] = ["all", "open", "resolved"];
+const tabs: IssuesTab[] = ["open", "resolved", "all"];
 
 export default async function IssuesPage({ searchParams }: PageProps<"/issues">) {
   const { tab, issue } = await searchParams;
@@ -22,7 +22,7 @@ export default async function IssuesPage({ searchParams }: PageProps<"/issues">)
             canExport={can(actor, "report.read")}
             canWriteCustomer={can(actor, "note.customer")}
             userId={actor.userId}
-            initialTab={tabs.find((x) => x === tab) ?? "all"}
+            initialTab={tabs.find((x) => x === tab) ?? "open"}
             initialIssueId={typeof issue === "string" ? issue : null}
           />
         </>

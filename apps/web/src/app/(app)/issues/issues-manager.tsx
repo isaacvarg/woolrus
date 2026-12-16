@@ -1,7 +1,8 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { IssueRow, QualityIssueSeverity, QualityIssueType } from "@woolrus/contracts";
+import { CircleAlert, Minus, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
@@ -16,7 +17,7 @@ const SEARCH_DEBOUNCE_MS = 250;
 const tabClass = ({ isSelected }: { isSelected: boolean }) =>
   `tab cursor-pointer outline-none ${isSelected ? "tab-active" : ""}`;
 
-export type IssuesTab = "all" | "open" | "resolved";
+export type IssuesTab = "open" | "resolved" | "all";
 
 const severities: QualityIssueSeverity[] = ["CRITICAL", "MAJOR", "MINOR"];
 const types: QualityIssueType[] = [
@@ -30,13 +31,17 @@ const types: QualityIssueType[] = [
   "OTHER",
 ];
 
-const severityBadge = {
-  MINOR: "badge-ghost",
-  MAJOR: "badge-warning",
-  CRITICAL: "badge-error",
+/** An icon beside the word, so severity never rests on colour alone. */
+const severityMark = {
+  MINOR: { icon: Minus, color: "opacity-60" },
+  MAJOR: { icon: CircleAlert, color: "text-warning" },
+  CRITICAL: { icon: TriangleAlert, color: "text-error" },
 } as const;
 
-/** The tab and the open issue live in `?tab=` and `?issue=`, so a reload or a link keeps them. */
+/**
+ * Opens on the Open tab. Another tab and the open issue live in `?tab=` and `?issue=`, so a reload
+ * or a link keeps them.
+ */
 export function IssuesManager({
   canResolve,
   canDelete,
@@ -90,6 +95,9 @@ export function IssuesManager({
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),
   );
+  const openCount = useQuery(orpc.issues.counts.queryOptions()).data?.open;
+  // Every row of the Open tab has the same status, so it names who is responsible instead.
+  const showStatus = tab !== "open";
   const rows = list.data?.pages.flatMap((p) => p.rows) ?? [];
 
   return (
@@ -98,19 +106,20 @@ export function IssuesManager({
         selectedKey={tab}
         onSelectionChange={(key) => {
           setTab(key as IssuesTab);
-          setParam("tab", key === "all" ? null : String(key));
+          setParam("tab", key === "open" ? null : String(key));
         }}
       >
         <TabList className="tabs tabs-border" aria-label={t("issues.page.title")}>
-          {(["all", "open", "resolved"] as const).map((id) => (
+          {(["open", "resolved", "all"] as const).map((id) => (
             <Tab key={id} id={id} className={tabClass}>
               {t(`issues.page.${id}`)}
+              {id === "open" && openCount !== undefined && ` (${format.number(openCount)})`}
             </Tab>
           ))}
         </TabList>
       </Tabs>
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <SearchField
           value={typed}
           onChange={setTyped}
@@ -124,7 +133,7 @@ export function IssuesManager({
         <select
           id={ids.severity}
           aria-label={t("issues.page.severity")}
-          className="select"
+          className="select sm:w-44"
           value={severity}
           onChange={(event) => setSeverity(event.target.value as QualityIssueSeverity | "")}
         >
@@ -138,7 +147,7 @@ export function IssuesManager({
         <select
           id={ids.type}
           aria-label={t("issues.page.type")}
-          className="select"
+          className="select sm:w-44"
           value={type}
           onChange={(event) => setType(event.target.value as QualityIssueType | "")}
         >
@@ -164,14 +173,18 @@ export function IssuesManager({
       {list.data && rows.length === 0 && <p>{t("issues.page.empty")}</p>}
       {rows.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="table" aria-label={t("issues.page.title")}>
+          <table className="table max-sm:[&_:is(td,th)]:px-2" aria-label={t("issues.page.title")}>
             <thead>
               <tr>
                 <th>{t("issues.page.severity")}</th>
                 <th>{t("issues.page.type")}</th>
-                <th>{t("issues.page.order")}</th>
-                <th>{t("issues.statusLabel")}</th>
-                <th>{t("issues.responsibleLabel")}</th>
+                <th className="hidden md:table-cell">{t("issues.page.description")}</th>
+                <th className="hidden sm:table-cell">{t("issues.page.order")}</th>
+                {showStatus ? (
+                  <th className="hidden sm:table-cell">{t("issues.statusLabel")}</th>
+                ) : (
+                  <th className="hidden lg:table-cell">{t("issues.responsibleLabel")}</th>
+                )}
                 <th>{t("issues.page.age")}</th>
               </tr>
             </thead>
@@ -180,7 +193,7 @@ export function IssuesManager({
                 <IssueTableRow
                   key={row.id}
                   row={row}
-                  when={format.dateTime(row.createdAt, { dateStyle: "short", timeStyle: "short" })}
+                  showStatus={showStatus}
                   onOpen={() => {
                     setOpenId(row.id);
                     setParam("issue", row.id);
@@ -218,36 +231,66 @@ export function IssuesManager({
   );
 }
 
-function IssueTableRow({ row, when, onOpen }: { row: IssueRow; when: string; onOpen: () => void }) {
+function IssueTableRow({
+  row,
+  showStatus,
+  onOpen,
+}: {
+  row: IssueRow;
+  showStatus: boolean;
+  onOpen: () => void;
+}) {
   const t = useTranslations();
+  const format = useFormatter();
   const critical = row.severity === "CRITICAL" && row.status === "OPEN";
+  const { icon: SeverityIcon, color } = severityMark[row.severity];
   return (
     <tr
       data-testid="issue-row"
       data-critical={critical || undefined}
-      className={critical ? "bg-error/10" : undefined}
+      className={`h-16 cursor-pointer ${critical ? "bg-error/10 hover:bg-error/20" : "hover:bg-base-200"}`}
+      // The whole row is a tap target on tablets; the type button is the accessible one.
+      onClick={(event) => {
+        if (!(event.target as HTMLElement).closest("a, button")) onOpen();
+      }}
     >
-      <td>
-        <span className={`badge ${severityBadge[row.severity]}`}>
-          {critical && <span aria-hidden="true">⚠ </span>}
+      <td className="whitespace-nowrap">
+        <span className={`flex items-center gap-2 ${critical ? "font-semibold" : ""}`}>
+          <SeverityIcon aria-hidden="true" className={`size-4 shrink-0 ${color}`} />
           {t(`issues.severities.${row.severity}`)}
         </span>
       </td>
-      <td>
-        <Button className="btn-link p-0 text-left" onPress={onOpen}>
+      <td className="sm:whitespace-nowrap">
+        <Button
+          className="btn-link p-0 text-left text-base-content no-underline hover:underline"
+          onPress={onOpen}
+        >
           {t(`issues.types.${row.type}`)}
         </Button>
-        <div className="max-w-xs truncate text-xs text-base-content/60">{row.description}</div>
       </td>
-      <td>
+      <td className="hidden w-full max-w-0 truncate text-base-content/70 md:table-cell">
+        {row.description}
+      </td>
+      <td className="hidden whitespace-nowrap sm:table-cell">
         <Link href={`/orders/${row.orderId}`} className="link">
           #{row.orderNumber}
         </Link>
-        <div className="text-xs text-base-content/60">{row.customerName}</div>
       </td>
-      <td>{t(`issues.statuses.${row.status}`)}</td>
-      <td>{row.responsible?.name ?? "—"}</td>
-      <td>{when}</td>
+      {showStatus ? (
+        <td className="hidden whitespace-nowrap sm:table-cell">
+          {t(`issues.statuses.${row.status}`)}
+        </td>
+      ) : (
+        <td className="hidden whitespace-nowrap lg:table-cell">{row.responsible?.name ?? "—"}</td>
+      )}
+      <td className="whitespace-nowrap">
+        <time
+          dateTime={row.createdAt.toISOString()}
+          title={format.dateTime(row.createdAt, { dateStyle: "medium", timeStyle: "short" })}
+        >
+          {format.relativeTime(row.createdAt, { now: new Date(), style: "short" })}
+        </time>
+      </td>
     </tr>
   );
 }

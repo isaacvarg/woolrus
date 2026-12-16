@@ -9,7 +9,7 @@ import {
   type QualityIssueType,
 } from "@woolrus/contracts";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { Form, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { IssueCard } from "@/components/exceptions/issue-card";
@@ -64,6 +64,7 @@ export function IssueDrawer({
   onClose: () => void;
 }) {
   const t = useTranslations();
+  const format = useFormatter();
   const errorMessage = useErrorMessage();
   const refresh = useRefresh();
   const issue = useQuery(orpc.issues.get.queryOptions({ input: { issueId } }));
@@ -105,12 +106,20 @@ export function IssueDrawer({
           {data && (
             <>
               <IssueCard issue={data} />
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                <dt className="text-base-content/70">{t("issues.page.customer")}</dt>
+                <dd>{data.customerName || "—"}</dd>
+                <dt className="text-base-content/70">{t("issues.page.age")}</dt>
+                <dd>
+                  {format.dateTime(data.createdAt, { dateStyle: "medium", timeStyle: "short" })}
+                </dd>
+              </dl>
               {data.resolutionNotes && (
                 <p className="rounded-box bg-base-200 p-3" data-testid="issue-resolution">
                   {t("issues.page.resolution", { notes: data.resolutionNotes })}
                 </p>
               )}
-              <Link href={`/orders/${data.orderId}?tab=issues`} className="link">
+              <Link href={`/orders/${data.orderId}?tab=issues`} className="link block w-fit">
                 {t("issues.page.openOrder")} #{data.orderNumber}
               </Link>
 
@@ -137,7 +146,7 @@ export function IssueDrawer({
                 )}
                 {canDelete && (
                   <Button
-                    className="btn-error btn-outline"
+                    className="btn-ghost text-error"
                     data-testid="issue-delete"
                     onPress={() => setDeleting(true)}
                   >

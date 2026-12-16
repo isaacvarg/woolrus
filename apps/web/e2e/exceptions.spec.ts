@@ -249,13 +249,17 @@ test("an admin filters Issues to Open, resolves one with a note, then reopens it
   await expect(rows.first()).toContainText("Critical");
   await expect(rows.first()).toContainText("Leaking bottle");
 
-  await page.getByRole("tab", { name: "Open", exact: true }).click();
-  await expect(rows).toHaveCount(2);
+  // The page opens on Open, which counts its issues.
+  await expect(page.getByRole("tab", { name: /^Open \(\d+\)$/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 
-  // The row opens a drawer with the details; resolving needs a note.
-  await rows.nth(1).getByRole("button", { name: "Packaging damage" }).click();
+  // A click anywhere on the row opens a drawer with the details; resolving needs a note.
+  await rows.nth(1).getByRole("cell").last().click();
   const drawer = page.getByTestId("issue-drawer");
   await expect(drawer).toContainText("Scuffed label");
+  await expect(drawer).toContainText(customerName);
   await drawer.getByRole("button", { name: "Resolve", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Resolve issue" });
   await dialog.getByRole("button", { name: "Resolve", exact: true }).click();
@@ -272,8 +276,11 @@ test("an admin filters Issues to Open, resolves one with a note, then reopens it
 
   await drawer.getByRole("button", { name: "Close", exact: true }).click();
   await expect(rows).toHaveCount(1);
+  await page.getByRole("tab", { name: "All", exact: true }).click();
+  await expect(rows).toHaveCount(2);
   await page.getByRole("tab", { name: "Resolved", exact: true }).click();
   await expect(rows).toHaveCount(1);
+  await expect(rows.first().getByRole("cell", { name: "Resolved" })).toBeVisible();
   await rows.first().getByRole("button", { name: "Packaging damage" }).click();
   await drawer.getByRole("button", { name: "Reopen" }).click();
   await expect(drawer.getByRole("button", { name: "Resolve", exact: true })).toBeVisible();
