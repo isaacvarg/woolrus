@@ -1665,6 +1665,8 @@
       "empty": "No issues to show.",
       "loadMore": "Load more",
       "order": "Order",
+      "description": "Description",
+      "customer": "Customer",
       "age": "Reported",
       "critical": "Critical",
       "openCritical": "Open Critical issues",

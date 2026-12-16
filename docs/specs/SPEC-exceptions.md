@@ -212,7 +212,9 @@ by a concurrency test, not by a constraint.
 - **`voids`:** orders with unresolved voids, a select checkbox per void, **Resolve** opens a dialog (outcome select,
   required note) for the selected or all of an order's voids. Tabs: Unresolved / Resolved. Admin sees the buttons;
   others read.
-- **`issues`:** filter bar (All / Open / Resolved, severity, type), table, row opens a drawer with the description,
+- **`issues`:** filter bar (Open / Resolved / All, severity, type), opening on Open with its count. The table holds
+  one fact per cell (severity, type, description, order, responsible, age); Resolved and All show the status in place
+  of the responsible user. A click anywhere on a row but the order link opens a drawer with the customer, description,
   facts, `NoteList`, **Resolve / Dismiss / Reopen**, **Change responsible**, and **Delete** (Admin only, with a
   confirmation). Open Critical rows are red with an icon and the word, not colour alone.
 - **Nav:** **Voids** (count of orders with unresolved voids) and **Issues** (count open, a red dot when any is
