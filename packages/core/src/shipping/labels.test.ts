@@ -2,7 +2,7 @@ import type { Db, LabelStatus, WorkflowStatus } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
-import { coverBoxes, onBox } from "../../test/labels";
+import { coverBoxes, createLinkedLabel, onBox } from "../../test/labels";
 import { fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { ShippingError } from "../adapters/shipping/errors";
 import { voidLabel } from "../qa/labels";
@@ -218,6 +218,28 @@ describe("a Completed order's labels (SPEC-shipping A1)", () => {
 
     expect((await retryVoid(db, admin, { labelId: label.id }, options)).status).toBe("VOIDED");
     expect(spy).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps a refusal's words to one clean line", async () => {
+    const { order, label, provider } = await stuck("ACTIVE", "COMPLETED");
+    const admin = await createActor(db, ["ADMIN"]);
+    vi.spyOn(provider, "voidLabel").mockResolvedValue({
+      approved: false,
+      message: `In\u0000 transit\n${"x".repeat(2000)}`,
+    });
+    await voidLabel(db, admin, { labelId: label.id, reason: "x" }, { providers: [provider] });
+    const [shown] = await shippedLabels(db, admin, { orderId: order.id });
+    expect(shown).toMatchObject({ status: "VOID_REJECTED" });
+    expect(shown?.errorReason).toMatch(/^In transit x+/);
+    expect(shown?.errorReason?.length).toBeLessThanOrEqual(500);
+  });
+
+  it("lists a label whose purchase was never confirmed, which still holds the order", async () => {
+    const { order, label } = await stuck("PURCHASING", "COMPLETED");
+    const admin = await createActor(db, ["ADMIN"]);
+    expect(await shippedLabels(db, admin, { orderId: order.id })).toMatchObject([
+      { id: label.id, status: "PURCHASING" },
+    ]);
   });
 
   it("writes off an active label, keeping its cost; QA and Ready still refuse one", async () => {
@@ -548,6 +570,31 @@ describe("rates and the badge after a label is gone (SPEC-shipping A1)", () => {
         where: { rateSet: { packages: { some: { packageId: packages[0]?.id } } } },
       }),
     ).toBe(0);
+  });
+
+  it("badges only once no label is live, for a combined member by its lead's labels", async () => {
+    const { order, packages } = await stuck("VOIDED", "COMPLETED");
+    const admin = await createActor(db, ["ADMIN"]);
+    const again = await createLinkedLabel(db, {
+      orderId: order.id,
+      packageIds: [packages[0]?.id as string],
+    });
+    const { order: member } = await createOrder(db, { status: "COMPLETED" });
+    const group = await db.orderGroup.create({
+      data: { leadOrderId: order.id, createdById: admin.userId as string },
+    });
+    await db.order.updateMany({
+      where: { id: { in: [order.id, member.id] } },
+      data: { groupId: group.id },
+    });
+    const badges = async () => [
+      (await getOrder(db, admin, { id: order.id })).labelsVoided,
+      (await getOrder(db, admin, { id: member.id })).labelsVoided,
+      ...(await listOrders(db, admin, {})).rows.map((r) => r.labelsVoided),
+    ];
+    expect(await badges()).toEqual([false, false, false, false]);
+    await db.shippingLabel.update({ where: { id: again.id }, data: { status: "VOIDED" } });
+    expect(await badges()).toEqual([true, true, true, true]);
   });
 
   it("doesn't badge a freight order for a leftover voided label", async () => {

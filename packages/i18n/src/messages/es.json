@@ -2713,6 +2713,7 @@
     "voidBody": "Se le pide al transportista que reembolse la etiqueta, y el paquete ya no puede viajar con ella. WooCommerce no cambia.",
     "onManifest": "Esta etiqueta está en el manifiesto de {carrier} del {date}.",
     "refused": "Rechazada: {reason}",
+    "unconfirmed": "Nunca se confirmó la compra de esta etiqueta, así que no se puede anular aquí y el pedido aún no se puede mover. Busca en el proveedor una etiqueta con el número de este pedido.",
     "writeOffBody": "Hazlo solo después de consultar al transportista: Woolrus no le pedirá que anule la etiqueta. La etiqueta deja de contar como activa y su costo queda en los reportes.",
     "keep": "Cancelar"
   },

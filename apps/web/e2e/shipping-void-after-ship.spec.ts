@@ -217,3 +217,30 @@ test("force status goes through once a label voided outside is checked at ShipSt
     expect(row).toMatchObject({ status: "VOIDED", voidReason: "Voided at provider" });
   });
 });
+
+test("a label whose purchase was never confirmed is named as what holds the order", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await withShipStation(async () => {
+    const o = await shippingOrder({ status: "COMPLETED", labels: ["PURCHASING"] });
+    made.push(o);
+    await signInAs(page, ["ADMIN"]);
+    await page.goto(`/orders/${o.order.id}`);
+
+    const refused = await forceToQa(page);
+    await expect(refused.getByTestId("force-status-labels")).toContainText("never confirmed");
+    await expect(refused).not.toContainText("No label is live");
+    await refused.getByRole("button", { name: "Void labels and send back" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Void labels and send back" });
+    await expect(dialog).toContainText("never confirmed");
+    await dialog.getByText("QA", { exact: true }).click();
+    await dialog.getByLabel("Reason").fill("Customer wants it faster");
+    await dialog.getByRole("button", { name: "Void and send back" }).click();
+    await expect(dialog).toContainText("still live");
+    await expect(dialog.getByTestId("shipped-labels")).toContainText("never confirmed");
+    await expect(dialog.getByRole("button", { name: "Write off" })).toHaveCount(0);
+    await expect(page.getByTestId("order-status")).toHaveText("Completed");
+  });
+});

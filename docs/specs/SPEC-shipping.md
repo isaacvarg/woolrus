@@ -339,12 +339,14 @@ incident: the refusal gave a reason but nothing to do about it.
 reopened order is pushed again when it ships:
 - **Tracking on:** before adding items, delete the AST tracking item of each of the order's labels that is no
   longer live (`VOIDED`, `WRITTEN_OFF`) and has a `wooTrackingId`, and set `wooTrackingRemovedAt` on the label
-  (`wooTrackingId` is kept for history). A 404 counts as already removed. Then the new `ACTIVE` labels are added
+  (`wooTrackingId` is kept for history). A 404 counts as already removed. Then the new labels are added
   as today.
 - **Tracking off:** `wooTrackingNoteId` was cleared when the order left Completed, so the push posts a fresh customer note with the
   new numbers. Its first line says the earlier tracking numbers are no longer used.
 - A private note goes to the order once per reopen: "Labels voided and order sent back to QA by <admin>:
   <reason>". It's posted through `notes` as an internal note so the existing push picks it up.
+- Either way the push sends the numbers of every bought label that isn't voided or written off. One whose void was
+  refused or not answered (`VOID_REJECTED`, `VOID_REQUESTED`) is still on its parcel, so it counts like an `ACTIVE` one.
 - A push still running when the order is sent back records nothing on it (tracking note id, push status): the
   re-ship's push starts clean.
 - Store adapter addition: `deleteShipmentTracking(orderId, trackingId)` → `DELETE
@@ -486,6 +488,8 @@ One migration:
   live. Per-label results in place: "Voided", "Still active at ShipStation", "Refused: <provider message>".
 - *(A1)* **Force status dialog:** when refused for live labels, lists them with **Check at provider** each and a
   **Void labels and send back** button instead of only the error text.
+- *(A1)* A live label whose purchase was never confirmed (`PURCHASING`) is listed in all three places with that
+  reason and no actions, since it holds the order like any live label.
 - *(A1)* **QA screen and Ready order detail:** **Check at provider** next to **Void** / **Retry void** for whoever
   may void there.
 

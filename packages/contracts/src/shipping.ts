@@ -270,12 +270,15 @@ export type StuckLabels = z.infer<typeof StuckLabels>;
 
 export const StuckLabelsInput = z.object({ orderId: Id });
 
-/** A live label of a Completed order, which an admin may void or write off (SPEC-shipping A1). */
+/**
+ * A live label of a Completed order, which an admin may void or write off (SPEC-shipping A1), except
+ * one still `PURCHASING`: nobody knows yet whether it was bought.
+ */
 export const ShippedLabel = z.object({
   id: Id,
   /** Every package the label covers, in package order. */
   packageNumbers: z.array(z.number().int()),
-  status: z.enum(["ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]),
+  status: z.enum(["PURCHASING", "ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]),
   // `ShippingProviderId`, spelled out: carriers.ts imports orders.ts, which imports this file.
   provider: z.enum(["SHIPSTATION", "BRIDGE_SOURCE"]),
   carrierCode: z.string(),

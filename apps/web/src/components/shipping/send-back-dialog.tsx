@@ -74,6 +74,9 @@ export function SendBackDialog({
   });
 
   const live = labels.data ?? [];
+  // Never confirmed as bought: it can't be voided, and the order stays where it is until it's settled.
+  const unconfirmed = live.filter((l) => l.status === "PURCHASING");
+  const voidable = live.filter((l) => l.status !== "PURCHASING");
   const blocked = (sendBack.data?.blocked ?? []).filter((b) =>
     live.some((l) => l.id === b.labelId),
   );
@@ -98,11 +101,11 @@ export function SendBackDialog({
               <ShippedLabels orderId={owner} />
             </>
           ) : (
-            live.length > 0 && (
+            voidable.length > 0 && (
               <div>
                 <p>{t("sendBack.willVoid")}</p>
                 <ul className="list-disc ps-6" data-testid="send-back-labels">
-                  {live.map((l) => (
+                  {voidable.map((l) => (
                     <li key={l.id}>
                       {boxes(l.packageNumbers)}
                       <span className="ms-2 opacity-70">
@@ -115,6 +118,12 @@ export function SendBackDialog({
               </div>
             )
           )}
+          {blocked.length === 0 &&
+            unconfirmed.map((l) => (
+              <p key={l.id} role="alert" className="alert alert-warning">
+                {boxes(l.packageNumbers)}: {t("shippedLabels.unconfirmed")}
+              </p>
+            ))}
           {labels.data && live.length === 0 && <p>{t("sendBack.noneLive")}</p>}
           {order.combined && (
             <p>{t("sendBack.combined", { numbers: order.combined.numbers.join(", ") })}</p>

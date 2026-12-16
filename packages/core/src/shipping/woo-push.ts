@@ -238,8 +238,11 @@ export function noteText(note: NoteToPush): string {
   return `${head} ${plain(note.content)}${tail}`;
 }
 
+/** Bought and not voided: a label whose void was refused or not answered is still on its parcel. */
+const travelling = ["ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"] as const;
+
 /**
- * The tracking numbers of the order's active labels, one per box they cover, in package order: in
+ * The tracking numbers of the order's `travelling` labels, one per box they cover, in package order: in
  * a combined order, the lead's, which every member shares. A box is read from its label link
  * (SPEC-shipment-plans "Shipping"), so a label covering several boxes gives one entry per box.
  */
@@ -248,7 +251,7 @@ async function numberedBoxes(db: Db, orderId: string) {
     where: {
       trackingNumber: { not: null },
       package: { discardedAt: null },
-      label: { status: "ACTIVE", orderId: await packageOwner(db, orderId) },
+      label: { status: { in: [...travelling] }, orderId: await packageOwner(db, orderId) },
     },
     select: {
       labelId: true,
@@ -407,7 +410,7 @@ async function storeWooTrackingId(
   });
 }
 
-/** One line per box of the active labels, in package order; null when none has a number. */
+/** One line per box of the order's live labels, in package order; null when none has a number. */
 async function trackingNoteText(db: Db, orderId: string): Promise<string | null> {
   const boxes = await numberedBoxes(db, orderId);
   if (boxes.length === 0) return null;

@@ -2,11 +2,14 @@ import type { Db } from "@woolrus/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActor, resetDb, testDb } from "../../test/db";
 import { createOrder } from "../../test/factories";
-import { onBox } from "../../test/labels";
+import { createLinkedLabel, onBox, setBoxTracking } from "../../test/labels";
 import { fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
+import { FakeStoreAdapter } from "../adapters/woocommerce/fake";
 import type { Actor } from "../permissions";
 import { writeOffLabel } from "./labels";
 import { reopenShippedOrder } from "./reopen";
+import { shipOrders } from "./ship";
+import { pushToWoo } from "./woo-push";
 
 // SPEC-shipping A1-5: void and send back.
 
@@ -204,5 +207,47 @@ describe("reopenShippedOrder", () => {
       expect(o).toMatchObject({ status: "PACKING", wooTrackingNoteId: null });
       expect(await db.note.count({ where: { orderId: o.id } })).toBe(1);
     }
+  });
+
+  it("ships again after being sent back: the customer gets the new numbers once (A1-7)", async () => {
+    const { orderId, row, run } = await shipped();
+    const admin = await createActor(db, ["ADMIN"]);
+    const store = new FakeStoreAdapter();
+    const { id: wooId } = store.addOrder();
+    const packages = await db.package.findMany({ orderBy: { number: "asc" } });
+    for (const p of packages) await setBoxTracking(db, p.id, `OLD${p.number}`);
+    await db.order.update({
+      where: { id: orderId },
+      data: { wooOrderId: wooId, wooPushStatus: "PENDING", wooTrackingNoteId: null },
+    });
+    await pushToWoo(db, store, { orderId });
+
+    expect((await run(admin, "QA")).reopened).toBe(true);
+    // QA buys new labels and verifies the order.
+    for (const p of packages) {
+      await createLinkedLabel(db, {
+        orderId,
+        packageIds: [p.id],
+        trackingNumbers: [`NEW${p.number}`],
+      });
+    }
+    await db.order.update({ where: { id: orderId }, data: { status: "READY" } });
+    const { results } = await shipOrders(db, admin, {
+      orderIds: [orderId],
+      confirmUnprinted: true,
+      idempotencyKey: "again",
+    });
+    expect(results).toMatchObject([{ ok: true }]);
+    expect(await pushToWoo(db, store, { orderId })).toEqual({ outcome: "succeeded" });
+
+    const notes = store.notesOf(wooId);
+    const told = notes.filter((n) => n.customer_note).map((n) => n.note);
+    expect(told).toHaveLength(2);
+    expect(told[1]).toMatch(/^The earlier tracking numbers for this order are no longer used\./);
+    expect(told[1]).toContain("NEW1");
+    expect(told[1]).toContain("NEW2");
+    expect(told[1]).not.toContain("OLD");
+    expect(notes.filter((n) => n.note.includes("order sent back to QA"))).toHaveLength(1);
+    expect(await row()).toMatchObject({ status: "COMPLETED", wooPushStatus: "SUCCEEDED" });
   });
 });

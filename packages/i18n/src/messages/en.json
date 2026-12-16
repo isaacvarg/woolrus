@@ -2713,6 +2713,7 @@
     "voidBody": "The carrier is asked to refund the label, and the parcel can't travel on it any more. WooCommerce isn't changed.",
     "onManifest": "This label is on the {carrier} manifest of {date}.",
     "refused": "Refused: {reason}",
+    "unconfirmed": "This label's purchase was never confirmed, so it can't be voided here and the order can't be moved yet. Check the provider for a label with this order's number.",
     "writeOffBody": "Only do this after checking with the carrier: Woolrus won't ask it to void the label. The label stops counting as live, and its cost stays in reports.",
     "keep": "Cancel"
   },

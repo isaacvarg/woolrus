@@ -30,6 +30,7 @@ import {
   voidLabelStep,
 } from "../qa/labels";
 import type { QaOptions } from "../qa/queries";
+import { liveLabelStatuses } from "../workflow/gates";
 import { notifyOrderChanged } from "../workflow/notify";
 import { boxesOf, byFirstBox, firstBox, labelBoxes } from "./label-links";
 
@@ -248,8 +249,10 @@ export async function stuckLabels(
 
 /**
  * A Completed order's labels that are still live, for an admin to void or write off, each with the
- * carrier manifest it's on. Empty for an order in any other status. Any order of a combined order
- * answers with the lead's labels, as force status is refused for them from any.
+ * carrier manifest it's on. One whose purchase was never confirmed (`PURCHASING`) is listed too, as
+ * it holds the order the same, though neither works on it. Empty for an order in any other status.
+ * Any order of a combined order answers with the lead's labels, as force status is refused for them
+ * from any.
  */
 export async function shippedLabels(
   db: Db,
@@ -261,7 +264,7 @@ export async function shippedLabels(
     where: {
       orderId: await packageOwner(db, orderId),
       order: { status: "COMPLETED" },
-      status: { in: ["ACTIVE", ...stuckStatuses] },
+      status: { in: [...liveLabelStatuses] },
     },
     select: {
       id: true,

@@ -95,7 +95,10 @@ export function ShippedLabels({ orderId }: { orderId: string }) {
                 {label.carrierCode} {label.serviceCode}
                 {label.trackingNumber ? ` · ${label.trackingNumber}` : ""}
               </span>
-              {label.status !== "ACTIVE" && (
+              {label.status === "PURCHASING" && (
+                <p className="text-error text-sm">{t("shippedLabels.unconfirmed")}</p>
+              )}
+              {(label.status === "VOID_REJECTED" || label.status === "VOID_REQUESTED") && (
                 <span className="badge badge-sm badge-warning ms-2">
                   {label.status === "VOID_REJECTED"
                     ? t("stuckLabels.rejected")
@@ -110,25 +113,27 @@ export function ShippedLabels({ orderId }: { orderId: string }) {
                 </p>
               )}
             </div>
-            <div className="flex flex-wrap items-start gap-2">
-              {label.status === "ACTIVE" ? (
-                <Button className="btn-outline btn-error" onPress={() => ask("void", label)}>
-                  {t("shippedLabels.void")}
+            {label.status !== "PURCHASING" && (
+              <div className="flex flex-wrap items-start gap-2">
+                {label.status === "ACTIVE" ? (
+                  <Button className="btn-outline btn-error" onPress={() => ask("void", label)}>
+                    {t("shippedLabels.void")}
+                  </Button>
+                ) : (
+                  <Button
+                    className="btn-outline"
+                    isPending={retry.isPending && retry.variables === label.id}
+                    onPress={() => retry.mutate(label.id)}
+                  >
+                    {t("stuckLabels.retry")}
+                  </Button>
+                )}
+                <CheckLabelButton orderId={orderId} labelId={label.id} />
+                <Button className="btn-outline" onPress={() => ask("writeOff", label)}>
+                  {t("stuckLabels.writeOff")}
                 </Button>
-              ) : (
-                <Button
-                  className="btn-outline"
-                  isPending={retry.isPending && retry.variables === label.id}
-                  onPress={() => retry.mutate(label.id)}
-                >
-                  {t("stuckLabels.retry")}
-                </Button>
-              )}
-              <CheckLabelButton orderId={orderId} labelId={label.id} />
-              <Button className="btn-outline" onPress={() => ask("writeOff", label)}>
-                {t("stuckLabels.writeOff")}
-              </Button>
-            </div>
+              </div>
+            )}
           </li>
         ))}
       </ul>

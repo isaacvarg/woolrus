@@ -388,9 +388,14 @@ describe("pushToWoo after a re-ship (SPEC-shipping A1-7)", () => {
     });
 
   /** What reopening and shipping again leaves: the old labels dead, a new one on the first box. */
-  async function reship(orderId: string, number: string, members = [orderId]) {
+  async function reship(
+    orderId: string,
+    number: string,
+    members = [orderId],
+    dead: "VOIDED" | "WRITTEN_OFF" = "VOIDED",
+  ) {
     const old = await labelsByBox(db, orderId);
-    await db.shippingLabel.updateMany({ where: { orderId }, data: { status: "VOIDED" } });
+    await db.shippingLabel.updateMany({ where: { orderId }, data: { status: dead } });
     await createLinkedLabel(db, {
       orderId,
       packageIds: [old[0]?.packages[0]?.packageId as string],
@@ -500,6 +505,58 @@ describe("pushToWoo after a re-ship (SPEC-shipping A1-7)", () => {
       expect(await state(order.id)).toMatchObject({ wooPushStatus: "SUCCEEDED" });
     },
   );
+
+  it.each(["unauthorized", "unreachable"] as const)(
+    "a push overtaken by a re-ship that then fails (%s) leaves the new one pending",
+    async (kind) => {
+      const store = new FakeStoreAdapter();
+      const { order } = await shipped(store, ["OLD1"]);
+      await db.order.update({ where: { id: order.id }, data: { completedAt: new Date(1000) } });
+      vi.spyOn(store, "addOrderNote").mockImplementationOnce(async () => {
+        await reship(order.id, "NEW1");
+        await db.order.update({ where: { id: order.id }, data: { completedAt: new Date(2000) } });
+        throw new StoreError(kind, "boom");
+      });
+      const run = pushToWoo(db, store, { orderId: order.id });
+      if (kind === "unauthorized") expect(await run).toEqual({ outcome: "skipped" });
+      else await expect(run).rejects.toBeInstanceOf(StoreError);
+      expect(await state(order.id)).toMatchObject({ wooPushStatus: "PENDING", wooPushError: null });
+      expect(await db.auditEvent.count({ where: { action: "woo.push.failed" } })).toBe(0);
+    },
+  );
+
+  it.each([true, false])(
+    "retires a written-off label's number too (tracking on: %s)",
+    async (on) => {
+      const store = new FakeStoreAdapter();
+      await tracking(on);
+      const { order, wooId } = await shipped(store, ["OLD1"]);
+      await pushToWoo(db, store, { orderId: order.id });
+      await reship(order.id, "NEW1", [order.id], "WRITTEN_OFF");
+      await pushToWoo(db, store, { orderId: order.id });
+      if (on) expect(numbersOf(store, wooId)).toEqual(["NEW1"]);
+      else {
+        const told = store.notesOf(wooId).filter((n) => n.customer_note);
+        expect(told.at(-1)?.note).toMatch(replaced);
+      }
+    },
+  );
+
+  it.each([
+    ["VOID_REJECTED", false],
+    ["VOID_REQUESTED", false],
+    ["VOID_REJECTED", true],
+    ["VOID_REQUESTED", true],
+  ] as const)("still sends the number of a %s label (tracking on: %s)", async (status, on) => {
+    const store = new FakeStoreAdapter();
+    await tracking(on);
+    const { order, wooId } = await shipped(store, ["BOX1", "BOX2"]);
+    const [, second] = await labelsByBox(db, order.id);
+    await db.shippingLabel.update({ where: { id: second?.id }, data: { status } });
+    await pushToWoo(db, store, { orderId: order.id });
+    if (on) expect(numbersOf(store, wooId)).toEqual(["BOX1", "BOX2"]);
+    else expect(store.notesOf(wooId)[0]?.note).toContain("Package 2: USPS BOX2");
+  });
 
   it("keeps the item of a number that a live label has again", async () => {
     const store = new FakeStoreAdapter();

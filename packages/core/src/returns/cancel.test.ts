@@ -7,7 +7,7 @@ import { FakeBridgeSourceProvider, FakeShipStationProvider } from "../adapters/s
 import { createMemoryStorage } from "../adapters/storage/memory";
 import type { Actor } from "../permissions";
 import { voidLabel } from "../qa/labels";
-import { retryVoid, writeOffLabel } from "../shipping/labels";
+import { checkLabelAtProvider, retryVoid, writeOffLabel } from "../shipping/labels";
 import { rejectReturn } from "./cancel";
 import { buyReturnLabel, returnRates, voidReturnLabel } from "./labels";
 import { orderReturns } from "./queries";
@@ -130,6 +130,7 @@ describe("voidReturnLabel", () => {
     const refused = { messageKey: "errors.shipping.labelNotVoidableHere" };
     const options = { providers: s.providers };
     await expect(voidLabel(db, s.admin, input, options)).rejects.toMatchObject(refused);
+    await expect(checkLabelAtProvider(db, s.admin, input, options)).rejects.toMatchObject(refused);
     // The order is Completed, but only its own labels can be written off while active.
     await expect(writeOffLabel(db, s.admin, input)).rejects.toMatchObject({ kind: "CONFLICT" });
     await voidIt(s);

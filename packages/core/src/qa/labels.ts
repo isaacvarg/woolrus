@@ -1,6 +1,6 @@
 import type { MarkLabelNotBoughtInput, QaResult, VoidLabelInput } from "@woolrus/contracts";
 import type { Db, DbTx, ShippingLabel, WorkflowStatus } from "@woolrus/db";
-import { shippingErrorFromCause } from "../adapters/shipping/errors";
+import { providerReason, shippingErrorFromCause } from "../adapters/shipping/errors";
 import { type ShippingProvider, withTimeout } from "../adapters/shipping/provider";
 import { type AdapterFactories, createShippingProviders } from "../adapters/shipping/registry";
 import { recordAudit } from "../audit";
@@ -182,7 +182,7 @@ export async function voidLabelStep(
         : {
             status: "VOID_REJECTED",
             error: "errors.qa.voidRejected",
-            errorReason: outcome.message ?? null,
+            errorReason: providerReason([outcome.message]) ?? null,
           },
     });
     await recordAudit(tx, actor, {

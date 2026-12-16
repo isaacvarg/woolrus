@@ -49,6 +49,9 @@ export function ForceStatusLabels({
                 {t(`settings.shipping.names.${label.provider}`)}
                 {label.trackingNumber ? ` · ${label.trackingNumber}` : ""}
               </span>
+              {label.status === "PURCHASING" && (
+                <p className="text-error text-sm">{t("shippedLabels.unconfirmed")}</p>
+              )}
             </div>
             <CheckLabelButton orderId={orderId} labelId={label.id} />
           </li>
