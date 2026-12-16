@@ -582,6 +582,8 @@ export const OrderPackageSummary = z.object({
    * quotes were kept. Null without a live label or when neither is known.
    */
   labelCost: z.object({ amountCents: z.number().int(), currency: z.string() }).nullable(),
+  /** The live label's service; on every box it covers. Null without a live label. */
+  labelService: z.string().nullable(),
   /** The package numbers the live label covers ("Boxes 1+2"); empty without a live label. */
   labelBoxes: z.array(z.number().int()),
   /** This box's tracking number on its live label; null without one. */

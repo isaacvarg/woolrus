@@ -105,7 +105,7 @@ test("packing → QA fetches merged rates from both providers; a refresh skips a
         // every quote is asked for (issue #318).
         const chosen = shipping.getByTestId("chosen-rate");
         await expect(chosen).toContainText("ShipStation");
-        await expect(chosen).toContainText("$5.58");
+        await expect(shipping.getByTestId("shipment-price")).toHaveText("$5.58");
         await expect(qa.getByRole("table", { name: "Rates for package 1" })).toHaveCount(0);
         await showAllQuotes(qa);
         const rows = rateRows(qa);
@@ -254,7 +254,7 @@ test("a quote-only rate is badged and can't be selected; the cheapest buyable on
         await expect(rows.nth(1)).toContainText("Selected");
         await expect(rows.nth(1)).not.toContainText("Quote only");
         // Issue #296: the package card shows what was packed, not just the rates.
-        const card = qa.getByTestId("package-rates");
+        const card = qa.getByTestId("shipment");
         await expect(card.getByTestId("package-weight")).toContainText("9 oz");
         await expect(card.getByTestId("package-dimensions")).toContainText(" in");
       } finally {

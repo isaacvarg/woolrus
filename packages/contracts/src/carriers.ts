@@ -240,6 +240,35 @@ export const PackageShipping = z.object({
 export type PackageShipping = z.infer<typeof PackageShipping>;
 
 /**
+ * Boxes that ship on one label (issue #357): a live label's, the selected grouping before purchase,
+ * or a box on its own. `rates` are the quotes for exactly these boxes together.
+ */
+export const OrderShipment = z.object({
+  /** The package numbers joined with `+` ("2+3"). */
+  key: z.string(),
+  packageNumbers: z.array(z.number().int()),
+  label: z
+    .object({
+      id: z.string(),
+      status: z.enum(["PURCHASING", "ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]),
+      provider: ShippingProviderId,
+      carrierName: z.string(),
+      serviceName: z.string(),
+      /** The selected rate's quote, else what the provider billed; null when neither is known. */
+      price: z.object({ amountCents: z.number().int(), currency: z.string() }).nullable(),
+      boxes: z.array(z.object({ number: z.number().int(), trackingNumber: z.string().nullable() })),
+    })
+    .nullable(),
+  ratesStatus: RatesStatus,
+  ratesFetchedAt: z.date().nullable(),
+  rateErrors: z.array(RateError),
+  rates: z.array(ShippingRateView),
+  selectionReason: RateSelectionReason.nullable(),
+  selectionNote: z.string().nullable(),
+});
+export type OrderShipment = z.infer<typeof OrderShipment>;
+
+/**
  * The address rates use (`address`), the one resolved from the order before any check
  * (`original`), and the check's result. `INCOMPLETE`: `messages` are the missing field names.
  */
@@ -258,6 +287,8 @@ export const OrderShipping = z.object({
   refreshable: z.boolean(),
   shipTo: ShipToView,
   packages: z.array(PackageShipping),
+  /** By first package number; every package is in exactly one. */
+  shipments: z.array(OrderShipment),
 });
 export type OrderShipping = z.infer<typeof OrderShipping>;
 

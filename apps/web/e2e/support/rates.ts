@@ -81,7 +81,8 @@ export async function packAndFinish(
  */
 export async function showAllQuotes(page: Page, number = 1) {
   await page
-    .getByRole("region", { name: `Chosen service for package ${number}` })
+    .getByTestId("shipment")
+    .filter({ has: page.getByRole("heading", { name: `Package ${number}`, exact: true }) })
     .getByRole("button", { name: /^Show (all|the) \d+ quotes?$/ })
     .click();
 }

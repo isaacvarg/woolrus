@@ -29,6 +29,7 @@ import { lineAndPackageNoteCounts, noteCounts } from "../notes/targets";
 import { packageMeasuresSelect, toPackageMeasures } from "../packing/measures";
 import { type Actor, assertCan, can } from "../permissions";
 import { loadSettings } from "../settings/service";
+import { labelNames, labelNamesSelect, labelPrice } from "../shipping/label-links";
 import { labelsVoided } from "../shipping/labels-voided";
 import { externalChangeOf } from "../sync/review";
 import { assertZoneAccess } from "../zones/access";
@@ -476,16 +477,6 @@ export function toAttributes(stored: Prisma.JsonValue): LineAttribute[] {
   return parsed.success ? parsed.data : [];
 }
 
-/** A live label's price: its selected rate's quote, else what the provider billed. */
-function labelCost(
-  label:
-    | { quotedAmountCents: number | null; costCents: number | null; currency: string }
-    | undefined,
-): { amountCents: number; currency: string } | null {
-  const amountCents = label?.quotedAmountCents ?? label?.costCents ?? null;
-  return label && amountCents !== null ? { amountCents, currency: label.currency } : null;
-}
-
 /** One order for its detail page, with the buttons the caller may use. */
 export async function getOrder(
   db: DbTx,
@@ -536,6 +527,7 @@ export async function getOrder(
                   quotedAmountCents: true,
                   costCents: true,
                   currency: true,
+                  ...labelNamesSelect,
                   packages: { select: { package: { select: { number: true } } } },
                 },
               },
@@ -636,7 +628,8 @@ export async function getOrder(
       })),
       liveLabel: p.labelLinks.length > 0,
       // A label covering several boxes is priced once, on its first box.
-      labelCost: p.labelLinks[0]?.position === 1 ? labelCost(p.labelLinks[0].label) : null,
+      labelCost: p.labelLinks[0]?.position === 1 ? labelPrice(p.labelLinks[0].label) : null,
+      labelService: p.labelLinks[0] ? labelNames(p.labelLinks[0].label).serviceName : null,
       labelBoxes: (p.labelLinks[0]?.label.packages ?? [])
         .map((link) => link.package.number)
         .sort((a, b) => a - b),

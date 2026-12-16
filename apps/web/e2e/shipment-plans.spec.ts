@@ -298,9 +298,34 @@ test("a 3-box order ships boxes 1+2 on one label: QA changes the plan and back, 
 
       // The order page lists the 1+2 label with each box's tracking.
       await page.goto(`/orders/${o.order.id}?tab=shipping`);
-      const grouped = page.getByTestId("order-label").filter({ hasText: "Boxes 1+2" });
+      const grouped = page.getByTestId("order-label").filter({ hasText: "Packages 1 + 2" });
       await expect(grouped.getByTestId("order-label-boxes")).toContainText(tracking[0] as string);
       await expect(grouped.getByTestId("order-label-boxes")).toContainText(tracking[1] as string);
+
+      // Issue #357: both tabs show 1+2 as one shipment, its price once.
+      const shipments = page.getByTestId("shipment");
+      await expect(shipments).toHaveCount(2);
+      await expect(page.getByTestId("shipments-summary")).toHaveText("2 labels · $11.50 total");
+      const pair = shipments.filter({ hasText: "Packages 1 + 2" });
+      await expect(pair.getByTestId("shipment-price")).toHaveText("$7.00");
+      await expect(pair).toContainText("Label bought");
+      await expect(pair.getByTestId("shipment-package").nth(1)).toContainText(
+        tracking[1] as string,
+      );
+      await pair.getByRole("button", { name: "Show the 1 quote" }).click();
+      await expect(pair.getByTestId("separately")).toContainText("$9.00");
+      await page.screenshot({ path: "test-results/order-shipping-tab.png", fullPage: true });
+      // The tab counts labels, not the packages they cover.
+      await expect(page.getByRole("tab", { name: "Shipping" })).toContainText("2 labels");
+      await page.getByRole("tab", { name: "Overview" }).click();
+      const together = page.getByTestId("order-shipment");
+      await expect(together).toHaveCount(1);
+      await expect(together.getByTestId("order-package")).toHaveCount(2);
+      await expect(together.getByTestId("order-package-label-cost")).toContainText("$7.00");
+      await expect(page.getByTestId("packages-summary")).toHaveText(
+        "3 packages · 2 labels · $11.50 total",
+      );
+      await page.screenshot({ path: "test-results/order-overview-tab.png", fullPage: true });
 
       // The worker's woo.push (fake store): one tracking item per box, three in all.
       const { store, wooId } = await fakeStoreFor(o.order.id);

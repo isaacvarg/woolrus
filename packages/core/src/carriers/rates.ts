@@ -2,7 +2,7 @@ import {
   OrderAddress,
   type OrderShipping,
   type OrderShippingInput,
-  RateError,
+  type RateError,
   type RefreshRatesInput,
   ShipFromAddress,
 } from "@woolrus/contracts";
@@ -33,9 +33,18 @@ import { isFreight, orderFlow } from "../workflow/flow";
 import { lockOrder } from "../workflow/lock";
 import { notifyOrderChanged } from "../workflow/notify";
 import { resolveShipTo } from "./address";
-import { cheapestPurchasable, compareRates } from "./compare";
+import { compareRates } from "./compare";
+import {
+  rateViewInclude,
+  type ShipmentGroup,
+  type ShipmentPackage,
+  shipmentLabelSelect,
+  storedErrors,
+  toRateViews,
+  toShipments,
+} from "./order-shipments";
 import { checkAddress, laneProviders, type ProviderOutcome, quoteParcel } from "./quote";
-import { upsertSingleRateSet } from "./rate-sets";
+import { rateSetKey, upsertSingleRateSet } from "./rate-sets";
 
 // The rate fetch (SPEC-carriers "Rate fetch", job `rates.fetch`): every enabled provider is asked
 // for every package in parallel, and the merged rates are stored with the cheapest selected. Each
@@ -561,10 +570,12 @@ const storedAddress = (value: Prisma.JsonValue | null) => {
   const parsed = OrderAddress.safeParse(value);
   return value !== null && parsed.success ? parsed.data : null;
 };
-const storedErrors = z.array(RateError).catch([]);
 const storedMessages = z.array(z.string()).catch([]);
 
-/** The order's ship-to and, per package, its rates cheapest first (SPEC-carriers "Reads"). */
+/**
+ * The order's ship-to, per package its own rates cheapest first (SPEC-carriers "Reads"), and how the
+ * boxes ship together (issue #357).
+ */
 export async function getOrderShipping(
   db: Db,
   actor: Actor,
@@ -599,22 +610,30 @@ export async function getOrderShipping(
               rateSet: {
                 select: {
                   rates: {
-                    include: {
-                      carrier: { select: { name: true, label: true } },
-                      service: { select: { label: true } },
-                    },
+                    include: rateViewInclude,
                   },
                 },
               },
             },
           },
-          labelLinks: { where: { live: true }, select: { labelId: true } },
+          labelLinks: {
+            where: { live: true },
+            select: { label: { select: shipmentLabelSelect } },
+          },
         },
       },
     },
   });
   if (!order) throw notFound();
-  const quoteOnly = await quoteOnlyProviders(db);
+  const packages = order.packages.map((p) => ({
+    ...p,
+    rates: p.rateSets.flatMap((member) => member.rateSet.rates),
+    label: p.labelLinks[0]?.label ?? null,
+  }));
+  const [quoteOnly, groups] = await Promise.all([
+    quoteOnlyProviders(db),
+    shipmentGroups(db, packages),
+  ]);
   return {
     orderId: order.id,
     refreshable: order.status === "QA" && order.packages.every((p) => p.labelLinks.length === 0),
@@ -625,9 +644,8 @@ export async function getOrderShipping(
       messages: storedMessages.parse(order.shipToMessages),
       checkedAt: order.shipToCheckedAt,
     },
-    packages: order.packages.map((pkg) => {
-      const rates = pkg.rateSets.flatMap((member) => member.rateSet.rates);
-      const cheapest = cheapestPurchasable(rates, quoteOnly);
+    packages: packages.map((pkg) => {
+      const { rates } = pkg;
       const selected = rates.find((rate) => rate.selected);
       return {
         id: pkg.id,
@@ -638,25 +656,36 @@ export async function getOrderShipping(
         rateErrors: storedErrors.parse(pkg.rateErrors),
         selectionReason: selected?.selectionReason ?? null,
         selectionNote: selected?.selectionNote ?? null,
-        rates: [...rates].sort(compareRates).map((rate) => ({
-          id: rate.id,
-          provider: rate.provider,
-          carrierName: rate.carrier.label ?? rate.carrier.name,
-          serviceName: rate.service.label ?? rate.serviceName,
-          amountCents: rate.amountCents,
-          currency: rate.currency,
-          deliveryDays: rate.deliveryDays,
-          estimatedDeliveryAt: rate.estimatedDeliveryAt,
-          guaranteed: rate.guaranteed,
-          expiresAt: rate.expiresAt,
-          expired: rate.expiresAt !== null && rate.expiresAt <= now,
-          selected: rate.selected,
-          quoteOnly: quoteOnly.has(rate.provider),
-          cheapest: rate === cheapest,
-        })),
+        rates: toRateViews(rates, quoteOnly, now),
       };
     }),
+    shipments: toShipments(packages, groups, quoteOnly, now),
   };
+}
+
+/** The multi-box rate sets that matter to the reader: the selected ones and those a live label bought. */
+async function shipmentGroups(
+  db: Db,
+  packages: readonly ShipmentPackage[],
+): Promise<ShipmentGroup[]> {
+  if (packages.length < 2) return [];
+  const labelKeys = packages.flatMap(({ label }) =>
+    label && label.packages.length > 1
+      ? [rateSetKey(label.packages.map((l) => l.package.number))]
+      : [],
+  );
+  const sets = await db.rateSet.findMany({
+    where: {
+      key: { contains: "+" },
+      packages: { some: { packageId: { in: packages.map((p) => p.id) } } },
+      OR: [{ rates: { some: { selected: true } } }, { key: { in: labelKeys } }],
+    },
+    include: {
+      packages: { select: { packageId: true } },
+      rates: { include: rateViewInclude },
+    },
+  });
+  return sets.map((set) => ({ ...set, packageIds: set.packages.map((m) => m.packageId) }));
 }
 
 /**
