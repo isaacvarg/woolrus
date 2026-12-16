@@ -79,7 +79,8 @@ test("an admin creates the Autumn samples rule for a Woolrus-only kit", async ({
   const add = page.getByRole("dialog", { name: "Add insert rule" });
   await add.getByRole("textbox", { name: "Name" }).fill(`${tag} Autumn samples`);
   // What: the kit.
-  await add.getByRole("button", { name: /Kit/ }).click();
+  // Opened by keyboard: with a mouse, a list long enough to cover its button picks the kit under it.
+  await add.getByRole("button", { name: /Kit/ }).press("Enter");
   await page.getByRole("option", { name: `${tag} Autumn sample pack` }).click();
   // Which: only this test's orders, rather than every order.
   await addSkuCondition(page, add, 1, sku);

@@ -9,6 +9,7 @@ import { type ReactNode, useState } from "react";
 import { BackToQueue } from "@/components/back-to-queue";
 import { OrderChip } from "@/components/combined/order-chip";
 import { ReportIssueFlow } from "@/components/exceptions/report-issue-flow";
+import { CheckLabelButton } from "@/components/shipping/check-label-button";
 import { CustomsNotice } from "@/components/shipping/customs-notice";
 import { PackageSummary } from "@/components/shipping/package-summary";
 import { StationBar } from "@/components/station-bar";
@@ -666,6 +667,14 @@ function PackageCard({
           )}
           {canVoid && isVoidable(label) && (
             <VoidLabelButton orderId={orderId} label={label} packageNumber={pkg.number} />
+          )}
+          {canVoid && (
+            <CheckLabelButton
+              key={label.id}
+              orderId={orderId}
+              labelId={label.id}
+              className="btn-outline btn-sm mt-2"
+            />
           )}
           {canSettle && isUnknownPurchase(pkg) && (
             <MarkNotBought orderId={orderId} orderNumber={orderNumber} pkg={pkg} />

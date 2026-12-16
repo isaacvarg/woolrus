@@ -14,6 +14,7 @@ import { useErrorMessage } from "@/lib/errors";
 export function ReasonDialog({
   title,
   body,
+  warning,
   confirm,
   keep,
   isOpen,
@@ -24,6 +25,8 @@ export function ReasonDialog({
 }: {
   title: string;
   body: string;
+  /** Something to weigh before confirming, set apart from the body. */
+  warning?: string | null;
   confirm: string;
   keep: string;
   isOpen: boolean;
@@ -48,6 +51,7 @@ export function ReasonDialog({
       {(close) => (
         <>
           <p>{body}</p>
+          {warning && <p className="alert alert-warning">{warning}</p>}
           <TextAreaField
             label={t("returns.label.reason")}
             value={reason}

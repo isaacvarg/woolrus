@@ -15,6 +15,7 @@ import shipmentCreated from "./__fixtures__/shipment-tracking-created.json" with
 import shipmentCreatedCustom from "./__fixtures__/shipment-tracking-created-custom.json" with {
   type: "json",
 };
+import shipmentGone from "./__fixtures__/shipment-tracking-gone.json" with { type: "json" };
 import shipmentIndex from "./__fixtures__/shipment-tracking-index.json" with { type: "json" };
 import shipmentRejected from "./__fixtures__/shipment-tracking-rejected.json" with { type: "json" };
 import shipments from "./__fixtures__/shipment-trackings.json" with { type: "json" };
@@ -336,14 +337,11 @@ describe.skipIf(!process.env.WOO_LIVE)("WooCommerce HTTP adapter against the dev
       provider: "USPS",
       trackingNumber: number,
     });
-    // The adapter has no delete: AST's own route cleans up.
-    const url = `${process.env.WOO_URL || "http://localhost:8090"}/wp-json/wc-shipment-tracking/v3/orders/17/shipment-trackings/${trackingId}`;
-    await fetch(url, {
-      method: "DELETE",
-      headers: {
-        authorization: `Basic ${Buffer.from("ck_woolrus_dev_key:cs_woolrus_dev_secret").toString("base64")}`,
-      },
-    });
+    await live.deleteShipmentTracking(17, trackingId);
+    const left = await live.listShipmentTrackings(17);
+    expect(left.some((i) => i.trackingId === trackingId)).toBe(false);
+    // Already gone: counts as removed.
+    await expect(live.deleteShipmentTracking(17, trackingId)).resolves.toBeUndefined();
   });
 });
 
@@ -536,6 +534,20 @@ describe("AST shipment tracking (recorded fixtures)", () => {
       custom_tracking_link: "https://acme.test/track/AF123",
     });
     expect(JSON.parse(String(calls[1]?.init.body))).not.toHaveProperty("custom_tracking_link");
+  });
+
+  it("deletes an item by its id; one already gone counts as removed, a missing plugin doesn't", async () => {
+    const id = shipmentCreated.tracking_id;
+    const { adapter, calls } = setup(json(shipmentCreated));
+    await expect(adapter.deleteShipmentTracking(17, id)).resolves.toBeUndefined();
+    expect(calls[0]?.init.method).toBe("DELETE");
+    expect(calls[0]?.url.pathname).toBe(`${root}/orders/17/shipment-trackings/${id}`);
+    await expect(
+      setup(json(shipmentGone, 404)).adapter.deleteShipmentTracking(17, id),
+    ).resolves.toBeUndefined();
+    expect(
+      await kindOf(setup(json(errorNoRoute, 404)).adapter.deleteShipmentTracking(17, id)),
+    ).toBe("trackingUnavailable");
   });
 
   it("maps a missing route to trackingUnavailable, a missing order to notFound, a bad body to rejected", async () => {

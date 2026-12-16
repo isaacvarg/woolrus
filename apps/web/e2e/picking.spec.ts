@@ -62,7 +62,12 @@ test("Begin Picking lands on the pick screen; a tap counts one, Pick all fills, 
 
   // Then reload: what's shown is what the server kept. The change shows before the server has it,
   // so wait for it to save; a reload sooner would cancel the request.
-  const saved = page.waitForResponse(/\/rpc\/picking\/pickLine/);
+  // By its quantity: Pick all's own save may still be on its way.
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().includes("/rpc/picking/pickLine") &&
+      /"quantity":2\b/.test(r.request().postData() ?? ""),
+  );
   await card.getByRole("button", { name: "One fewer E2E item" }).click();
   await expect(card).toContainText("2 of 3");
   expect((await saved).ok()).toBe(true);

@@ -238,7 +238,7 @@ one order). Per order, in parallel across orders:
    the provider call, each bounded by `PROVIDER_TIMEOUT_MS`. Approved → `VOIDED`. `approved: false` →
    `VOID_REJECTED` with the provider's code. Transient → stays `VOID_REQUESTED`. Labels already `VOID_REQUESTED`
    or `VOID_REJECTED` from an earlier attempt are tried again. A provider without `void` → the label is refused
-   (`errors.shipping.voidUnsupported`) and an admin writes it off.
+   (`errors.qa.voidUnsupported`) and an admin writes it off.
 3. **If every label of the order is now not live**, one transaction under the order lock: delete the order's
    rates, set each package's `ratesStatus = NONE`, zero `qaVerifiedQuantity` and clear `qaVerifiedAt/ById` on its
    `PackageItem`s, `workflow.repack` (Ready → Packing, reason, stage event, version bump), and with `issueId` call
@@ -270,10 +270,11 @@ cost stay for reporting. `retryVoid({ labelId })` (`order.repack`) repeats step 
 **Void a shipped label.** `voidLabelStep` accepts `COMPLETED` orders under `label.voidShipped`, with the same steps:
 `VOID_REQUESTED` committed first, then the provider call bounded by `VOID_TIMEOUT_MS`. Approved → `VOIDED`.
 `approved: false` → `VOID_REJECTED`. Transient → stays `VOID_REQUESTED` and can be repeated. As in Ready, a
-`VOID_REJECTED` label can be tried again (`retryVoid` takes the same per-status permission). The order's status
-doesn't change. A Completed order with no live labels left shows "Labels voided" on its detail page and in All
-Orders until it is reopened, so a voided order that was never sent back is noticed (it can still be force-moved
-or cancelled like any Completed order).
+`VOID_REJECTED` label can be tried again (`retryVoid` takes the same per-status permission). A refusal that arrives
+after the label was voided, found voided or written off meanwhile changes nothing. The order's status doesn't
+change. A Completed order with no live labels left shows "Labels voided" on its detail page and in All Orders
+until it is reopened, so a voided order that was never sent back is noticed (it can still be force-moved or
+cancelled like any Completed order).
 
 **Check at provider.** `checkLabelAtProvider({ labelId })` (the per-status permission above). Needs a label that
 is live (`ACTIVE`, `VOID_REQUESTED` or `VOID_REJECTED`) and has a `providerLabelId`, and its provider must have the
@@ -296,10 +297,13 @@ without calling the provider.
 "voided" | "notFound">`, only on providers whose `labelLookup` is true.
 - **ShipStation:** `GET /v2/labels/{label_id}`. `status: "voided"` (or `voided: true`) → `voided`; `completed` or
   `processing` → `active`; 404 → `notFound`. Field names and values are checked against ShipStation's v2 docs
-  and a fixture is recorded from the sandbox when the ticket is built, then scrubbed.
+  when the ticket is built. The `voided` and 404 fixtures are written from those docs, not recorded: no ShipStation
+  key was available in development (approved 2026-12-15). Check one voided and one active label in production after
+  the deploy; the docs don't describe the 404.
 - **Bridge Source:** no lookup (`labelLookup` false today); its labels use write-off.
 - **Fake:** tracks voids made through it, plus a test hook `voidOutside(providerLabelId)` that voids a label as if
-  done in the provider's screens.
+  done in the provider's screens. For dev and e2e, where the hook can't reach the server's process, a provider
+  label id starting `se-voided-` reads as voided and one starting `se-missing-` as not found.
 
 **Write off a shipped label.** `writeOffLabel` also accepts an **`ACTIVE`** label when its order is `COMPLETED`
 (still `label.writeOff`, Admin only, reason required). It covers a label the provider refuses to void (in transit),
@@ -312,11 +316,12 @@ unchanged: `WRITTEN_OFF` is not live, the row and its cost stay, and it's audite
 1. Order is `COMPLETED` (`errors.workflow.illegalTransition` otherwise).
 2. **Void every live label** of the order with the shipped-label void above, like repack step 2: `ACTIVE`,
    `VOID_REQUESTED` and `VOID_REJECTED` labels are each tried. A provider without `void` refuses that label
-   (`errors.shipping.voidUnsupported`).
+   (`errors.qa.voidUnsupported`).
 3. **If no label is live now**, one transaction under the order lock: delete the order's rates and set each
    package's `ratesStatus = NONE` (so QA fetches fresh rates for the new service). For `PACKING`, also clear QA
-   verification as repack does. Clear `Order.wooTrackingNoteId` so the re-ship posts the new tracking. Then
-   `workflow.forceStatus` to `to` with the reason (stage event, version bump). Packages and their weights are kept.
+   verification as repack does. Then `workflow.forceStatus` to `to` with the reason (stage event, version bump).
+   Any move out of Completed clears `Order.wooTrackingNoteId`, plain force status included, so the re-ship posts
+   the new tracking. Packages and their weights are kept.
    Audit `order.reopenShipped` with the voided label ids.
 4. Otherwise the order stays Completed, and the result lists each label still live with its state and key (as
    repack does), with **Retry void**, **Check at provider** and **Write off** next to it.
@@ -334,12 +339,16 @@ incident: the refusal gave a reason but nothing to do about it.
 reopened order is pushed again when it ships:
 - **Tracking on:** before adding items, delete the AST tracking item of each of the order's labels that is no
   longer live (`VOIDED`, `WRITTEN_OFF`) and has a `wooTrackingId`, and set `wooTrackingRemovedAt` on the label
-  (`wooTrackingId` is kept for history). A 404 counts as already removed. Then the new `ACTIVE` labels are added
+  (`wooTrackingId` is kept for history). A 404 counts as already removed. Then the new labels are added
   as today.
-- **Tracking off:** `wooTrackingNoteId` was cleared at reopen, so the push posts a fresh customer note with the
+- **Tracking off:** `wooTrackingNoteId` was cleared when the order left Completed, so the push posts a fresh customer note with the
   new numbers. Its first line says the earlier tracking numbers are no longer used.
 - A private note goes to the order once per reopen: "Labels voided and order sent back to QA by <admin>:
   <reason>". It's posted through `notes` as an internal note so the existing push picks it up.
+- Either way the push sends the numbers of every bought label that isn't voided or written off. One whose void was
+  refused or not answered (`VOID_REJECTED`, `VOID_REQUESTED`) is still on its parcel, so it counts like an `ACTIVE` one.
+- A push still running when the order is sent back records nothing on it (tracking note id, push status): the
+  re-ship's push starts clean.
 - Store adapter addition: `deleteShipmentTracking(orderId, trackingId)` → `DELETE
   /wp-json/wc-shipment-tracking/v3/orders/{id}/shipment-trackings/{tracking_id}`, verified against zorem's docs
   when built. The fake store adapter implements it.
@@ -424,6 +433,7 @@ without them), `countryOfOrigin` (ISO 3166-1 alpha-2) and `customsDescription` (
 | `shipping.retryVoid` | `POST /labels/{labelId}/retry-void` |
 | `shipping.writeOffLabel` | `POST /labels/{labelId}/write-off` |
 | `shipping.checkLabelAtProvider` *(A1)* | `POST /labels/{labelId}/check` |
+| `shipping.checkableLabels` *(A1)* | `GET /orders/{orderId}/checkable-labels` (the labels that get a check button) |
 | `shipping.reopenShippedOrder` *(A1)* | `POST /orders/{orderId}/reopen-shipped` |
 | `shipping.pushErrors` | `GET /woo-push-errors` |
 | `shipping.retryWooPush` | `POST /woo-push-errors/retry` |
@@ -478,6 +488,8 @@ One migration:
   live. Per-label results in place: "Voided", "Still active at ShipStation", "Refused: <provider message>".
 - *(A1)* **Force status dialog:** when refused for live labels, lists them with **Check at provider** each and a
   **Void labels and send back** button instead of only the error text.
+- *(A1)* A live label whose purchase was never confirmed (`PURCHASING`) is listed in all three places with that
+  reason and no actions, since it holds the order like any live label.
 - *(A1)* **QA screen and Ready order detail:** **Check at provider** next to **Void** / **Retry void** for whoever
   may void there.
 
@@ -578,7 +590,7 @@ A1-2. **Check at provider:** with the fake's `voidOutside`, checking an `ACTIVE`
       "Voided at provider" and audits `label.voidedAtProvider`; an active label is unchanged and audited
       `label.checked`; `notFound` returns `labelNotAtProvider` and writes nothing; a provider without lookup returns
       `labelLookupUnsupported` and makes no call; a second check on a `VOIDED` label makes no call.
-A1-3. **ShipStation adapter:** `getLabelStatus` maps the recorded fixture's `voided`, `completed` and 404 to
+A1-3. **ShipStation adapter:** `getLabelStatus` maps the fixtures' `voided`, `completed` and 404 to
       `voided`, `active` and `notFound`.
 A1-4. **Write off a shipped label:** an Admin writes off an `ACTIVE` label of a Completed order with a reason →
       `WRITTEN_OFF`, cost kept; an `ACTIVE` label in QA or Ready still can't be written off.
@@ -588,7 +600,8 @@ A1-5. **Void and send back:** a Completed 2-package order reopened to `QA` ends 
       rejected, the order stays Completed and the result lists that label; after a write-off, the same call (new
       key) reopens it. A repeat with the same key changes nothing.
 A1-6. **The incident, end to end:** Completed order → force status to QA is refused with `packageLiveLabel` →
-      label voided outside (`voidOutside`) → check marks it `VOIDED` → force status to QA succeeds.
+      label voided outside (`voidOutside`) → check marks it `VOIDED` → force status to QA succeeds and clears
+      `wooTrackingNoteId`.
 A1-7. **Re-ship to Woo:** the reopened order is bought, shipped and pushed again. Tracking on: the voided label's
       AST item is deleted (`wooTrackingRemovedAt` set; a 404 counts as removed), and the new label's item is added.
       Tracking off: a new customer note with the new numbers is posted. Either way the reopen's internal note is

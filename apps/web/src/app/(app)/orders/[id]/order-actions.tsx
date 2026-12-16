@@ -11,11 +11,13 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Form } from "react-aria-components";
 import { CombinedBadge } from "@/components/combined/combined-badge";
 import { SplitDialog } from "@/components/combined/split-dialog";
 import { AllVoidedBanner } from "@/components/exceptions/all-voided-banner";
+import { ForceStatusLabels } from "@/components/shipping/force-status-labels";
+import { SendBackDialog } from "@/components/shipping/send-back-dialog";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Button, Radio, RadioGroup, TextField } from "@/components/ui/fields";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
@@ -78,6 +80,7 @@ type MenuDialog =
   | "hold"
   | "cancel"
   | "forceStatus"
+  | "reopenShipped"
   | "moveZone"
   | "addInsert"
   | "combine"
@@ -200,6 +203,20 @@ export function OrderBar({
   const runMove = (action: Move) =>
     mutation.mutate({ action, call: () => client.orders[action](versioned), done: moved });
   const closeDialog = () => setDialog(null);
+  // Force status refused for live labels on a Completed order: the dialog lists them and what to do,
+  // instead of the notice on the page behind it.
+  const liveLabels =
+    dialog === "forceStatus" &&
+    order.status === "COMPLETED" &&
+    mutation.variables?.action === "forceStatus" &&
+    unmet?.some((c) => c.messageKey === "errors.workflow.gate.packageLiveLabel")
+      ? unmet
+      : null;
+  /** Leaves the force-status dialog; a refusal it dealt with isn't repeated on the page. */
+  const leaveForceStatus = (next: MenuDialog | null) => {
+    if (liveLabels) setUnmet(null);
+    setDialog(next);
+  };
 
   const holder = order.claim;
   const mine = holder !== null && holder.userId === userId;
@@ -214,6 +231,7 @@ export function OrderBar({
     can("combine") ||
     canSplit ||
     can("forceStatus") ||
+    can("reopenShipped") ||
     canPrintInvoice ||
     can("cancel");
 
@@ -249,6 +267,11 @@ export function OrderBar({
               >
                 {t(`status.${order.status}`)}
               </span>
+              {order.labelsVoided && (
+                <span className="badge badge-lg badge-warning ms-2" data-testid="labels-voided">
+                  {t("shippedLabels.badge")}
+                </span>
+              )}
             </dd>
             <dt className="sr-only">{t("order.priority")}</dt>
             <dd>
@@ -423,6 +446,11 @@ export function OrderBar({
                   {t("order.actions.forceStatus")}
                 </MenuItem>
               )}
+              {can("reopenShipped") && (
+                <MenuItem onAction={() => setDialog("reopenShipped")}>
+                  {t("order.actions.reopenShipped")}
+                </MenuItem>
+              )}
               {canPrintInvoice && (
                 // A new tab that opens the print dialog once loaded, like the report pages.
                 <MenuItem
@@ -453,7 +481,7 @@ export function OrderBar({
         </p>
       )}
       {order.allVoided && <AllVoidedBanner />}
-      {unmet && !order.allVoided && <UnmetList unmet={unmet} />}
+      {unmet && !liveLabels && !order.allVoided && <UnmetList unmet={unmet} />}
 
       {/* Mounted while open, so each opening starts blank. */}
       {dialog === "hold" && (
@@ -501,7 +529,16 @@ export function OrderBar({
           buttonClass="btn-error btn-outline"
           isPending={pending("forceStatus")}
           current={order.status}
-          onClose={closeDialog}
+          notice={
+            liveLabels && (
+              <ForceStatusLabels
+                orderId={order.id}
+                fallback={<UnmetList unmet={liveLabels} />}
+                onSendBack={() => leaveForceStatus("reopenShipped")}
+              />
+            )
+          }
+          onClose={() => leaveForceStatus(null)}
           onSubmit={(reason, close, to) =>
             to &&
             runAndClose(
@@ -515,6 +552,7 @@ export function OrderBar({
           }
         />
       )}
+      {dialog === "reopenShipped" && <SendBackDialog order={order} onClose={closeDialog} />}
       {dialog === "moveZone" && (
         <MoveZoneDialog
           currentZoneId={order.zone.id}
@@ -561,6 +599,7 @@ export function ReasonDialog({
   buttonClass,
   isPending,
   current,
+  notice,
   onClose,
   onSubmit,
 }: {
@@ -570,6 +609,8 @@ export function ReasonDialog({
   isPending: boolean;
   /** Force only: the order's status, left out of the choices. */
   current?: WorkflowStatus;
+  /** Shown above the form, such as why the action was just refused. */
+  notice?: ReactNode;
   /** Renders the open dialog without its button; called when it closes. */
   onClose?: () => void;
   onSubmit: (reason: string, close: () => void, to?: WorkflowStatus) => void;
@@ -585,53 +626,56 @@ export function ReasonDialog({
       {...(onClose && { isOpen: true, onOpenChange: (open: boolean) => !open && onClose() })}
     >
       {(close) => (
-        <Form
-          className="space-y-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onSubmit(reason.trim(), close, to ?? undefined);
-          }}
-        >
-          {current && (
-            <>
-              <p className="text-sm">{t("order.forceHint")}</p>
-              <RadioGroup
-                label={t("order.newStatus")}
-                name="to"
-                isRequired
-                value={to}
-                onChange={(value) => setTo(value as WorkflowStatus)}
-              >
-                {WorkflowStatus.options
-                  .filter((status) => status !== current)
-                  .map((status) => (
-                    <Radio key={status} value={status}>
-                      {t(`status.${status}`)}
-                    </Radio>
-                  ))}
-              </RadioGroup>
-            </>
-          )}
-          <TextField
-            label={t("order.reason")}
-            name="reason"
-            isRequired
-            maxLength={500}
-            // Whitespace alone is no reason; the server trims and refuses it too.
-            validate={(value) => (value.trim() ? null : t("errors.field.required"))}
-            value={reason}
-            onChange={setReason}
-            autoFocus
-          />
-          <div className="modal-action">
-            <Button className="btn-ghost" onPress={close}>
-              {t("order.back")}
-            </Button>
-            <Button type="submit" className={buttonClass} isPending={isPending}>
-              {label}
-            </Button>
-          </div>
-        </Form>
+        <>
+          {notice}
+          <Form
+            className="space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onSubmit(reason.trim(), close, to ?? undefined);
+            }}
+          >
+            {current && (
+              <>
+                <p className="text-sm">{t("order.forceHint")}</p>
+                <RadioGroup
+                  label={t("order.newStatus")}
+                  name="to"
+                  isRequired
+                  value={to}
+                  onChange={(value) => setTo(value as WorkflowStatus)}
+                >
+                  {WorkflowStatus.options
+                    .filter((status) => status !== current)
+                    .map((status) => (
+                      <Radio key={status} value={status}>
+                        {t(`status.${status}`)}
+                      </Radio>
+                    ))}
+                </RadioGroup>
+              </>
+            )}
+            <TextField
+              label={t("order.reason")}
+              name="reason"
+              isRequired
+              maxLength={500}
+              // Whitespace alone is no reason; the server trims and refuses it too.
+              validate={(value) => (value.trim() ? null : t("errors.field.required"))}
+              value={reason}
+              onChange={setReason}
+              autoFocus
+            />
+            <div className="modal-action">
+              <Button className="btn-ghost" onPress={close}>
+                {t("order.back")}
+              </Button>
+              <Button type="submit" className={buttonClass} isPending={isPending}>
+                {label}
+              </Button>
+            </div>
+          </Form>
+        </>
       )}
     </Dialog>
   );

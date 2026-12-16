@@ -314,7 +314,14 @@ export function OrdersTable({ canExport }: { canExport: boolean }) {
                       row.customerName
                     )}
                   </td>
-                  <td>{t(`status.${row.status}`)}</td>
+                  <td>
+                    {t(`status.${row.status}`)}
+                    {row.labelsVoided && (
+                      <span className="badge badge-warning ms-2 whitespace-nowrap">
+                        {t("shippedLabels.badge")}
+                      </span>
+                    )}
+                  </td>
                   <td>
                     {row.priority > 0 && (
                       <span className={`badge ${priorityBadge[row.priority] ?? "badge-error"}`}>

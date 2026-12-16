@@ -2,6 +2,7 @@ import type { OrderAction } from "@woolrus/contracts";
 import type { WorkflowStatus } from "@woolrus/db";
 import { type Actor, can } from "../permissions";
 import { claimPermission, holdsClaim } from "./claims";
+import { isFreight } from "./flow";
 import {
   canTransition,
   carrierFlow,
@@ -71,6 +72,15 @@ export function allowedActions(actor: Actor, order: ActionSubject): OrderAction[
   }
   // Force can reach any other status; the dialog picks which.
   if (can(actor, "order.forceStatus")) actions.push("forceStatus");
+  // Freight ships without labels, so there it is only Force status.
+  if (
+    status === "COMPLETED" &&
+    can(actor, "order.forceStatus") &&
+    can(actor, "label.voidShipped") &&
+    !isFreight(flow)
+  ) {
+    actions.push("reopenShipped");
+  }
   // Completed and cancelled orders stay in their zone (SPEC-zones "Moving an order").
   if (can(actor, "order.moveZone") && status !== "COMPLETED" && status !== "CANCELLED") {
     actions.push("moveZone");

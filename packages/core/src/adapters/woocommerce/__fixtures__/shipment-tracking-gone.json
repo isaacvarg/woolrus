@@ -1,0 +1,7 @@
+{
+  "code": "woocommerce_rest_order_shipment_tracking_invalid_id",
+  "message": "Invalid shipment tracking ID.",
+  "data": {
+    "status": 404
+  }
+}

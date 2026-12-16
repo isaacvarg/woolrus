@@ -10,12 +10,7 @@ import { withSettingsLock } from "./support/settings-lock";
 // accounts and the cost thresholds are global, so each test takes its turn through withSettingsLock.
 
 const db = createDb();
-test.afterAll(async () => {
-  await db.shippingLabel.deleteMany({
-    where: { order: { customerName: { startsWith: "E2E " } } },
-  });
-  await deleteCreatedOrders();
-});
+test.afterAll(deleteCreatedOrders);
 
 /** Types `code` the way an HID scanner does: a fast burst of keys, then Enter. */
 async function scanCode(page: Page, code: string) {

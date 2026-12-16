@@ -90,6 +90,8 @@ export const permissions = [
   "label.purchase",
   "label.print",
   "label.void",
+  /** Void, retry or write off a Completed order's labels (SPEC-shipping A1). */
+  "label.voidShipped",
   /** Give up on a label whose void is stuck, leaving it out of the live set. */
   "label.writeOff",
   "order.ship",

@@ -97,213 +97,219 @@ test("combine from suggestions, pick and pack on a tablet, one label, ship, both
   let rated: { cleanup(): Promise<void> } | undefined;
   try {
     await withSettingsLock(async () => {
-      // Tracking off: each member's Woo order gets the tracking number as a customer note.
-      await db.settings.update({ where: { id: 1 }, data: { wooTrackingEnabled: false } });
+      try {
+        // Tracking off: each member's Woo order gets the tracking number as a customer note.
+        await db.settings.update({ where: { id: 1 }, data: { wooTrackingEnabled: false } });
 
-      // 1. Combine suggestions (desktop, Admin): the pair is suggested and combined.
-      await signInAs(page, ["ADMIN"]);
-      await page.goto("/orders/combine");
-      const [a, b] = orders.map((o) => escapeRegExp(o.number));
-      const card = page.getByRole("article", {
-        name: new RegExp(`^Combine #(${a}|${b}) and #(${a}|${b})$`),
-      });
-      await expect(card).toBeVisible(slowRender);
-      await card.getByRole("button", { name: "Combine" }).click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog.getByRole("textbox", { name: "Reason" })).toHaveValue("Same address");
-      await dialog.getByRole("button", { name: "Combine" }).click();
-      await expect(card).toBeHidden(slowRender);
-      progress("combined");
-
-      const { group } = await db.order.findUniqueOrThrow({
-        where: { id: orders[0].id },
-        select: { group: { select: { id: true, leadOrderId: true } } },
-      });
-      if (!group) throw new Error("the orders weren't combined");
-      const lead = orders.find((o) => o.id === group.leadOrderId) as Order;
-      const member = orders.find((o) => o.id !== group.leadOrderId) as Order;
-      expect(await db.order.count({ where: { id: { in: ids }, groupId: group.id } })).toBe(2);
-      for (const [order, other] of [
-        [lead, member],
-        [member, lead],
-      ] as const) {
-        await page.goto(`/orders/${order.id}`);
-        await expect(page.getByTestId("ships-with")).toContainText(
-          `Ships with #${other.number}.`,
-          slowRender,
-        );
-      }
-      const { name } = await db.orderItem.findFirstOrThrow({ where: { orderId: lead.id } });
-      const product = escapeRegExp(name);
-
-      // 2. Pick (tablet): one Pending row with the Combined badge, both orders on one screen.
-      tablet = await tabletPage(browser, baseURL);
-      await signInAs(tablet, ["PICKER"]);
-      await tablet.goto("/queue/pending");
-      await tablet.getByRole("searchbox", { name: "Search orders" }).fill(lead.number);
-      const rows = tablet.getByRole("row").filter({ hasText: `#${lead.number}` });
-      await expect(rows).toHaveCount(1, slowRender);
-      await expect(rows.getByTestId("combined-badge")).toContainText(/Combined\s*×2/);
-      await rows.getByRole("button", { name: "Begin Picking" }).click();
-      await expect(tablet).toHaveURL(inZone(`/pick/${lead.id}`), slowRender);
-      const pick = tablet.getByTestId("pick-card");
-      await expect(pick).toHaveCount(1, slowRender);
-      await expect(pick.getByTestId("order-chip")).toHaveText([
-        new RegExp(`#${escapeRegExp(lead.number)}`),
-        new RegExp(`#${escapeRegExp(member.number)}`),
-      ]);
-      await pickWholeLine(pick);
-      await expect(tablet.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked");
-      await tablet.getByRole("button", { name: "Done", exact: true }).click();
-      await expect(tablet).toHaveURL(inZone("/queue/pending"), slowRender);
-      for (const id of ids) {
-        expect((await db.order.findUniqueOrThrow({ where: { id } })).status).toBe("PACKING");
-      }
-      progress("picked");
-
-      // 3. Pack (tablet): both orders' units into one box on the lead.
-      await tablet.context().clearCookies();
-      await signInAs(tablet, ["PACKER"]);
-      await tablet.goto("/queue/packing");
-      await tablet.getByRole("searchbox", { name: "Search orders" }).fill(lead.number);
-      await tablet
-        .getByRole("row", { name: new RegExp(`#${escapeRegExp(lead.number)}`) })
-        .getByRole("button", { name: "Start packing" })
-        .click(slowRender);
-      await expect(tablet).toHaveURL(inZone(`/pack/${lead.id}`), slowRender);
-      const item = tablet.getByTestId("pack-item");
-      await expect(item).toHaveCount(1, slowRender);
-      await expect(item.getByTestId("order-chip")).toHaveText([
-        `#${lead.number} ×1`,
-        `#${member.number} ×1`,
-      ]);
-      await tablet.getByRole("button", { name: "Add package" }).click();
-      const boxes = tablet.getByRole("dialog", { name: "Choose a box" });
-      await boxes.getByLabel("Length").fill("12");
-      await boxes.getByLabel("Width").fill("9");
-      await boxes.getByLabel("Height").fill("4");
-      await boxes.getByRole("button", { name: "Use this size" }).click();
-      await expect(boxes).toBeHidden();
-      const put = item.getByRole("button", {
-        name: new RegExp(`^Put one ${product} in the selected package$`),
-      });
-      await put.click();
-      await expect(item.getByTestId("pack-left")).toHaveText("1 left");
-      await put.click();
-      await expect(tablet.getByTestId("pack-all-packed")).toBeVisible();
-      const box = tablet.getByTestId("pack-package");
-      await expect(box).toHaveCount(1);
-      await expect(box.getByTestId("order-chip")).toHaveText([
-        `#${lead.number}`,
-        `#${member.number}`,
-      ]);
-      await box.getByLabel("lb", { exact: true }).fill("1");
-      await box.getByLabel("oz", { exact: true }).fill("0");
-      await box.getByRole("button", { name: "Save weight" }).click();
-      await expect(box.getByTestId("pack-weight")).toHaveText("1 lb");
-      await tablet.getByRole("button", { name: "Done", exact: true }).click();
-      await expect(tablet).toHaveURL(inZone("/queue/packing"), slowRender);
-      for (const id of ids) {
-        expect((await db.order.findUniqueOrThrow({ where: { id } })).status).toBe("QA");
-      }
-      expect(await db.package.count({ where: { orderId: lead.id, discardedAt: null } })).toBe(1);
-      expect(await db.package.count({ where: { orderId: member.id } })).toBe(0);
-      progress("packed");
-
-      // 4. QA (desktop): the rates job's work, then verify both orders' units and buy one label.
-      rated = await rateWithDemo(lead.id);
-      // Leave the last screen first: signed out, its refetch would redirect to sign-in and abort
-      // the next goto.
-      await page.goto("about:blank");
-      await page.context().clearCookies();
-      const qa = await signInAs(page, ["QA"]);
-      await page.goto("/queue/qa");
-      await page.getByRole("searchbox", { name: "Search orders" }).fill(lead.number);
-      await page
-        .getByRole("row", { name: new RegExp(`#${escapeRegExp(lead.number)}`) })
-        .getByRole("button", { name: "Start QA" })
-        .click(slowRender);
-      await expect(page).toHaveURL(inZone(`/qa/${lead.id}`), slowRender);
-      const qaRows = page.getByTestId("qa-row");
-      await expect(qaRows).toHaveCount(2, slowRender);
-      // One shared box: a row per order's unit, each with its order's chip.
-      await expect(qaRows.getByTestId("order-chip")).toHaveText([
-        `#${lead.number}`,
-        `#${member.number}`,
-      ]);
-      for (const row of await qaRows.all()) await row.click();
-      // The pack checks a custom-size box trips (the estimate, the size), then the box itself.
-      const acknowledge = page.getByRole("button", { name: "Acknowledge" });
-      while ((await acknowledge.count()) > 0) {
-        const left = await acknowledge.count();
-        await acknowledge.first().click();
-        await expect(acknowledge).toHaveCount(left - 1);
-      }
-      await page.getByRole("button", { name: "Confirm box" }).click();
-      await page.getByTestId("qa-complete").click(slowRender);
-      await expect(page.getByTestId("qa-next-order")).toBeVisible(slowRender);
-      await runDemoPurchase(lead.id, qa.id);
-      const labels = await db.shippingLabel.findMany({
-        where: { orderId: { in: ids }, status: "ACTIVE" },
-      });
-      expect(labels).toHaveLength(1);
-      const tracking = labels[0]?.trackingNumber as string;
-      expect(tracking).toBeTruthy();
-      for (const id of ids) {
-        expect((await db.order.findUniqueOrThrow({ where: { id } })).status).toBe("READY");
-      }
-      progress("label bought");
-
-      // 5. Ship (desktop): one tick ships the group (the label was never printed: confirm).
-      // Leave the last screen first: signed out, its refetch would redirect to sign-in and abort
-      // the next goto.
-      await page.goto("about:blank");
-      await page.context().clearCookies();
-      await signInAs(page, ["SHIPPER"]);
-      await page.goto("/queue/ready");
-      await page.getByRole("searchbox", { name: "Search orders" }).fill(lead.number);
-      const tick = page.getByRole("checkbox", { name: `Select #${lead.number}` });
-      await page.locator("label", { has: tick }).click(slowRender);
-      await page.getByRole("button", { name: "Ship (1)" }).click();
-      await page.getByRole("button", { name: "Ship anyway" }).click();
-      await expect(page.getByText(/shipped\./)).toBeVisible(slowRender);
-      for (const id of ids) {
-        expect(await db.order.findUniqueOrThrow({ where: { id } })).toMatchObject({
-          status: "COMPLETED",
-          wooPushStatus: "PENDING",
+        // 1. Combine suggestions (desktop, Admin): the pair is suggested and combined.
+        await signInAs(page, ["ADMIN"]);
+        await page.goto("/orders/combine");
+        const [a, b] = orders.map((o) => escapeRegExp(o.number));
+        const card = page.getByRole("article", {
+          name: new RegExp(`^Combine #(${a}|${b}) and #(${a}|${b})$`),
         });
-      }
-      progress("shipped");
+        await expect(card).toBeVisible(slowRender);
+        await card.getByRole("button", { name: "Combine" }).click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog.getByRole("textbox", { name: "Reason" })).toHaveValue("Same address");
+        await dialog.getByRole("button", { name: "Combine" }).click();
+        await expect(card).toBeHidden(slowRender);
+        progress("combined");
 
-      // Both orders show the same tracking.
-      for (const order of [lead, member]) {
-        await page.goto(`/orders/${order.id}`);
-        await expect(page.getByTestId("order-status")).toHaveText("Completed", slowRender);
-        await page.goto(`/orders/${order.id}?tab=shipping`);
-        await expect(page.getByText(tracking).first()).toBeVisible(slowRender);
-      }
-
-      // 6. The worker's woo.push for each member, against the dev store.
-      if (devStack) {
-        for (const order of [lead, member]) {
-          expect(await pushToWoo(db, store, { orderId: order.id })).toEqual({
-            outcome: "succeeded",
-          });
-          const wooOrderId = Number(order.wooOrderId);
-          expect((await store.getOrder(wooOrderId))?.status).toBe("completed");
-          const notes = await store.listOrderNotes(wooOrderId);
-          expect(notes.filter((n) => n.customerNote && n.note.includes(tracking))).toHaveLength(1);
+        const { group } = await db.order.findUniqueOrThrow({
+          where: { id: orders[0].id },
+          select: { group: { select: { id: true, leadOrderId: true } } },
+        });
+        if (!group) throw new Error("the orders weren't combined");
+        const lead = orders.find((o) => o.id === group.leadOrderId) as Order;
+        const member = orders.find((o) => o.id !== group.leadOrderId) as Order;
+        expect(await db.order.count({ where: { id: { in: ids }, groupId: group.id } })).toBe(2);
+        for (const [order, other] of [
+          [lead, member],
+          [member, lead],
+        ] as const) {
+          await page.goto(`/orders/${order.id}`);
+          await expect(page.getByTestId("ships-with")).toContainText(
+            `Ships with #${other.number}.`,
+            slowRender,
+          );
         }
-        progress("pushed to Woo");
+        const { name } = await db.orderItem.findFirstOrThrow({ where: { orderId: lead.id } });
+        const product = escapeRegExp(name);
+
+        // 2. Pick (tablet): one Pending row with the Combined badge, both orders on one screen.
+        tablet = await tabletPage(browser, baseURL);
+        await signInAs(tablet, ["PICKER"]);
+        await tablet.goto("/queue/pending");
+        await tablet.getByRole("searchbox", { name: "Search orders" }).fill(lead.number);
+        const rows = tablet.getByRole("row").filter({ hasText: `#${lead.number}` });
+        await expect(rows).toHaveCount(1, slowRender);
+        await expect(rows.getByTestId("combined-badge")).toContainText(/Combined\s*×2/);
+        await rows.getByRole("button", { name: "Begin Picking" }).click();
+        await expect(tablet).toHaveURL(inZone(`/pick/${lead.id}`), slowRender);
+        const pick = tablet.getByTestId("pick-card");
+        await expect(pick).toHaveCount(1, slowRender);
+        await expect(pick.getByTestId("order-chip")).toHaveText([
+          new RegExp(`#${escapeRegExp(lead.number)}`),
+          new RegExp(`#${escapeRegExp(member.number)}`),
+        ]);
+        await pickWholeLine(pick);
+        await expect(tablet.getByTestId("pick-progress")).toHaveText("1 of 1 lines picked");
+        await tablet.getByRole("button", { name: "Done", exact: true }).click();
+        await expect(tablet).toHaveURL(inZone("/queue/pending"), slowRender);
+        for (const id of ids) {
+          expect((await db.order.findUniqueOrThrow({ where: { id } })).status).toBe("PACKING");
+        }
+        progress("picked");
+
+        // 3. Pack (tablet): both orders' units into one box on the lead.
+        await tablet.context().clearCookies();
+        await signInAs(tablet, ["PACKER"]);
+        await tablet.goto("/queue/packing");
+        await tablet.getByRole("searchbox", { name: "Search orders" }).fill(lead.number);
+        await tablet
+          .getByRole("row", { name: new RegExp(`#${escapeRegExp(lead.number)}`) })
+          .getByRole("button", { name: "Start packing" })
+          .click(slowRender);
+        await expect(tablet).toHaveURL(inZone(`/pack/${lead.id}`), slowRender);
+        const item = tablet.getByTestId("pack-item");
+        await expect(item).toHaveCount(1, slowRender);
+        await expect(item.getByTestId("order-chip")).toHaveText([
+          `#${lead.number} ×1`,
+          `#${member.number} ×1`,
+        ]);
+        await tablet.getByRole("button", { name: "Add package" }).click();
+        const boxes = tablet.getByRole("dialog", { name: "Choose a box" });
+        await boxes.getByLabel("Length").fill("12");
+        await boxes.getByLabel("Width").fill("9");
+        await boxes.getByLabel("Height").fill("4");
+        await boxes.getByRole("button", { name: "Use this size" }).click();
+        await expect(boxes).toBeHidden();
+        const put = item.getByRole("button", {
+          name: new RegExp(`^Put one ${product} in the selected package$`),
+        });
+        await put.click();
+        await expect(item.getByTestId("pack-left")).toHaveText("1 left");
+        await put.click();
+        await expect(tablet.getByTestId("pack-all-packed")).toBeVisible();
+        const box = tablet.getByTestId("pack-package");
+        await expect(box).toHaveCount(1);
+        await expect(box.getByTestId("order-chip")).toHaveText([
+          `#${lead.number}`,
+          `#${member.number}`,
+        ]);
+        await box.getByLabel("lb", { exact: true }).fill("1");
+        await box.getByLabel("oz", { exact: true }).fill("0");
+        await box.getByRole("button", { name: "Save weight" }).click();
+        await expect(box.getByTestId("pack-weight")).toHaveText("1 lb");
+        await tablet.getByRole("button", { name: "Done", exact: true }).click();
+        await expect(tablet).toHaveURL(inZone("/queue/packing"), slowRender);
+        for (const id of ids) {
+          expect((await db.order.findUniqueOrThrow({ where: { id } })).status).toBe("QA");
+        }
+        expect(await db.package.count({ where: { orderId: lead.id, discardedAt: null } })).toBe(1);
+        expect(await db.package.count({ where: { orderId: member.id } })).toBe(0);
+        progress("packed");
+
+        // 4. QA (desktop): the rates job's work, then verify both orders' units and buy one label.
+        rated = await rateWithDemo(lead.id);
+        // Leave the last screen first: signed out, its refetch would redirect to sign-in and abort
+        // the next goto.
+        await page.goto("about:blank");
+        await page.context().clearCookies();
+        const qa = await signInAs(page, ["QA"]);
+        await page.goto("/queue/qa");
+        await page.getByRole("searchbox", { name: "Search orders" }).fill(lead.number);
+        await page
+          .getByRole("row", { name: new RegExp(`#${escapeRegExp(lead.number)}`) })
+          .getByRole("button", { name: "Start QA" })
+          .click(slowRender);
+        await expect(page).toHaveURL(inZone(`/qa/${lead.id}`), slowRender);
+        const qaRows = page.getByTestId("qa-row");
+        await expect(qaRows).toHaveCount(2, slowRender);
+        // One shared box: a row per order's unit, each with its order's chip.
+        await expect(qaRows.getByTestId("order-chip")).toHaveText([
+          `#${lead.number}`,
+          `#${member.number}`,
+        ]);
+        for (const row of await qaRows.all()) await row.click();
+        // The pack checks a custom-size box trips (the estimate, the size), then the box itself.
+        const acknowledge = page.getByRole("button", { name: "Acknowledge" });
+        while ((await acknowledge.count()) > 0) {
+          const left = await acknowledge.count();
+          await acknowledge.first().click();
+          await expect(acknowledge).toHaveCount(left - 1);
+        }
+        await page.getByRole("button", { name: "Confirm box" }).click();
+        await page.getByTestId("qa-complete").click(slowRender);
+        await expect(page.getByTestId("qa-next-order")).toBeVisible(slowRender);
+        await runDemoPurchase(lead.id, qa.id);
+        const labels = await db.shippingLabel.findMany({
+          where: { orderId: { in: ids }, status: "ACTIVE" },
+        });
+        expect(labels).toHaveLength(1);
+        const tracking = labels[0]?.trackingNumber as string;
+        expect(tracking).toBeTruthy();
+        for (const id of ids) {
+          expect((await db.order.findUniqueOrThrow({ where: { id } })).status).toBe("READY");
+        }
+        progress("label bought");
+
+        // 5. Ship (desktop): one tick ships the group (the label was never printed: confirm).
+        // Leave the last screen first: signed out, its refetch would redirect to sign-in and abort
+        // the next goto.
+        await page.goto("about:blank");
+        await page.context().clearCookies();
+        await signInAs(page, ["SHIPPER"]);
+        await page.goto("/queue/ready");
+        await page.getByRole("searchbox", { name: "Search orders" }).fill(lead.number);
+        const tick = page.getByRole("checkbox", { name: `Select #${lead.number}` });
+        await page.locator("label", { has: tick }).click(slowRender);
+        await page.getByRole("button", { name: "Ship (1)" }).click();
+        await page.getByRole("button", { name: "Ship anyway" }).click();
+        await expect(page.getByText(/shipped\./)).toBeVisible(slowRender);
+        for (const id of ids) {
+          expect(await db.order.findUniqueOrThrow({ where: { id } })).toMatchObject({
+            status: "COMPLETED",
+            wooPushStatus: "PENDING",
+          });
+        }
+        progress("shipped");
+
+        // Both orders show the same tracking.
+        for (const order of [lead, member]) {
+          await page.goto(`/orders/${order.id}`);
+          await expect(page.getByTestId("order-status")).toHaveText("Completed", slowRender);
+          await page.goto(`/orders/${order.id}?tab=shipping`);
+          await expect(page.getByText(tracking).first()).toBeVisible(slowRender);
+        }
+
+        // 6. The worker's woo.push for each member, against the dev store.
+        if (devStack) {
+          for (const order of [lead, member]) {
+            expect(await pushToWoo(db, store, { orderId: order.id })).toEqual({
+              outcome: "succeeded",
+            });
+            const wooOrderId = Number(order.wooOrderId);
+            expect((await store.getOrder(wooOrderId))?.status).toBe("completed");
+            const notes = await store.listOrderNotes(wooOrderId);
+            expect(notes.filter((n) => n.customerNote && n.note.includes(tracking))).toHaveLength(
+              1,
+            );
+          }
+          progress("pushed to Woo");
+        }
+      } finally {
+        // Before the lock goes: the next test sets its own tracking and provider switch.
+        await db.settings.update({
+          where: { id: 1 },
+          data: { wooTrackingEnabled: settings.wooTrackingEnabled },
+        });
+        await rated?.cleanup().catch(() => {});
       }
     });
   } finally {
     await tablet?.context().close();
-    await db.settings.update({
-      where: { id: 1 },
-      data: { wooTrackingEnabled: settings.wooTrackingEnabled },
-    });
-    await rated?.cleanup().catch(() => {});
     // Groups point at their orders: drop them before the orders (made ones go in afterAll).
     const groups = await db.orderGroup.findMany({
       where: { leadOrderId: { in: ids } },

@@ -64,8 +64,10 @@ describe("allowedActions", () => {
   it("offers nothing on terminal orders except to an Admin, who can force", () => {
     for (const status of ["COMPLETED", "CANCELLED"] as const) {
       expect(actions(["PICKER", "PACKER", "QA", "SHIPPER"], status)).toEqual([]);
-      expect(actions(["ADMIN"], status)).toEqual(["forceStatus"]);
     }
+    expect(actions(["ADMIN"], "CANCELLED")).toEqual(["forceStatus"]);
+    // A shipped order's labels can be voided and the order sent back (SPEC-shipping A1).
+    expect(actions(["ADMIN"], "COMPLETED")).toEqual(sorted("forceStatus", "reopenShipped"));
   });
 
   it("gives an Admin cancel, force, move to zone, combine, and release of someone else's claim", () => {

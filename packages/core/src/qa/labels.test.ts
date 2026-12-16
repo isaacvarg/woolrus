@@ -5,6 +5,7 @@ import { boxRates, createRateSet } from "../../test/factories";
 import { createLinkedLabel, onBox } from "../../test/labels";
 import { demoRate, fakeProvider, verifiedQaOrder } from "../../test/qa-fixtures";
 import { ShippingError } from "../adapters/shipping/errors";
+import { checkLabelAtProvider } from "../shipping/labels";
 import { voidLabel } from "./labels";
 
 const db: Db = testDb();
@@ -136,10 +137,12 @@ describe("voidLabel", () => {
     },
   );
 
-  it("refuses an order that isn't in QA", async () => {
+  it("refuses an order that isn't in QA, Ready or Completed", async () => {
     const { run, order, label } = await labelled();
     await db.order.update({ where: { id: order.id }, data: { status: "PACKING" } });
-    await expect(run()).rejects.toMatchObject({ messageKey: "errors.qa.notQa" });
+    await expect(run()).rejects.toMatchObject({
+      messageKey: "errors.shipping.labelNotVoidableHere",
+    });
     expect((await row(label.id)).status).toBe("ACTIVE");
   });
 
@@ -246,5 +249,17 @@ describe("voidLabel for a label covering several boxes (SPEC-shipment-plans)", (
       "FETCHING",
     );
     expect(await db.shippingRate.count({ where: boxRates(p1.id) })).toBe(1);
+  });
+
+  it("re-rates them too when a check finds it voided at the provider", async () => {
+    const { qa, order, shared } = await sharedOrder();
+    const provider = fakeProvider();
+    provider.voidOutside(`se-${shared.id}`);
+    await checkLabelAtProvider(db, qa, { labelId: shared.id }, { providers: [provider] });
+    const packages = await db.package.findMany({
+      where: { orderId: order.id },
+      orderBy: { number: "asc" },
+    });
+    expect(packages.map((p) => p.ratesStatus)).toEqual(["FETCHING", "FETCHING", "NONE"]);
   });
 });

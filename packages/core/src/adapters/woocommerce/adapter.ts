@@ -96,6 +96,8 @@ export interface StoreAdapter {
     orderId: number,
     item: ShipmentTrackingInput,
   ): Promise<{ trackingId: string }>;
+  /** Removes one tracking item from the order. An item that is already gone counts as removed. */
+  deleteShipmentTracking(orderId: number, trackingId: string): Promise<void>;
   /** Every refund of the order, all pages, newest first. Throws `notFound` for an unknown order. */
   listRefunds(orderId: number): Promise<WooRefund[]>;
   /**

@@ -216,6 +216,24 @@ export type RepackOrderResult = z.infer<typeof RepackOrderResult>;
 export const RepackResult = z.object({ orders: z.array(RepackOrderResult) });
 export type RepackResult = z.infer<typeof RepackResult>;
 
+/** Void a Completed order's live labels and send it back to be shipped again (SPEC-shipping A1). */
+export const ReopenShippedInput = z.object({
+  orderId: Id,
+  expectedVersion: z.number().int(),
+  to: z.enum(["QA", "PACKING"]),
+  reason: z.string().trim().min(1).max(500),
+  idempotencyKey: IdempotencyKey,
+});
+export type ReopenShippedInput = z.infer<typeof ReopenShippedInput>;
+
+export const ReopenShippedResult = z.object({
+  orderId: Id,
+  /** False: the order is still Completed, because of the labels in `blocked`. */
+  reopened: z.boolean(),
+  blocked: z.array(RepackBlockedLabel),
+});
+export type ReopenShippedResult = z.infer<typeof ReopenShippedResult>;
+
 export const RetryVoidInput = z.object({ labelId: Id });
 export type RetryVoidInput = z.infer<typeof RetryVoidInput>;
 
@@ -251,6 +269,61 @@ export const StuckLabels = z.object({
 export type StuckLabels = z.infer<typeof StuckLabels>;
 
 export const StuckLabelsInput = z.object({ orderId: Id });
+
+/**
+ * A live label of a Completed order, which an admin may void or write off (SPEC-shipping A1), except
+ * one still `PURCHASING`: nobody knows yet whether it was bought.
+ */
+export const ShippedLabel = z.object({
+  id: Id,
+  /** Every package the label covers, in package order. */
+  packageNumbers: z.array(z.number().int()),
+  status: z.enum(["PURCHASING", "ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"]),
+  // `ShippingProviderId`, spelled out: carriers.ts imports orders.ts, which imports this file.
+  provider: z.enum(["SHIPSTATION", "BRIDGE_SOURCE"]),
+  carrierCode: z.string(),
+  serviceCode: z.string(),
+  trackingNumber: z.string().nullable(),
+  /** An error code (`errors.…`) the client translates. */
+  error: z.string().nullable(),
+  /** The provider's own words for a refused void, shown as given. */
+  errorReason: z.string().nullable(),
+  /** The carrier manifest the label is on, which the void dialog warns about. */
+  manifest: z.object({ carrier: z.string(), shipDate: z.iso.date() }).nullable(),
+});
+export type ShippedLabel = z.infer<typeof ShippedLabel>;
+
+export const ShippedLabelsInput = z.object({ orderId: Id });
+
+export const CheckLabelAtProviderInput = z.object({ labelId: Id });
+export type CheckLabelAtProviderInput = z.infer<typeof CheckLabelAtProviderInput>;
+
+/** What the provider said about a label, and the label's status after it. */
+export const LabelProviderCheck = z.object({
+  labelId: Id,
+  // `LabelState`, spelled out: qa.ts and carriers.ts import orders.ts, which imports this file.
+  status: z.enum([
+    "PURCHASING",
+    "ACTIVE",
+    "PURCHASE_FAILED",
+    "VOID_REQUESTED",
+    "VOIDED",
+    "VOID_REJECTED",
+    "WRITTEN_OFF",
+  ]),
+  providerStatus: z.enum(["active", "voided"]),
+});
+export type LabelProviderCheck = z.infer<typeof LabelProviderCheck>;
+
+/** A label the caller may check at its provider now. */
+export const CheckableLabel = z.object({
+  labelId: Id,
+  // `ShippingProviderId`, spelled out for the same reason.
+  provider: z.enum(["SHIPSTATION", "BRIDGE_SOURCE"]),
+});
+export type CheckableLabel = z.infer<typeof CheckableLabel>;
+
+export const CheckableLabelsInput = z.object({ orderId: Id });
 
 /** An order whose WooCommerce update failed, or has been pending for too long. */
 export const PushErrorRow = z.object({
@@ -323,12 +396,22 @@ export const shipping = {
     .input(RepackInput)
     .output(RepackResult),
 
+  reopenShippedOrder: base
+    .route({
+      method: "POST",
+      path: "/orders/{orderId}/reopen-shipped",
+      tags,
+      summary: "Void a Completed order's labels and send it back to QA or Packing (admin)",
+    })
+    .input(ReopenShippedInput)
+    .output(ReopenShippedResult),
+
   retryVoid: base
     .route({
       method: "POST",
       path: "/labels/{labelId}/retry-void",
       tags,
-      summary: "Ask the provider again to void a label stuck in Ready",
+      summary: "Ask the provider again to void a label whose void was refused or not answered",
     })
     .input(RetryVoidInput)
     .output(LabelVoidStep),
@@ -338,7 +421,8 @@ export const shipping = {
       method: "POST",
       path: "/labels/{labelId}/write-off",
       tags,
-      summary: "Write off a label the provider won't void (admin, after checking the carrier)",
+      summary:
+        "Write off a label the provider won't void, or any live label of a Completed order (admin)",
     })
     .input(WriteOffLabelInput)
     .output(LabelVoidStep),
@@ -352,6 +436,36 @@ export const shipping = {
     })
     .input(StuckLabelsInput)
     .output(StuckLabels),
+
+  shippedLabels: base
+    .route({
+      method: "GET",
+      path: "/orders/{orderId}/shipped-labels",
+      tags,
+      summary: "A Completed order's live labels, with the manifest each is on (admin)",
+    })
+    .input(ShippedLabelsInput)
+    .output(z.array(ShippedLabel)),
+
+  checkLabelAtProvider: base
+    .route({
+      method: "POST",
+      path: "/labels/{labelId}/check",
+      tags,
+      summary: "Ask the provider whether a live label was voided there, and mark it voided if so",
+    })
+    .input(CheckLabelAtProviderInput)
+    .output(LabelProviderCheck),
+
+  checkableLabels: base
+    .route({
+      method: "GET",
+      path: "/orders/{orderId}/checkable-labels",
+      tags,
+      summary: "An order's live labels the caller may check at their provider",
+    })
+    .input(CheckableLabelsInput)
+    .output(z.array(CheckableLabel)),
 
   pushErrors: base
     .route({

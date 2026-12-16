@@ -163,6 +163,7 @@ export * from "./shipping/customs";
 export * from "./shipping/labels";
 export * from "./shipping/manifests";
 export * from "./shipping/print";
+export * from "./shipping/reopen";
 export * from "./shipping/repack";
 export * from "./shipping/ship";
 export * from "./shipping/tracking-provider";

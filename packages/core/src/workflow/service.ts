@@ -149,6 +149,8 @@ export async function transition(
         heldFromStatus:
           to === "ON_HOLD" && activeStatuses.includes(member.status) ? member.status : null,
         completedAt: to === "COMPLETED" ? now : null,
+        // Shipping again posts the new tracking numbers to the store (SPEC-shipping A1).
+        ...(member.status === "COMPLETED" ? { wooTrackingNoteId: null } : {}),
       },
     });
     if (member.id === orderId) result = updated;

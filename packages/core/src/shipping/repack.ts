@@ -4,7 +4,7 @@ import type {
   RepackOrderResult,
   RepackResult,
 } from "@woolrus/contracts";
-import type { Db } from "@woolrus/db";
+import type { Db, DbTx } from "@woolrus/db";
 import { packageOwners } from "../combine/queries";
 import { AppError } from "../errors";
 import { linkIssueToRepack } from "../exceptions/issues";
@@ -36,16 +36,53 @@ const liveLabels = async (db: Db, orderId: string) =>
     }),
   );
 
-const toBlocked = (
-  labels: Awaited<ReturnType<typeof liveLabels>>,
-  failures: Map<string, string>,
-): RepackBlockedLabel[] =>
-  labels.map((l) => ({
+/**
+ * Asks the provider to void every live label of `owner` (the order the labels are on), each on its
+ * own, and returns the ones still live with why. Empty means nothing is live any more.
+ */
+export async function voidLiveLabels(
+  db: Db,
+  actor: Actor,
+  { owner, reason }: { owner: string; reason: string },
+  options: VoidLabelOptions,
+): Promise<RepackBlockedLabel[]> {
+  const failures = new Map<string, string>();
+  for (const label of await liveLabels(db, owner)) {
+    if (!voidable.includes(label.status)) continue;
+    try {
+      await voidLabelStep(db, actor, { labelId: label.id, reason }, options);
+    } catch (cause) {
+      // A rejected void is a status, not an error; anything thrown leaves the label as it was.
+      if (!(cause instanceof AppError)) throw cause;
+      failures.set(label.id, cause.messageKey);
+    }
+  }
+  return (await liveLabels(db, owner)).map((l) => ({
     labelId: l.id,
     packageNumber: firstBox(l),
     status: l.status,
     error: failures.get(l.id) ?? l.error,
   }));
+}
+
+/** Drops every rate set covering these packages (SPEC-shipment-plans), so QA fetches fresh rates. */
+export async function clearRates(tx: DbTx, packageIds: string[]): Promise<void> {
+  await tx.shippingRate.deleteMany({
+    where: { rateSet: { packages: { some: { packageId: { in: packageIds } } } } },
+  });
+  await tx.package.updateMany({
+    where: { id: { in: packageIds } },
+    data: { ratesStatus: "NONE", ratesFetchedAt: null },
+  });
+}
+
+/** Back in Packing, what QA verified in these packages no longer stands. */
+export async function clearVerification(tx: DbTx, packageIds: string[]): Promise<void> {
+  await tx.packageItem.updateMany({
+    where: { packageId: { in: packageIds } },
+    data: { qaVerifiedQuantity: 0, qaVerifiedAt: null, qaVerifiedById: null },
+  });
+}
 
 /**
  * Sends Ready orders back to Packing, 1–10 at a time, each on its own: an order whose void is
@@ -108,21 +145,8 @@ async function repackOne(
   if (!found) return refuse("errors.notFound");
   if (found.status !== "READY") return refuse(illegal);
 
-  const failures = new Map<string, string>();
-  for (const label of await liveLabels(db, owner)) {
-    if (!voidable.includes(label.status)) continue;
-    try {
-      await voidLabelStep(db, actor, { labelId: label.id, reason }, options);
-    } catch (cause) {
-      // A rejected void is a status, not an error; anything thrown leaves the label as it was.
-      if (!(cause instanceof AppError)) throw cause;
-      failures.set(label.id, cause.messageKey);
-    }
-  }
-
-  const stillLive = await liveLabels(db, owner);
-  if (stillLive.length > 0)
-    return { orderId, repacked: false, error: null, blocked: toBlocked(stillLive, failures) };
+  const blocked = await voidLiveLabels(db, actor, { owner, reason }, options);
+  if (blocked.length > 0) return { orderId, repacked: false, error: null, blocked };
 
   const now = options.now ?? new Date();
   try {
@@ -142,18 +166,8 @@ async function repackOne(
         orderBy: { number: "asc" },
       });
       const packageIds = packages.map((p) => p.id);
-      // Every rate set covering these packages (SPEC-shipment-plans).
-      await tx.shippingRate.deleteMany({
-        where: { rateSet: { packages: { some: { packageId: { in: packageIds } } } } },
-      });
-      await tx.package.updateMany({
-        where: { id: { in: packageIds } },
-        data: { ratesStatus: "NONE", ratesFetchedAt: null },
-      });
-      await tx.packageItem.updateMany({
-        where: { packageId: { in: packageIds } },
-        data: { qaVerifiedQuantity: 0, qaVerifiedAt: null, qaVerifiedById: null },
-      });
+      await clearRates(tx, packageIds);
+      await clearVerification(tx, packageIds);
       await repack(tx, actor, { orderId, expectedVersion: order.version, reason }, { now });
       if (issueId) {
         const issue = await tx.qualityIssue.findUnique({

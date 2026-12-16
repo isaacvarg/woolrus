@@ -22,6 +22,10 @@ import { trackingProvider } from "./tracking-provider";
 // note, matched by tracking number so a retry adds nothing twice; the switch is read when the job
 // reaches that step.
 
+// Re-ship (SPEC-shipping "Re-ship and WooCommerce"): an order sent back after shipping is pushed again.
+// Tracking on, its dead labels' items are deleted before the new ones are added; off, the new note
+// says the earlier numbers are no longer used.
+
 // Freight (SPEC-freight "Picked up"): a picked-up booking stands in for the labels. Its BOL is the
 // tracking number: one AST item when tracking is on and the carrier has an AST provider, otherwise
 // one tracking note with the carrier, the BOL and its tracking link.
@@ -37,6 +41,9 @@ export type WooPushResult =
   | { outcome: "succeeded" }
   | { outcome: "failed"; messageKey: ErrorCode };
 
+/** Matches the order only while it is still Completed by the shipment being pushed. */
+type Shipment = { id: string; status: "COMPLETED"; completedAt: Date | null };
+
 /**
  * Runs the push for one order. A transient store failure is recorded on the order and rethrown for
  * pg-boss to retry; a permanent one, or the last attempt, ends the order's push `FAILED` and returns.
@@ -50,16 +57,19 @@ export async function pushToWoo(
 ): Promise<WooPushResult> {
   const order = await db.order.findUnique({
     where: { id: orderId },
-    select: { status: true, wooPushStatus: true },
+    select: { status: true, wooPushStatus: true, completedAt: true },
   });
   if (order?.status !== "COMPLETED" || order.wooPushStatus !== "PENDING") {
     return { outcome: "skipped" };
   }
-  await db.order.update({ where: { id: orderId }, data: { wooPushAttempts: { increment: 1 } } });
+  // This shipment only: sent back meanwhile, the order is pushed again when it ships again, and
+  // nothing this run learned may stand for that one (SPEC-shipping "Re-ship and WooCommerce").
+  const shipment: Shipment = { id: orderId, status: "COMPLETED", completedAt: order.completedAt };
+  await db.order.updateMany({ where: shipment, data: { wooPushAttempts: { increment: 1 } } });
 
   try {
     if (!store) throw new StoreError("unauthorized", "WooCommerce isn't configured");
-    await push(db, store, orderId);
+    await push(db, store, shipment);
   } catch (error) {
     // Anything but a store failure is a bug or a database error: retry it, and on the last
     // attempt end FAILED so the order shows up in Push errors with a reason.
@@ -68,14 +78,15 @@ export async function pushToWoo(
       error instanceof StoreError ? error.messageKey : "errors.internal";
     const kind = error instanceof StoreError ? error.kind : "internal";
     if (error instanceof StoreError && transientKinds.includes(error.kind) && !finalAttempt) {
-      await db.order.update({ where: { id: orderId }, data: { wooPushError: messageKey } });
+      await db.order.updateMany({ where: shipment, data: { wooPushError: messageKey } });
       throw error;
     }
-    await db.$transaction(async (tx) => {
-      await tx.order.update({
-        where: { id: orderId },
+    const failed = await db.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: shipment,
         data: { wooPushStatus: "FAILED", wooPushError: messageKey },
       });
+      if (count === 0) return false;
       await recordAudit(tx, shippingActor, {
         entityType: "Order",
         entityId: orderId,
@@ -84,15 +95,17 @@ export async function pushToWoo(
         after: { error: messageKey, kind },
       });
       await notifyOrderChanged(tx, { id: orderId, status: "COMPLETED" });
+      return true;
     });
-    return { outcome: "failed", messageKey };
+    return failed ? { outcome: "failed", messageKey } : { outcome: "skipped" };
   }
 
-  await db.$transaction(async (tx) => {
-    await tx.order.update({
-      where: { id: orderId },
+  const succeeded = await db.$transaction(async (tx) => {
+    const { count } = await tx.order.updateMany({
+      where: shipment,
       data: { wooPushStatus: "SUCCEEDED", wooPushedAt: new Date(), wooPushError: null },
     });
+    if (count === 0) return false;
     await recordAudit(tx, shippingActor, {
       entityType: "Order",
       entityId: orderId,
@@ -100,8 +113,9 @@ export async function pushToWoo(
       orderId,
     });
     await notifyOrderChanged(tx, { id: orderId, status: "COMPLETED" });
+    return true;
   });
-  return { outcome: "succeeded" };
+  return { outcome: succeeded ? "succeeded" : "skipped" };
 }
 
 /**
@@ -115,6 +129,7 @@ function notePoster(store: StoreAdapter, wooId: number) {
   const stored = async () => (existing ??= await store.listOrderNotes(wooId));
   return {
     claim: (id: number) => claimed.add(id),
+    customerNotes: async () => (await stored()).filter((n) => n.customerNote).map((n) => n.note),
     post: async (text: string, customerNote: boolean): Promise<number> => {
       const match = (await stored()).find(
         (n) => n.note === text && n.customerNote === customerNote && !claimed.has(n.id),
@@ -146,20 +161,22 @@ async function withNotesLock<T>(db: Db, orderId: string, fn: () => Promise<T>): 
   );
 }
 
-async function push(db: Db, store: StoreAdapter, orderId: string): Promise<void> {
-  await withNotesLock(db, orderId, () => pushLocked(db, store, orderId));
+async function push(db: Db, store: StoreAdapter, shipment: Shipment): Promise<void> {
+  await withNotesLock(db, shipment.id, () => pushLocked(db, store, shipment));
 }
 
-async function pushLocked(db: Db, store: StoreAdapter, orderId: string): Promise<void> {
+async function pushLocked(db: Db, store: StoreAdapter, shipment: Shipment): Promise<void> {
+  const orderId = shipment.id;
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
     select: { wooOrderId: true, wooTrackingNoteId: true },
   });
   const wooId = order.wooOrderId;
-  const { post, claim } = notePoster(store, wooId);
+  const { post, claim, customerNotes } = notePoster(store, wooId);
   if (order.wooTrackingNoteId !== null) claim(order.wooTrackingNoteId);
   const trackingOn = (await loadSettings(db)).wooTrackingEnabled;
   const freight = await pickedUpBooking(db, orderId);
+  if (trackingOn) await removeDeadTrackingItems(db, store, orderId, wooId);
   if (freight && trackingOn && freight.carrier.astProvider) {
     await pushFreightTrackingItem(store, wooId, freight);
   } else if (!freight && trackingOn) {
@@ -167,8 +184,9 @@ async function pushLocked(db: Db, store: StoreAdapter, orderId: string): Promise
   } else if (order.wooTrackingNoteId === null) {
     const text = freight ? freightNoteText(freight) : await trackingNoteText(db, orderId);
     if (text) {
-      const noteId = await post(text, true);
-      await db.order.update({ where: { id: orderId }, data: { wooTrackingNoteId: noteId } });
+      const replaces = await toldDeadNumbers(db, orderId, customerNotes);
+      const noteId = await post(replaces ? `${REPLACED_LINE}\n${text}` : text, true);
+      await db.order.updateMany({ where: shipment, data: { wooTrackingNoteId: noteId } });
     }
   }
 
@@ -220,8 +238,11 @@ export function noteText(note: NoteToPush): string {
   return `${head} ${plain(note.content)}${tail}`;
 }
 
+/** Bought and not voided: a label whose void was refused or not answered is still on its parcel. */
+const travelling = ["ACTIVE", "VOID_REQUESTED", "VOID_REJECTED"] as const;
+
 /**
- * The tracking numbers of the order's active labels, one per box they cover, in package order: in
+ * The tracking numbers of the order's `travelling` labels, one per box they cover, in package order: in
  * a combined order, the lead's, which every member shares. A box is read from its label link
  * (SPEC-shipment-plans "Shipping"), so a label covering several boxes gives one entry per box.
  */
@@ -230,7 +251,7 @@ async function numberedBoxes(db: Db, orderId: string) {
     where: {
       trackingNumber: { not: null },
       package: { discardedAt: null },
-      label: { status: "ACTIVE", orderId: await packageOwner(db, orderId) },
+      label: { status: { in: [...travelling] }, orderId: await packageOwner(db, orderId) },
     },
     select: {
       labelId: true,
@@ -255,6 +276,80 @@ async function numberedBoxes(db: Db, orderId: string) {
         a.package.number - b.package.number ||
         a.label.createdAt.getTime() - b.label.createdAt.getTime(),
     );
+}
+
+/**
+ * The boxes of voided and written-off labels whose numbers this order's WooCommerce order may still
+ * show. They are the owner's, and those of a combined order it was split out of since: boxes and
+ * their labels stay with that group's lead. Wider than what was pushed, so callers check the store.
+ */
+async function deadBoxes(db: Db, orderId: string) {
+  const left = await db.orderGroup.findMany({
+    where: { formerMemberIds: { has: orderId } },
+    select: { leadOrderId: true },
+  });
+  const owners = [await packageOwner(db, orderId), ...left.map((g) => g.leadOrderId)];
+  const links = await db.shippingLabelPackage.findMany({
+    where: {
+      trackingNumber: { not: null },
+      label: { status: { in: ["VOIDED", "WRITTEN_OFF"] }, orderId: { in: owners } },
+    },
+    select: {
+      labelId: true,
+      trackingNumber: true,
+      wooTrackingId: true,
+      label: { select: { orderId: true, wooTrackingRemovedAt: true } },
+    },
+  });
+  return links.map((l) => ({ ...l, trackingNumber: l.trackingNumber ?? "" }));
+}
+
+/**
+ * Deletes the dead labels' tracking items from this WooCommerce order. Found by number in the
+ * order's own list, since a link stores only its owner's item id; so a combined order's members
+ * lose theirs too, an item whose add lost its response is caught, and a retry finds nothing left.
+ */
+async function removeDeadTrackingItems(
+  db: Db,
+  store: StoreAdapter,
+  orderId: string,
+  wooId: number,
+): Promise<void> {
+  const dead = await deadBoxes(db, orderId);
+  if (dead.length === 0) return;
+  const live = new Set((await numberedBoxes(db, orderId)).map((b) => b.trackingNumber));
+  const numbers = new Set(dead.map((b) => b.trackingNumber).filter((n) => !live.has(n)));
+  for (const item of await store.listShipmentTrackings(wooId)) {
+    if (numbers.has(item.trackingNumber)) {
+      await store.deleteShipmentTracking(wooId, item.trackingId);
+    }
+  }
+  // The stored ids are the owner's items: gone now, or someone removed them in the store before.
+  const removed = dead.filter((b) => b.wooTrackingId !== null && b.label.orderId === orderId);
+  await db.shippingLabel.updateMany({
+    where: { id: { in: removed.map((b) => b.labelId) }, wooTrackingRemovedAt: null },
+    data: { wooTrackingRemovedAt: new Date() },
+  });
+}
+
+const REPLACED_LINE = "The earlier tracking numbers for this order are no longer used.";
+
+/**
+ * True when the customer was given a number that is dead now: in an earlier customer note, or as a
+ * tracking item while tracking was on. A label voided before its order shipped was never shown.
+ */
+async function toldDeadNumbers(
+  db: Db,
+  orderId: string,
+  customerNotes: () => Promise<string[]>,
+): Promise<boolean> {
+  const dead = await deadBoxes(db, orderId);
+  if (dead.length === 0) return false;
+  if (dead.some((b) => b.wooTrackingId !== null && b.label.wooTrackingRemovedAt === null)) {
+    return true;
+  }
+  const notes = await customerNotes();
+  return dead.some((b) => notes.some((note) => note.includes(b.trackingNumber)));
 }
 
 const providerOf = (box: Awaited<ReturnType<typeof numberedBoxes>>[number]) =>
@@ -315,7 +410,7 @@ async function storeWooTrackingId(
   });
 }
 
-/** One line per box of the active labels, in package order; null when none has a number. */
+/** One line per box of the order's live labels, in package order; null when none has a number. */
 async function trackingNoteText(db: Db, orderId: string): Promise<string | null> {
   const boxes = await numberedBoxes(db, orderId);
   if (boxes.length === 0) return null;

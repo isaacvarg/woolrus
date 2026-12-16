@@ -876,6 +876,7 @@
       "resume": "Reanudar",
       "cancel": "Cancelar pedido",
       "forceStatus": "Forzar estado",
+      "reopenShipped": "Anular etiquetas y devolver",
       "claim": "Reclamar",
       "release": "Liberar",
       "takeOver": "Tomar el pedido",
@@ -2085,7 +2086,10 @@
       "notOffered": "La paquetería no ofrece los servicios activados para este envío, desde esta dirección de origen o hacia esta dirección. Revisa qué servicios están activados en Ajustes → Envíos.",
       "addressRejected": "La paquetería rechazó la dirección de destino o de origen. Revisa ambas direcciones.",
       "unavailable": "No se pudo conectar con el proveedor de envíos. Inténtalo de nuevo en un minuto.",
+      "labelNotVoidableHere": "Esta etiqueta no se puede anular ni dar de baja aquí: su pedido no está en control de calidad, Listo ni Completado, o es una etiqueta de devolución.",
       "labelNotStuck": "La anulación de la etiqueta no fue rechazada ni está pendiente, así que no hay nada que reintentar ni dar de baja.",
+      "labelLookupUnsupported": "Este proveedor no permite consultar etiquetas desde aquí. Revísala en las pantallas del proveedor.",
+      "labelNotAtProvider": "El proveedor no conoce esta etiqueta. Consulta al transportista y un administrador podrá darla de baja.",
       "timeout": "El proveedor de envíos tardó demasiado en responder. Inténtalo de nuevo en un minuto.",
       "hsCodeInvalid": "Usa de 6 a 10 dígitos; los puntos están bien, p. ej. 3401.11.",
       "countryInvalid": "Usa el código de país de 2 letras, p. ej. US.",
@@ -2699,6 +2703,38 @@
     "lots": "Lotes",
     "lotsInPackage": "Lotes en el paquete {number}",
     "lotWithStatus": "{count} del lote {lot}, {status}"
+  },
+  "shippedLabels": {
+    "badge": "Etiquetas anuladas",
+    "title": "Anular etiquetas enviadas",
+    "intro": "El pedido ya se envió. Anular o dar de baja una etiqueta lo deja en Completado.",
+    "void": "Anular etiqueta",
+    "voidTitle": "¿Anular esta etiqueta enviada?",
+    "voidBody": "Se le pide al transportista que reembolse la etiqueta, y el paquete ya no puede viajar con ella. WooCommerce no cambia.",
+    "onManifest": "Esta etiqueta está en el manifiesto de {carrier} del {date}.",
+    "refused": "Rechazada: {reason}",
+    "unconfirmed": "Nunca se confirmó la compra de esta etiqueta, así que no se puede anular aquí y el pedido aún no se puede mover. Busca en el proveedor una etiqueta con el número de este pedido.",
+    "writeOffBody": "Hazlo solo después de consultar al transportista: Woolrus no le pedirá que anule la etiqueta. La etiqueta deja de contar como activa y su costo queda en los reportes.",
+    "keep": "Cancelar"
+  },
+  "sendBack": {
+    "title": "Anular etiquetas y devolver",
+    "willVoid": "Se anularán estas etiquetas con el transportista:",
+    "noneLive": "No hay etiquetas activas, así que no queda nada por anular.",
+    "stillLive": "Estas etiquetas siguen activas, así que el pedido sigue en Completado. Reintenta la anulación o dalas de baja y vuelve a devolver el pedido.",
+    "combined": "Se devuelve todo el pedido combinado: {numbers}.",
+    "store": "WooCommerce mantiene el pedido como completado hasta que se envíe de nuevo.",
+    "to": "Devolver a",
+    "confirm": "Anular y devolver"
+  },
+  "forceLabels": {
+    "refused": "Estas etiquetas siguen activas, así que el pedido aún no se puede mover. Si alguna ya se anuló con el proveedor, consúltala allí.",
+    "noneLive": "Ya no hay etiquetas activas. Vuelve a forzar el estado para mover el pedido."
+  },
+  "checkLabel": {
+    "check": "Consultar en {provider}",
+    "active": "Sigue activa en {provider}",
+    "voided": "{provider} ya había anulado la etiqueta. Ahora figura como anulada."
   },
   "stuckLabels": {
     "title": "Etiquetas que no se pudieron anular",

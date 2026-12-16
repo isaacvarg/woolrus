@@ -31,7 +31,10 @@ export async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 /** What a provider can do. Missing capabilities are skipped for that provider, never an error. */
 export type ProviderCapabilities = {
   addressValidation: boolean;
-  /** Look a label up by our idempotency key, so `qa` can reconcile a purchase whose response was lost. */
+  /**
+   * Look a label up at the provider: by our idempotency key (`findLabel`), so `qa` can reconcile a
+   * purchase whose response was lost, and by its id (`getLabelStatus`) to see if it was voided there.
+   */
   labelLookup: boolean;
   void: boolean;
   manifests: boolean;
@@ -217,6 +220,9 @@ export type ProviderManifest = {
   document: { url: string } | { pdf: Uint8Array };
 };
 
+/** Where a bought label stands at its provider; one still processing there is `active`. */
+export type ProviderLabelStatus = "active" | "voided" | "notFound";
+
 export interface ShippingProvider {
   readonly id: ProviderId;
   readonly capabilities: ProviderCapabilities;
@@ -231,6 +237,8 @@ export interface ShippingProvider {
   findLabel?(idempotencyKey: string): Promise<PurchasedLabel | null>;
   /** `approved: false` is the provider declining, returned rather than thrown. */
   voidLabel?(providerLabelId: string): Promise<{ approved: boolean; message?: string }>;
+  /** Only providers with the `labelLookup` capability (SPEC-shipping "Check at provider"). */
+  getLabelStatus?(providerLabelId: string): Promise<ProviderLabelStatus>;
   /** Manifests these labels; only providers with the `manifests` capability. `shipDate` is YYYY-MM-DD. */
   createManifest?(input: {
     carrierExternalId: string;

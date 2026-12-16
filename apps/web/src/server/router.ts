@@ -18,6 +18,8 @@ import {
   buyReturnLabel,
   cancelLabRun,
   cancelStationSetupCode,
+  checkableLabels,
+  checkLabelAtProvider,
   clearPin,
   clearProviderCredentials,
   clearSecret,
@@ -188,6 +190,7 @@ import {
   renameLabGroup,
   renameStation,
   reopenIssue,
+  reopenShippedOrder,
   reorderInsertRules,
   reorderPriorityRules,
   reorderZoneRules,
@@ -245,6 +248,7 @@ import {
   setVerified,
   setWeight,
   shipOrders,
+  shippedLabels,
   splitGroup,
   splitOrder,
   startLabRun,
@@ -391,6 +395,11 @@ export const router = implementer.router({
     repack: api.shipping.repack.handler(async ({ input, context }) =>
       repackOrders(db, context.actor, input, { providers: await createShippingProviders(db) }),
     ),
+    reopenShippedOrder: api.shipping.reopenShippedOrder.handler(async ({ input, context }) =>
+      reopenShippedOrder(db, context.actor, input, {
+        providers: await createShippingProviders(db),
+      }),
+    ),
     retryVoid: api.shipping.retryVoid.handler(async ({ input, context }) =>
       retryVoid(db, context.actor, input, { providers: await createShippingProviders(db) }),
     ),
@@ -399,6 +408,15 @@ export const router = implementer.router({
     ),
     stuckLabels: api.shipping.stuckLabels.handler(({ input, context }) =>
       stuckLabels(db, context.actor, input),
+    ),
+    shippedLabels: api.shipping.shippedLabels.handler(({ input, context }) =>
+      shippedLabels(db, context.actor, input),
+    ),
+    checkLabelAtProvider: api.shipping.checkLabelAtProvider.handler(({ input, context }) =>
+      checkLabelAtProvider(db, context.actor, input),
+    ),
+    checkableLabels: api.shipping.checkableLabels.handler(({ input, context }) =>
+      checkableLabels(db, context.actor, input),
     ),
     pushErrors: api.shipping.pushErrors.handler(({ context }) => pushErrors(db, context.actor)),
     retryWooPush: api.shipping.retryWooPush.handler(({ input, context }) =>

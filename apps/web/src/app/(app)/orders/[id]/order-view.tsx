@@ -23,6 +23,7 @@ import { StartReturnFromIssue } from "@/components/returns/start-return-from-iss
 import { OrderLabels } from "@/components/shipping/order-labels";
 import { OrderShippingPanel } from "@/components/shipping/order-shipping";
 import { PackageSummary } from "@/components/shipping/package-summary";
+import { ShippedLabels } from "@/components/shipping/shipped-labels";
 import { StuckLabels } from "@/components/shipping/stuck-labels";
 import { WooPushStatus } from "@/components/shipping/woo-push-status";
 import { Dialog } from "@/components/ui/dialog";
@@ -88,6 +89,7 @@ export function OrderView({
   canRefreshRates,
   canPrint = false,
   canRetryPush = false,
+  canVoidShipped = false,
   canPrintInvoice = false,
   canManageKits = false,
   canManageReturns = false,
@@ -102,6 +104,8 @@ export function OrderView({
   canRefreshRates: boolean;
   canPrint?: boolean;
   canRetryPush?: boolean;
+  /** Admins void or write off a Completed order's labels (SPEC-shipping A1 `label.voidShipped`). */
+  canVoidShipped?: boolean;
   canPrintInvoice?: boolean;
   /** Admins see why a pack line is out of date with its kit (SPEC-kits "Which lines can change"). */
   canManageKits?: boolean;
@@ -134,6 +138,7 @@ export function OrderView({
       canRefreshRates={canRefreshRates}
       canPrint={canPrint}
       canRetryPush={canRetryPush}
+      canVoidShipped={canVoidShipped}
       canPrintInvoice={canPrintInvoice}
       canManageKits={canManageKits}
       canManageReturns={canManageReturns}
@@ -152,6 +157,7 @@ function OrderLayout({
   canRefreshRates,
   canPrint,
   canRetryPush,
+  canVoidShipped,
   canPrintInvoice,
   canManageKits,
   canManageReturns,
@@ -166,6 +172,7 @@ function OrderLayout({
   canRefreshRates: boolean;
   canPrint: boolean;
   canRetryPush: boolean;
+  canVoidShipped: boolean;
   canPrintInvoice: boolean;
   canManageKits: boolean;
   canManageReturns: boolean;
@@ -219,6 +226,9 @@ function OrderLayout({
             <>
               {canPrint && (order.status === "READY" || order.status === "COMPLETED") && (
                 <OrderLabels orderId={order.id} />
+              )}
+              {canVoidShipped && order.status === "COMPLETED" && (
+                <ShippedLabels orderId={order.id} />
               )}
               {order.packages.length > 0 ? (
                 <OrderShippingPanel orderId={order.id} canRefresh={canRefreshRates} />

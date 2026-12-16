@@ -292,6 +292,8 @@ export const OrderAction = z.enum([
   "resume",
   "cancel",
   "forceStatus",
+  /** Void a shipped order's labels and send it back to QA or Packing (SPEC-shipping A1). */
+  "reopenShipped",
   /** Move the order to another fulfillment zone (SPEC-zones "Moving an order"). */
   "moveZone",
   "claim",
@@ -662,6 +664,8 @@ export const OrderView = OrderDetail.extend({
   /** The caller may add an insert by hand: insert.manage, and the order is Pending (SPEC-inserts). */
   canAddInsert: z.boolean(),
   wooPush: WooPushView,
+  /** Completed with no live label left: every label was voided or written off (SPEC-shipping A1). */
+  labelsVoided: z.boolean(),
   zone: OrderZone,
   combined: OrderCombined,
 });
@@ -702,6 +706,8 @@ export const OrderListRow = z.object({
   /** Notes on the order, any target (FR-NOTE-05). */
   noteCount: z.number().int(),
   zone: z.object({ id: Id, name: z.string() }),
+  /** Completed with no live label left: every label was voided or written off (SPEC-shipping A1). */
+  labelsVoided: z.boolean(),
   combined: OrderCombined,
   /** For actions started from the list, e.g. picking orders to combine. */
   version: z.number().int(),
