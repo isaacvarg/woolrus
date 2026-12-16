@@ -4,8 +4,14 @@ import userEvent from "@testing-library/user-event";
 import type { OrderPackageSummary } from "@woolrus/contracts";
 import { messages } from "@woolrus/i18n";
 import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OrderPackageCard } from "./order-package-card";
+import {
+  groupByLabel,
+  OrderPackageCard,
+  OrderShipmentCard,
+  PackagesSummary,
+} from "./order-package-card";
 
 // Issue #317: the Overview package card's actions menu, thumbnails, lots and label cost.
 
@@ -41,6 +47,7 @@ const pkg: OrderPackageSummary = {
   liveLabel: true,
   labelCost: { amountCents: 845, currency: "USD" },
   labelBoxes: [1],
+  labelService: "Ground Advantage",
   trackingNumber: null,
   discarded: false,
   noteCount: 2,
@@ -97,16 +104,13 @@ describe("OrderPackageCard", () => {
     expect(screen.queryByTestId("order-package-label-cost")).toBeNull();
   });
 
-  it("names the boxes of a label covering several, with this box's tracking number", () => {
-    show({ labelBoxes: [1, 2], trackingNumber: "1Z2" });
+  it("names its label's service and tracking number", () => {
+    show({ trackingNumber: "1Z1" });
     expect(screen.getByTestId("order-package-label").textContent).toBe(
-      "On the label for Boxes 1+2 · Tracking 1Z2",
+      "Ground Advantage · Tracking 1Z1",
     );
     cleanup();
-    show({ labelBoxes: [1], trackingNumber: "1Z1" });
-    expect(screen.getByTestId("order-package-label").textContent).toBe("Tracking 1Z1");
-    cleanup();
-    show();
+    show({ liveLabel: false, labelService: null });
     expect(screen.queryByTestId("order-package-label")).toBeNull();
   });
 
@@ -119,5 +123,58 @@ describe("OrderPackageCard", () => {
     await user.click(within(card).getByRole("button", { name: "Actions for package 1" }));
     await user.click(await screen.findByRole("menuitem", { name: "Add note" }));
     expect(onAddNote).toHaveBeenCalledOnce();
+  });
+});
+
+// Issue #357: packages on one label are shown together, its service and price once.
+describe("packages that ship together", () => {
+  const pair = [
+    { ...pkg, id: "p2", number: 2, labelBoxes: [2, 3], trackingNumber: "1Z2" },
+    { ...pkg, id: "p3", number: 3, labelBoxes: [2, 3], trackingNumber: "1Z3", labelCost: null },
+  ];
+  const wrap = (node: ReactNode) =>
+    render(
+      <NextIntlClientProvider locale="en" messages={messages.en} timeZone="UTC">
+        {node}
+      </NextIntlClientProvider>,
+    );
+
+  it("groups only packages that share a live label", () => {
+    const loose = { ...pkg, id: "p4", number: 4, liveLabel: false, labelBoxes: [] };
+    const keys = groupByLabel([pkg, ...pair, loose]).map((s) => s.packages.map((p) => p.number));
+    expect(keys).toEqual([[1], [2, 3], [4]]);
+  });
+
+  it("shows the label's service and price once, and each package's own tracking number", () => {
+    wrap(
+      <ul>
+        <OrderShipmentCard packages={pair}>
+          {pair.map((p) => (
+            <OrderPackageCard key={p.id} pkg={p} summary={null} grouped onAddNote={vi.fn()} />
+          ))}
+        </OrderShipmentCard>
+      </ul>,
+    );
+    const card = screen.getByTestId("order-shipment");
+    expect(card.textContent).toContain("Packages 2 + 3Ship together on 1 labelGround Advantage");
+    expect(within(card).getAllByTestId("order-package-label-cost")).toHaveLength(1);
+    expect(
+      within(card)
+        .getAllByTestId("order-package-label")
+        .map((p) => p.textContent),
+    ).toEqual(["Tracking 1Z2", "Tracking 1Z3"]);
+  });
+
+  it("totals the labels, leaving the total out when a price is unknown", () => {
+    wrap(<PackagesSummary packages={[pkg, ...pair]} />);
+    expect(screen.getByTestId("packages-summary").textContent).toBe(
+      "3 packages · 2 labels · $16.90 total",
+    );
+    cleanup();
+    wrap(<PackagesSummary packages={[{ ...pkg, labelCost: null }, ...pair]} />);
+    expect(screen.getByTestId("packages-summary").textContent).toBe("3 packages · 2 labels");
+    cleanup();
+    wrap(<PackagesSummary packages={[{ ...pkg, liveLabel: false, labelBoxes: [] }]} />);
+    expect(screen.queryByTestId("packages-summary")).toBeNull();
   });
 });

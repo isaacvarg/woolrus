@@ -42,7 +42,13 @@ import { KitLineMenu } from "./kit-correction";
 import { LineQuantity } from "./line-quantity";
 import { LineWorkers } from "./line-workers";
 import { OrderBar } from "./order-actions";
-import { OrderPackageCard } from "./order-package-card";
+import {
+  groupByLabel,
+  liveLabels,
+  OrderPackageCard,
+  OrderShipmentCard,
+  PackagesSummary,
+} from "./order-package-card";
 import { openIssueSummary, orderTabSearch, parseOrderTab } from "./order-tab";
 
 export type FreightNoteAccess = "none" | "read" | "send";
@@ -275,7 +281,7 @@ function OrderTabList({ order, showHistory }: { order: Order; showHistory: boole
   // The same queries the Notes panel uses, so opening the tab shows them without a second fetch.
   const notes = useQuery(orpc.notes.list.queryOptions({ input: { orderId: order.id } }));
   const issues = openIssueSummary(order.issues);
-  const labels = order.packages.filter((p) => p.liveLabel && !p.discarded).length;
+  const labels = liveLabels(order.packages).length;
   return (
     <TabList
       aria-label={t("order.tabs.label")}
@@ -629,18 +635,34 @@ function OrderPackages({ order, notes }: { order: Order; notes: NotesProps }) {
   // The package whose Add note was chosen from its menu: the composer opens preset to it.
   const [noteOn, setNoteOn] = useState<TargetOption | null>(null);
   if (order.packages.length === 0) return null;
+  const shipments = groupByLabel(order.packages);
+  const anyTogether = shipments.some((s) => s.packages.length > 1);
+  const card = (pkg: Order["packages"][number], grouped: boolean) => (
+    <OrderPackageCard
+      key={pkg.id}
+      pkg={pkg}
+      summary={<PackageSummary pkg={pkg} className="mt-1 text-sm" />}
+      grouped={grouped}
+      onAddNote={() => setNoteOn(notes.targets.pkg(pkg.id))}
+    />
+  );
   return (
     <div className="space-y-2">
-      <h2 className="text-xl font-bold">{t("order.packages")}</h2>
-      <ul className="grid gap-2 md:grid-cols-2">
-        {order.packages.map((pkg) => (
-          <OrderPackageCard
-            key={pkg.id}
-            pkg={pkg}
-            summary={<PackageSummary pkg={pkg} className="mt-1 text-sm" />}
-            onAddNote={() => setNoteOn(notes.targets.pkg(pkg.id))}
-          />
-        ))}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <h2 className="text-xl font-bold">{t("order.packages")}</h2>
+        <PackagesSummary packages={order.packages} />
+      </div>
+      {/* One shipment per row when some ship together, so a pair never sits beside a single. */}
+      <ul className={`grid gap-2 ${anyTogether ? "" : "md:grid-cols-2"}`}>
+        {shipments.map(({ key, packages }) =>
+          packages.length > 1 ? (
+            <OrderShipmentCard key={key} packages={packages}>
+              {packages.map((pkg) => card(pkg, true))}
+            </OrderShipmentCard>
+          ) : (
+            packages.map((pkg) => card(pkg, false))
+          ),
+        )}
       </ul>
       {noteOn && (
         <Dialog

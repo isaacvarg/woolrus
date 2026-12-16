@@ -17,6 +17,34 @@ export const labelBoxes = {
   },
 } as const satisfies Prisma.ShippingLabelSelect;
 
+/** What names a label's carrier and service to people. */
+export const labelNamesSelect = {
+  carrierCode: true,
+  serviceCode: true,
+  carrier: { select: { name: true, label: true } },
+  service: { select: { name: true, label: true } },
+} as const satisfies Prisma.ShippingLabelSelect;
+
+/** A label's carrier and service by our labels, else the provider's names, else their codes. */
+export function labelNames(
+  label: Prisma.ShippingLabelGetPayload<{ select: typeof labelNamesSelect }>,
+): { carrierName: string; serviceName: string } {
+  return {
+    carrierName: label.carrier?.label ?? label.carrier?.name ?? label.carrierCode,
+    serviceName: label.service?.label ?? label.service?.name ?? label.serviceCode,
+  };
+}
+
+/** A label's price: its selected rate's quote, else what the provider billed. */
+export function labelPrice(label: {
+  quotedAmountCents: number | null;
+  costCents: number | null;
+  currency: string;
+}): { amountCents: number; currency: string } | null {
+  const amountCents = label.quotedAmountCents ?? label.costCents;
+  return amountCents === null ? null : { amountCents, currency: label.currency };
+}
+
 type WithBoxes = { packages: { package: { number: number } }[] };
 
 /** The lowest package number a label covers, which labels sort by; 0 for a label with none. */

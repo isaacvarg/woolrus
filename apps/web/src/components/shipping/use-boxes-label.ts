@@ -8,3 +8,10 @@ export function useBoxesLabel() {
   return (numbers: readonly number[]) =>
     t("qa.plans.boxes", { count: numbers.length, boxes: numbers.join("+") });
 }
+
+/** "Package 3" or "Packages 1 + 2": the same on the order page, whose cards are packages (issue #357). */
+export function usePackagesLabel() {
+  const t = useTranslations();
+  return (numbers: readonly number[]) =>
+    t("shipments.packages", { count: numbers.length, numbers: numbers.join(" + ") });
+}

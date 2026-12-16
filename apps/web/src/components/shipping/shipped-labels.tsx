@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { useErrorMessage, useMessage } from "@/lib/errors";
 import { client, orpc } from "@/lib/orpc";
 import { CheckLabelButton } from "./check-label-button";
-import { useBoxesLabel } from "./use-boxes-label";
+import { usePackagesLabel } from "./use-boxes-label";
 
 type Asking = { action: "void" | "writeOff"; label: ShippedLabel };
 
@@ -22,7 +22,7 @@ type Asking = { action: "void" | "writeOff"; label: ShippedLabel };
 export function ShippedLabels({ orderId }: { orderId: string }) {
   const t = useTranslations();
   const format = useFormatter();
-  const boxes = useBoxesLabel();
+  const boxes = usePackagesLabel();
   const message = useMessage();
   const errorMessage = useErrorMessage();
   const queryClient = useQueryClient();

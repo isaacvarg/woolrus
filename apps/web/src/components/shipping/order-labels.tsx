@@ -4,18 +4,18 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/fields";
 import { orpc } from "@/lib/orpc";
-import { useBoxesLabel } from "./use-boxes-label";
+import { usePackagesLabel } from "./use-boxes-label";
 import { useLabelPrint } from "./use-label-print";
 
 /**
  * Reprint per label and per order, for Ready and Completed orders (SPEC-shipping "Print"). A label
- * covering several boxes is one row, "Boxes 1+2", with each box's tracking number.
+ * covering several boxes is one row, "Packages 1 + 2", with each box's tracking number.
  */
 export function OrderLabels({ orderId }: { orderId: string }) {
   const t = useTranslations();
   const labels = useQuery(orpc.shipping.orderPrintableLabels.queryOptions({ input: { orderId } }));
   const print = useLabelPrint();
-  const boxes = useBoxesLabel();
+  const boxes = usePackagesLabel();
   if (!labels.data?.length) return null;
   const busy = print.isPending;
 

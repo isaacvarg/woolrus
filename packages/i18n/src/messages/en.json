@@ -862,7 +862,6 @@
     "packageDiscarded": "Package {number} (discarded)",
     "liveLabel": "Label",
     "labelCost": "Label cost: {cost}",
-    "labelBoxes": "On the label for {boxes}",
     "tracking": "Tracking {number}",
     "packageMenu": "Actions for package {number}",
     "packageAddNote": "Add note",
@@ -990,7 +989,6 @@
       "address2": "the second line",
       "state": "the state"
     },
-    "package": "Package {number}",
     "ratesStatus": {
       "NONE": "No rates yet",
       "FETCHING": "Fetching rates…",
@@ -1002,7 +1000,6 @@
     "providerError": "{provider}: no rates. {reason}",
     "noRates": "No rates for this package.",
     "fetchedAt": "Fetched {time}",
-    "rates": "Rates for package {number}",
     "columns": {
       "provider": "Provider",
       "carrier": "Carrier",
@@ -1015,7 +1012,6 @@
     "guaranteed": "Guaranteed",
     "quoteOnly": "Quote only",
     "selected": "Selected",
-    "chosen": "Chosen service for package {number}",
     "showQuotes": "{count, plural, one {Show the # quote} other {Show all # quotes}}",
     "hideQuotes": "Hide quotes",
     "expired": "Expired",
@@ -1039,6 +1035,26 @@
       "CHEAPEST_UNAVAILABLE": "Cheapest unavailable or failed",
       "OTHER": "Other"
     }
+  },
+  "shipments": {
+    "title": "Shipments",
+    "packages": "{count, plural, one {Package {numbers}} other {Packages {numbers}}}",
+    "packageCount": "{count, plural, one {# package} other {# packages}}",
+    "labelCount": "{count, plural, one {# label} other {# labels}}",
+    "shipmentCount": "{count, plural, one {# shipment} other {# shipments}}",
+    "total": "{amount} total",
+    "together": "Ship together on 1 label",
+    "oneLabel": "1 label, {count} packages",
+    "via": "via {provider} · {carrier}",
+    "labelStatus": {
+      "PURCHASING": "Buying the label…",
+      "ACTIVE": "Label bought",
+      "VOID_REQUESTED": "Void not answered",
+      "VOID_REJECTED": "Void rejected"
+    },
+    "rates": "{count, plural, one {Rates for package {numbers}} other {Rates for packages {numbers}}}",
+    "chosen": "{count, plural, one {Chosen service for package {numbers}} other {Chosen service for packages {numbers}}}",
+    "separately": "If shipped separately"
   },
   "packageSummary": {
     "custom": "Custom size",

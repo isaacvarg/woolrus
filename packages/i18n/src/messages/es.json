@@ -862,7 +862,6 @@
     "packageDiscarded": "Paquete {number} (descartado)",
     "liveLabel": "Etiqueta",
     "labelCost": "Costo de la etiqueta: {cost}",
-    "labelBoxes": "En la etiqueta de {boxes}",
     "tracking": "Seguimiento {number}",
     "packageMenu": "Acciones del paquete {number}",
     "packageAddNote": "Añadir nota",
@@ -990,7 +989,6 @@
       "address2": "la segunda línea",
       "state": "el estado"
     },
-    "package": "Paquete {number}",
     "ratesStatus": {
       "NONE": "Sin tarifas aún",
       "FETCHING": "Obteniendo tarifas…",
@@ -1002,7 +1000,6 @@
     "providerError": "{provider}: sin tarifas. {reason}",
     "noRates": "No hay tarifas para este paquete.",
     "fetchedAt": "Obtenidas {time}",
-    "rates": "Tarifas del paquete {number}",
     "columns": {
       "provider": "Proveedor",
       "carrier": "Transportista",
@@ -1015,7 +1012,6 @@
     "guaranteed": "Garantizada",
     "quoteOnly": "Solo cotización",
     "selected": "Seleccionada",
-    "chosen": "Servicio elegido para el paquete {number}",
     "showQuotes": "{count, plural, one {Mostrar la # cotización} other {Mostrar las # cotizaciones}}",
     "hideQuotes": "Ocultar cotizaciones",
     "expired": "Vencida",
@@ -1039,6 +1035,26 @@
       "CHEAPEST_UNAVAILABLE": "La más barata no estaba disponible o falló",
       "OTHER": "Otro"
     }
+  },
+  "shipments": {
+    "title": "Envíos",
+    "packages": "{count, plural, one {Paquete {numbers}} other {Paquetes {numbers}}}",
+    "packageCount": "{count, plural, one {# paquete} other {# paquetes}}",
+    "labelCount": "{count, plural, one {# etiqueta} other {# etiquetas}}",
+    "shipmentCount": "{count, plural, one {# envío} other {# envíos}}",
+    "total": "{amount} en total",
+    "together": "Van juntos con 1 etiqueta",
+    "oneLabel": "1 etiqueta, {count} paquetes",
+    "via": "por {provider} · {carrier}",
+    "labelStatus": {
+      "PURCHASING": "Comprando la etiqueta…",
+      "ACTIVE": "Etiqueta comprada",
+      "VOID_REQUESTED": "Anulación sin respuesta",
+      "VOID_REJECTED": "Anulación rechazada"
+    },
+    "rates": "{count, plural, one {Tarifas del paquete {numbers}} other {Tarifas de los paquetes {numbers}}}",
+    "chosen": "{count, plural, one {Servicio elegido para el paquete {numbers}} other {Servicio elegido para los paquetes {numbers}}}",
+    "separately": "Si se envían por separado"
   },
   "packageSummary": {
     "custom": "Tamaño personalizado",
